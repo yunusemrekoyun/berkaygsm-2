@@ -8,7 +8,7 @@ import {
 
 const BASE_URL = (process.env.NEXT_PUBLIC_API_URL || "/api").replace(/\/$/, "");
 
-async function fetchAdminPdfBlob(path, retry = true) {
+async function fetchAuthBlob(path, retry = true) {
   const response = await fetch(BASE_URL + path, {
     method: "GET",
     headers: getAccessToken()
@@ -19,7 +19,7 @@ async function fetchAdminPdfBlob(path, retry = true) {
 
   if (response.status === 401 && retry) {
     const refreshed = await refreshAccessToken();
-    if (refreshed) return fetchAdminPdfBlob(path, false);
+    if (refreshed) return fetchAuthBlob(path, false);
     clearAuthState();
   }
 
@@ -46,6 +46,9 @@ export const orderApi = {
     const data = await http(`/orders/${id}`, { auth: true });
     return data.order || null;
   },
+  async getInvoicePdfBlob(id) {
+    return fetchAuthBlob(`/orders/${encodeURIComponent(id)}/invoice-pdf`);
+  },
   async track(idOrNumber, email = null) {
     const qs = email ? `?email=${encodeURIComponent(email)}` : "";
     const data = await http(`/orders/track/${encodeURIComponent(idOrNumber)}${qs}`);
@@ -54,6 +57,11 @@ export const orderApi = {
   async adminList(params = {}) {
     const qs = toQueryString(params);
     return http(`/orders/admin${qs}`, { auth: true });
+  },
+  // Same filters as adminList; returns the CSV file as a Blob.
+  async adminExportCsvBlob(params = {}) {
+    const qs = toQueryString(params);
+    return fetchAuthBlob(`/orders/admin/export${qs}`);
   },
   async adminGet(id) {
     const data = await http(`/orders/admin/${id}`, { auth: true });
@@ -75,9 +83,12 @@ export const orderApi = {
       body: formData,
       auth: true,
     });
-    return data.order || null;
+    return {
+      order: data?.order || null,
+      invoiceEmail: data?.invoiceEmail || null,
+    };
   },
   async adminGetInvoicePdfBlob(id) {
-    return fetchAdminPdfBlob(`/orders/admin/${id}/invoice-pdf`);
+    return fetchAuthBlob(`/orders/admin/${id}/invoice-pdf`);
   },
 };

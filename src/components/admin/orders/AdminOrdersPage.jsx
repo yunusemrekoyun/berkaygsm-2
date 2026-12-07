@@ -12,6 +12,7 @@ import {
   User2,
   CalendarDays,
   PackageCheck,
+  Download,
 } from "lucide-react";
 import OrderDetailsModal from "../../orders/OrderDetailsModal";
 import OrderInvoiceModal from "../../orders/OrderInvoiceModal";
@@ -64,6 +65,27 @@ function StatusBadge({ status }) {
   );
 }
 
+// List/export filters sent to the API (empty values are dropped).
+function buildOrderQuery(filters) {
+  return {
+    status: filters.status,
+    q: filters.q.trim(),
+    from: filters.from,
+    to: filters.to,
+  };
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
 function hasInvoicePdf(order) {
   return Boolean(order?.invoicePdf?.uploaded);
 }
@@ -97,7 +119,8 @@ function parseOrderError(error, fallback) {
 export default function AdminOrdersPage() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [filters, setFilters] = useState({ status: "", q: "" });
+  const [filters, setFilters] = useState({ status: "", q: "", from: "", to: "" });
+  const [exporting, setExporting] = useState(false);
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState({ total: 0, pages: 1 });
   const [selectedOrderId, setSelectedOrderId] = useState(null);
@@ -114,8 +137,7 @@ export default function AdminOrdersPage() {
     try {
       const data = await orderApi.adminList({
         page: nextPage,
-        status: nextFilters.status,
-        q: nextFilters.q,
+        ...buildOrderQuery(nextFilters),
       });
       setOrders(data.orders || []);
       setPagination(data.pagination || { total: 0, pages: 1 });
@@ -143,6 +165,23 @@ export default function AdminOrdersPage() {
 
   const onRefresh = () => {
     fetchOrders(page, filters);
+  };
+
+  const onExport = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const blob = await orderApi.adminExportCsvBlob(buildOrderQuery(filters));
+      const day = new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Istanbul" });
+      downloadBlob(blob, `siparisler-${day}.csv`);
+    } catch (error) {
+      setBanner({
+        variant: "danger",
+        message: parseOrderError(error, "Siparişler dışa aktarılamadı"),
+      });
+    } finally {
+      setExporting(false);
+    }
   };
 
   const onStatusChange = async (orderId, nextStatus) => {
@@ -228,7 +267,10 @@ export default function AdminOrdersPage() {
 
     setInvoiceBusyOrderId(orderId);
     try {
-      const updated = await orderApi.adminUploadInvoicePdf(orderId, file);
+      const { order: updated, invoiceEmail } = await orderApi.adminUploadInvoicePdf(
+        orderId,
+        file
+      );
       setOrders((prev) =>
         prev.map((order) =>
           order.id === orderId || order.orderNumber === updated?.orderNumber
@@ -236,7 +278,12 @@ export default function AdminOrdersPage() {
             : order
         )
       );
-      setBanner({ variant: "success", message: "Fatura PDF'i eklendi" });
+      const emailFailed =
+        invoiceEmail?.status === "failed" || invoiceEmail?.status === "no_recipient";
+      setBanner({
+        variant: emailFailed ? "warning" : "success",
+        message: invoiceEmail?.message || "Fatura PDF'i eklendi",
+      });
     } catch (error) {
       setBanner({
         variant: "danger",
@@ -303,14 +350,38 @@ export default function AdminOrdersPage() {
             <Search className="h-4 w-4 text-[var(--color-text-admin-muted)]" />
             <input
               className="w-full border-0 bg-transparent text-sm outline-none"
-              placeholder="Sipariş numarasına göre ara"
+              placeholder="Sipariş no, müşteri adı, e-posta veya telefon"
               value={filters.q}
               onChange={(e) =>
                 setFilters((prev) => ({ ...prev, q: e.target.value }))
               }
             />
           </div>
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
+          <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-end">
+            <label className="flex items-center gap-2 text-xs text-[var(--color-text-admin-muted)]">
+              Başlangıç
+              <input
+                type="date"
+                className="w-full rounded-full border border-[var(--color-border-admin)] bg-[var(--color-bg-admin)] px-3 py-1.5 text-sm text-[var(--color-text-admin)] sm:w-auto"
+                value={filters.from}
+                max={filters.to || undefined}
+                onChange={(e) =>
+                  setFilters((prev) => ({ ...prev, from: e.target.value }))
+                }
+              />
+            </label>
+            <label className="flex items-center gap-2 text-xs text-[var(--color-text-admin-muted)]">
+              Bitiş
+              <input
+                type="date"
+                className="w-full rounded-full border border-[var(--color-border-admin)] bg-[var(--color-bg-admin)] px-3 py-1.5 text-sm text-[var(--color-text-admin)] sm:w-auto"
+                value={filters.to}
+                min={filters.from || undefined}
+                onChange={(e) =>
+                  setFilters((prev) => ({ ...prev, to: e.target.value }))
+                }
+              />
+            </label>
             <select
               className="w-full rounded-full border border-[var(--color-border-admin)] bg-[var(--color-bg-admin)] px-3 py-1.5 text-sm sm:w-auto"
               value={filters.status}
@@ -329,6 +400,16 @@ export default function AdminOrdersPage() {
               className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-[var(--color-text-admin)] px-4 py-2 text-sm font-semibold text-[var(--color-bg-admin)] hover:opacity-90 sm:w-auto"
             >
               <Search className="h-4 w-4" /> Ara
+            </button>
+            <button
+              type="button"
+              onClick={onExport}
+              disabled={exporting}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-[var(--color-border-admin)] px-4 py-2 text-sm hover:bg-[var(--color-bg-hover)] disabled:opacity-60 sm:w-auto"
+              title="Filtrelenen siparişleri Excel için CSV olarak indir"
+            >
+              <Download className="h-4 w-4" />
+              {exporting ? "Hazırlanıyor" : "CSV indir"}
             </button>
           </div>
         </form>

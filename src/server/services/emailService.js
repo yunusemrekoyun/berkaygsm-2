@@ -330,7 +330,7 @@ function getTransporter() {
 }
 
 // Shared by the per-feature mail modules (src/server/services/mail/*).
-export async function sendEmail({ to, subject, html, text, replyTo }) {
+export async function sendEmail({ to, subject, html, text, replyTo, attachments }) {
   const transporter = getTransporter();
   const { fromAddress, fromName } = getMailConfig();
 
@@ -347,6 +347,7 @@ export async function sendEmail({ to, subject, html, text, replyTo }) {
       html,
       text,
       replyTo: replyTo || undefined,
+      attachments: Array.isArray(attachments) && attachments.length ? attachments : undefined,
     });
 
     return { ok: true, messageId: info?.messageId || "" };

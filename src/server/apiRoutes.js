@@ -95,12 +95,16 @@ import {
   myOrders,
   getOrder,
   trackOrder,
-  listOrders,
   adminGetOrder,
-  uploadOrderInvoicePdf,
-  openOrderInvoicePdf,
   updateOrderStatus,
 } from "./controllers/orderController.js";
+import {
+  listAdminOrders,
+  exportAdminOrders,
+  uploadOrderInvoicePdf,
+  openOrderInvoicePdf,
+  downloadMyOrderInvoicePdf,
+} from "./controllers/orderAdminController.js";
 import {
   initializePaynetPayment,
   handlePaynetCallback,
@@ -490,7 +494,8 @@ export const routes = [
   ),
   route("GET", ["orders", "mine"], [requireAuth, myOrders]),
   route("GET", ["orders", "track", ":idOrNumber"], [strictLimiter, trackOrder]),
-  route("GET", ["orders", "admin"], [requireAuth, requireRole("admin"), listOrders]),
+  route("GET", ["orders", "admin"], [requireAuth, requireRole("admin"), listAdminOrders]),
+  route("GET", ["orders", "admin", "export"], [requireAuth, requireRole("admin"), exportAdminOrders]),
   route("GET", ["orders", "admin", ":id"], [requireAuth, requireRole("admin"), adminGetOrder]),
   route(
     "GET",
@@ -511,6 +516,7 @@ export const routes = [
     ["orders", "admin", ":id", "status"],
     [requireAuth, requireRole("admin"), updateOrderStatus]
   ),
+  route("GET", ["orders", ":id", "invoice-pdf"], [requireAuth, downloadMyOrderInvoicePdf]),
   route("GET", ["orders", ":id"], [requireAuth, getOrder]),
 
   // print jobs

@@ -165,6 +165,8 @@ const OrderInvoicePdfSchema = new mongoose.Schema(
       ref: "User",
       default: null,
     },
+    // When the invoice was e-mailed to the customer (sent once per order).
+    emailedAt: { type: Date, default: null },
   },
   { _id: false }
 );
