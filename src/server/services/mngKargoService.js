@@ -12,6 +12,8 @@
  *   MNG_DEFAULT_KG        - Varsayılan kg  (ör. 0.5)
  */
 
+import { normalizeTrMobile, normalizeTrPhoneLocal } from "../../utils/phone.js";
+
 const BASE_URL = process.env.MNG_API_BASE_URL || "https://testapi.mngkargo.com.tr/mngapi/api";
 const CLIENT_ID = process.env.MNG_CLIENT_ID || "";
 const CLIENT_SECRET = process.env.MNG_CLIENT_SECRET || "";
@@ -174,6 +176,24 @@ export function normalizeShipmentRecord(payload, fallbackReferenceId = "") {
 // --- Kargo Kaydı Oluşturma ---
 
 /**
+ * MNG alıcı telefonu: 10 haneli yerel biçim ("5XXXXXXXXX").
+ * Önce cep numarası aranır (varış SMS'i için), yoksa geçerli sabit hat kabul edilir.
+ * Hiçbiri çözümlenemezse boş string döner (rastgele kesilmiş numara gönderilmez).
+ */
+export function resolveRecipientPhone(order) {
+  const candidates = [order?.address?.phone, order?.customer?.phone];
+  for (const candidate of candidates) {
+    const mobile = normalizeTrMobile(candidate);
+    if (mobile) return mobile;
+  }
+  for (const candidate of candidates) {
+    const local = normalizeTrPhoneLocal(candidate);
+    if (local) return local;
+  }
+  return "";
+}
+
+/**
  * Siparişi MNG sistemine kargo olarak kaydeder.
  * @param {object} order  - Mongoose Order belgesi (address, customer, orderNumber alanları dolu olmalı)
  * @returns {{ barcode, trackingUrl, shipmentId, referenceId, estimatedDeliveryDate }}
@@ -185,9 +205,7 @@ export async function createShipment(order) {
 
   const token = await getToken();
 
-  const phone = String(
-    order.address?.phone || order.customer?.phone || ""
-  ).replace(/\D/g, "").replace(/^0+/, "").slice(0, 10);
+  const phone = resolveRecipientPhone(order);
 
   // Spec: barcode must be same as referenceId, uppercase
   const referenceId = order.orderNumber.toUpperCase();

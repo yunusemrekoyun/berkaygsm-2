@@ -10,6 +10,8 @@
  * 450 hatası devam ederse sorun büyük ihtimalle sender/headline tarafındadır.
  */
 
+import { toTrMobileWithCountryCode } from "../../utils/phone.js";
+
 const API_URL = "https://api.iletimerkezi.com/v1/send-sms/json";
 
 const KEY = (process.env.ILETIMERKEZI_KEY || "").trim();
@@ -23,18 +25,6 @@ function isEnabled() {
 
 function isConfigured() {
   return Boolean(KEY && HASH && SENDER);
-}
-
-function normalizePhone(raw) {
-  if (!raw) return null;
-
-  const digits = String(raw).replace(/\D/g, "");
-
-  if (digits.startsWith("90") && digits.length === 12) return digits;
-  if (digits.startsWith("0") && digits.length === 11) return `9${digits}`;
-  if (digits.startsWith("5") && digits.length === 10) return `90${digits}`;
-
-  return null;
 }
 
 function normalizeText(text) {
@@ -84,7 +74,7 @@ export async function sendSms(phone, text) {
     return { ok: false, error: "SMS yapılandırılmamış" };
   }
 
-  const normalized = normalizePhone(phone);
+  const normalized = toTrMobileWithCountryCode(phone);
   if (!normalized) {
     console.warn("SMS: Geçersiz telefon numarası:", phone);
     return { ok: false, error: "Geçersiz telefon" };

@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   normalizeShipmentRecord,
   parseCreateOrderResponse,
+  resolveRecipientPhone,
 } from "./mngKargoService.js";
 
 describe("mngKargoService", () => {
@@ -76,6 +77,33 @@ describe("mngKargoService", () => {
       barcode: null,
       trackingUrl: "https://mng.example/track/123",
       statusCode: 5,
+    });
+  });
+
+  describe("resolveRecipientPhone", () => {
+    it("strips the +90 prefix instead of truncating the number", () => {
+      expect(resolveRecipientPhone({ address: { phone: "+905321234567" } })).toBe("5321234567");
+      expect(resolveRecipientPhone({ address: { phone: "+90 532 123 45 67" } })).toBe("5321234567");
+      expect(resolveRecipientPhone({ address: { phone: "905321234567" } })).toBe("5321234567");
+      expect(resolveRecipientPhone({ address: { phone: "05321234567" } })).toBe("5321234567");
+    });
+
+    it("prefers a mobile number and falls back to the customer phone", () => {
+      expect(
+        resolveRecipientPhone({
+          address: { phone: "0212 123 45 67" },
+          customer: { phone: "+905551112233" },
+        })
+      ).toBe("5551112233");
+      expect(resolveRecipientPhone({ address: { phone: "" }, customer: { phone: "+905551112233" } })).toBe(
+        "5551112233"
+      );
+    });
+
+    it("accepts a landline when no mobile exists and returns empty for garbage", () => {
+      expect(resolveRecipientPhone({ address: { phone: "0212 123 45 67" } })).toBe("2121234567");
+      expect(resolveRecipientPhone({ address: { phone: "12" } })).toBe("");
+      expect(resolveRecipientPhone({})).toBe("");
     });
   });
 });

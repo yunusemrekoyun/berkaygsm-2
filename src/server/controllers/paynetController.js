@@ -16,6 +16,11 @@ import {
   sendPaymentManualReviewAdminEmail,
 } from "../services/emailService.js";
 import { sendOrderReceivedSms } from "../services/smsService.js";
+import { notifyAlert } from "../services/alertService.js";
+import {
+  expireDuePaynetSessions,
+  releasePaynetSessionReservation,
+} from "../services/paynetSessionLifecycle.js";
 import { assertPaynetConfigured, getPaynetCallbackUrl, getPaynetReturnUrl } from "../config/paynet.js";
 import {
   checkPaynetTransaction,
@@ -339,13 +344,6 @@ function isDuplicateKeyError(error) {
   return Number(error?.code) === 11000;
 }
 
-async function expireOldPendingSessions(now = new Date()) {
-  await PaynetSession.updateMany(
-    { status: "pending", expiresAt: { $lte: now }, fingerprintKey: { $ne: null } },
-    { $set: { status: "expired", fingerprintKey: null } }
-  );
-}
-
 async function markSessionFailed(sessionId, message, extra = {}) {
   const update = {
     status: extra.status || "failed",
@@ -363,18 +361,36 @@ async function markSessionFailed(sessionId, message, extra = {}) {
     { new: true }
   );
 
-  if (extra.releaseReservation && sessionDoc && hasActiveStockReservation(sessionDoc)) {
-    const entries = getSessionReservationEntries(sessionDoc);
-    await releaseReservedStock(entries);
-    await PaynetSession.findByIdAndUpdate(sessionId, {
-      $set: {
-        stockReservation: buildReservationState(sessionDoc, {
-          state: "released",
-          entries,
-          releasedAt: new Date(),
-        }),
+  if (extra.releaseReservation && sessionDoc) {
+    // Idempotent: rezervasyon atomik olarak talep edilir, stok en fazla bir kez döner.
+    await runInMongoTransaction((mongoSession) =>
+      releasePaynetSessionReservation(sessionId, { mongoSession })
+    );
+  }
+}
+
+async function alertPaynetManualReview(sessionDoc, sessionId, message, extra = {}) {
+  try {
+    await notifyAlert({
+      level: "critical",
+      title: "Paynet ödemesi manuel incelemede (ödeme alınmış olabilir, sipariş yok)",
+      details: {
+        sessionId: String(sessionDoc?._id || sessionId || ""),
+        referanceNo: sessionDoc?.referanceNo || null,
+        phase: extra.phase || "unknown",
+        code: extra.code || "MANUAL_REVIEW",
+        message: String(message || ""),
+        total: sessionDoc?.pricing?.total ?? null,
+        currency: sessionDoc?.pricing?.currency || "TRY",
+        customerEmail: sessionDoc?.customer?.email || null,
       },
+      dedupeKey: `paynet-manual-review:${String(sessionDoc?._id || sessionId || "")}`,
     });
+  } catch (error) {
+    logger.error(
+      { err: error?.message || String(error), sessionId: String(sessionId || "") },
+      "paynet: manual review alert failed"
+    );
   }
 }
 
@@ -391,11 +407,13 @@ async function markSessionManualReview(sessionId, message, extra = {}) {
       extra.manualReviewNotification || buildPendingManualReviewNotification(),
   };
 
-  await PaynetSession.findByIdAndUpdate(
+  const sessionDoc = await PaynetSession.findByIdAndUpdate(
     sessionId,
     { $set: update },
     { new: true }
-  );
+  ).lean();
+
+  await alertPaynetManualReview(sessionDoc, sessionId, message, extra);
 
   return notifyPaynetManualReviewIfNeeded(sessionId);
 }
@@ -588,8 +606,10 @@ export async function initializePaynetPayment(req, res) {
       customer?.fullName || prepared.details.addressSnap?.fullName || ""
     );
 
-    // Proactively clear fingerprintKeys on expired sessions so users can retry.
-    await expireOldPendingSessions(now);
+    // Bu sepetin süresi dolmuş pending oturumunu kapat (stok iadesi dahil) ki
+    // fingerprintKey serbest kalsın ve kullanıcı yeniden deneyebilsin. Diğer
+    // süresi dolmuş oturumları bakım servisi aynı merkezi fonksiyonla kapatır.
+    await expireDuePaynetSessions({ now, filter: { fingerprintKey } });
 
     referanceNo = buildReferanceNo();
     const confirmationUrl = getPaynetCallbackUrl();
@@ -1590,6 +1610,56 @@ export async function handlePaynetConfigCheck(req, res) {
       callbackDataKeys: s.callbackData ? Object.keys(s.callbackData) : null,
       lastError: s.lastError,
       paymentUrlExists: Boolean(s.paymentUrl),
+    })),
+  });
+}
+
+export const PAYNET_REVIEW_STATUSES = Object.freeze([
+  "manual_review",
+  "callback_received",
+  "failed",
+]);
+
+/**
+ * Admin-only, read-only: ödeme alınmış olabilecek ama siparişe dönüşmemiş ya da
+ * başarısız olmuş Paynet oturumlarını listeler (son 100 kayıt).
+ */
+export async function listPaynetReviewSessions(req, res) {
+  const sessions = await PaynetSession.find({
+    status: { $in: [...PAYNET_REVIEW_STATUSES] },
+  })
+    .sort({ updatedAt: -1 })
+    .limit(100)
+    .select(
+      "referanceNo status mode createdAt updatedAt callbackAt expiresAt order providerXactId pricing.total pricing.currency customer.fullName customer.email customer.phone lastError manualReviewNotification.state manualReviewNotification.attemptCount stockReservation.state"
+    )
+    .lean();
+
+  return res.json({
+    statuses: [...PAYNET_REVIEW_STATUSES],
+    count: sessions.length,
+    sessions: sessions.map((s) => ({
+      id: String(s._id),
+      referanceNo: s.referanceNo,
+      status: s.status,
+      mode: s.mode,
+      total: s.pricing?.total ?? null,
+      currency: s.pricing?.currency || "TRY",
+      customer: {
+        fullName: s.customer?.fullName || "",
+        email: s.customer?.email || "",
+        phone: s.customer?.phone || "",
+      },
+      orderId: s.order ? String(s.order) : null,
+      providerXactId: s.providerXactId || null,
+      lastError: s.lastError || null,
+      notificationState: s.manualReviewNotification?.state || null,
+      notificationAttempts: s.manualReviewNotification?.attemptCount || 0,
+      stockReservationState: s.stockReservation?.state || "none",
+      createdAt: s.createdAt,
+      updatedAt: s.updatedAt,
+      callbackAt: s.callbackAt || null,
+      expiresAt: s.expiresAt || null,
     })),
   });
 }
