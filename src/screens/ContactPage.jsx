@@ -17,7 +17,7 @@ import { useStaticTranslation } from "../i18n/staticContent.js";
 import { DEFAULT_LANG } from "../constants/lang.js";
 import AppImage from "../components/ui/AppImage.jsx";
 import TurnstileWidget from "../components/ui/TurnstileWidget.jsx";
-import { replaceLegacyContactText } from "../utils/officialContactText.js";
+import { cleanLegacyHoursTitle } from "../utils/officialContactText.js";
 import {
   formatTrPhoneForInput,
   formatTrPhoneForSubmit,
@@ -111,7 +111,7 @@ const mergeConfig = (raw, defaults) => {
   merged.successMessage = asString(raw.successMessage, merged.successMessage);
   merged.addressBlock = mergeBlock(raw.addressBlock, base.addressBlock);
   merged.hoursBlock = mergeBlock(raw.hoursBlock, base.hoursBlock);
-  merged.hoursBlock.title = replaceLegacyContactText(merged.hoursBlock.title);
+  merged.hoursBlock.title = cleanLegacyHoursTitle(merged.hoursBlock.title);
   merged.emailBlock = mergeBlock(raw.emailBlock, base.emailBlock);
   merged.phoneBlock = mergeBlock(raw.phoneBlock, base.phoneBlock);
   merged.heroImage =

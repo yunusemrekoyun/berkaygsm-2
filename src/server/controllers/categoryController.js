@@ -493,7 +493,7 @@ export async function reorderCategories(req, res) {
       .lean();
 
     if (categories.length !== orderedIds.length) {
-      return res.status(400).json({ message: "Bazi kategoriler bulunamadi" });
+      return res.status(400).json({ message: "Bazı kategoriler bulunamadı" });
     }
 
     const parentKey = parent && isValidObjectId(parent) ? parent : null;

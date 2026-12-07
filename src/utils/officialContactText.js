@@ -14,10 +14,6 @@ const REPLACEMENTS = [
   ["Kurfürstendamm 45, 10719 Berlin", OFFICIAL_ADDRESS],
   ["Bağdat Caddesi 45, Kadıköy / İstanbul", OFFICIAL_ADDRESS],
   ["Bağdat Caddesi 123, Kadıköy / İstanbul", OFFICIAL_ADDRESS],
-  // Old brand and the Berlin-era timezone label still stored in CMS text.
-  ["Berkay GSM", "CepLife"],
-  [" (CET)", ""],
-  ["(CET)", ""],
 ];
 
 export function replaceLegacyContactText(value) {
@@ -26,4 +22,16 @@ export function replaceLegacyContactText(value) {
     next = next.split(from).join(to);
   });
   return next;
+}
+
+/**
+ * Contact-page hours title only: also rewrites the old brand and drops the
+ * Berlin-era "(CET)" label still stored in CMS text. Not for legal blocks,
+ * which must keep the registered seller name.
+ */
+export function cleanLegacyHoursTitle(value) {
+  return replaceLegacyContactText(value)
+    .split("Berkay GSM")
+    .join("CepLife")
+    .replace(/\s*\(CET\)/g, "");
 }

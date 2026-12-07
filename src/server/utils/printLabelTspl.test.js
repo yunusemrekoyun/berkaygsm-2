@@ -35,6 +35,8 @@ describe("buildOrderLabelTspl", () => {
     expect(tspl).toContain("Katlanan %10");
     expect(tspl).toContain("Kupon WELCOME10");
     expect(tspl).toContain("Genel Toplam");
+    expect(tspl).toContain('"CEPLIFE"');
+    expect(tspl).not.toMatch(/BERKAY/i);
   });
 
   it("summarizes overflowing items instead of exceeding the label height", () => {
