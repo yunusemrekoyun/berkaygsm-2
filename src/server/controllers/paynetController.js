@@ -8,8 +8,8 @@ import {
   releaseReservedStock,
   reservePreparedStock,
   roundCurrency,
-  runInMongoTransaction,
 } from "./orderController.js";
+import { runInMongoTransaction } from "../db/transaction.js";
 import {
   sendOrderAdminEmail,
   sendOrderCustomerEmail,
