@@ -1,7 +1,6 @@
 import { Plus_Jakarta_Sans, Source_Serif_4 } from "next/font/google";
 import "./globals.css";
 import Providers from "./providers.jsx";
-import { Analytics } from "@vercel/analytics/next";
 import JsonLd from "../server/seo/JsonLd.jsx";
 import { buildPageMetadata } from "../server/seo/metadata.js";
 import {
@@ -73,8 +72,6 @@ export const metadata = {
 };
 
 export default function RootLayout({ children }) {
-  const enableVercelInsights = process.env.VERCEL === "1";
-
   return (
     <html
       lang="tr"
@@ -85,10 +82,9 @@ export default function RootLayout({ children }) {
         <JsonLd data={[buildOrganizationJsonLd(), buildWebsiteJsonLd()]} />
       </head>
       <body className="font-sans">
-        <Providers enableVercelInsights={enableVercelInsights}>
+        <Providers>
           {children}
         </Providers>
-        {enableVercelInsights ? <Analytics /> : null}
       </body>
     </html>
   );

@@ -4,8 +4,14 @@ const objectId = z
   .string()
   .regex(/^[0-9a-fA-F]{24}$/, "owner geçerli bir ObjectId olmalı");
 
+// Optional text: "", null and a missing key all become null. The .optional()
+// before the transform keeps a missing key valid under zod 4, where a
+// transformed schema is otherwise required.
 const optionalTrimmed = (schema) =>
-  z.union([schema, z.literal(""), z.null(), z.undefined()]).transform((val) => {
+  z
+    .union([schema, z.literal(""), z.null(), z.undefined()])
+    .optional()
+    .transform((val) => {
     if (val === undefined || val === null) return null;
     if (typeof val === "string") {
       const trimmed = val.trim();
