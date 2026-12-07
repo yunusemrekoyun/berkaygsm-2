@@ -58,12 +58,15 @@ export function isValidVkn(value) {
  * Ödeme formundaki fatura kimliğini normalleştirir.
  * - Boş → "11111111111" (bireysel, kimlik bildirilmedi)
  * - 11 hane → geçerli T.C. kimlik numarası olmalı
- * - 10 hane → geçerli vergi kimlik numarası olmalı (şirket)
+ * - 10 hane → yalnızca allowCompany açıksa kabul edilir ve geçerli vergi kimlik
+ *   numarası olmalıdır (şirket). Sunucu kurumsal faturayı (unvan, vergi dairesi)
+ *   desteklemeden açılmamalıdır; aksi hâlde müşteri bireysel fatura alır.
  *
  * @param {unknown} value
+ * @param {{ allowCompany?: boolean }} [options]
  * @returns {{ valid: boolean, identityNumber: string|null, type: "default"|"individual"|"company"|null, message: string }}
  */
-export function normaliseInvoiceIdentity(value) {
+export function normaliseInvoiceIdentity(value, { allowCompany = false } = {}) {
   const raw = String(value ?? "").trim();
   const digits = onlyDigits(raw);
 
@@ -105,7 +108,7 @@ export function normaliseInvoiceIdentity(value) {
         };
   }
 
-  if (digits.length === 10) {
+  if (digits.length === 10 && allowCompany) {
     return isValidVkn(digits)
       ? { valid: true, identityNumber: digits, type: "company", message: "" }
       : {
@@ -120,7 +123,8 @@ export function normaliseInvoiceIdentity(value) {
     valid: false,
     identityNumber: null,
     type: null,
-    message:
-      "T.C. kimlik numarası 11, vergi kimlik numarası 10 haneli olmalıdır.",
+    message: allowCompany
+      ? "T.C. kimlik numarası 11, vergi kimlik numarası 10 haneli olmalıdır."
+      : "T.C. kimlik numarası 11 haneli olmalıdır.",
   };
 }

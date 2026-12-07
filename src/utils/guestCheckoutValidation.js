@@ -19,8 +19,6 @@ export function validateGuestCheckoutForm(form) {
 
   const fullName = value("fullName");
   if (!fullName) errors.fullName = "Ad soyad zorunludur.";
-  else if (fullName.split(/\s+/).length < 2)
-    errors.fullName = "Lütfen adınızı ve soyadınızı birlikte yazın.";
 
   const email = value("email");
   if (!email) errors.email = "E-posta adresi zorunludur.";

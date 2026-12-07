@@ -358,11 +358,10 @@ export default function CheckoutPage() {
     return normaliseLegalContext({
       buyer,
       items: lines,
-      subtotal: Number(baseSubtotal || subtotal) || 0,
-      discountTotal:
-        standardDiscountAmount +
-        stackedDiscountAmount +
-        (coupon && couponApplicable ? normalizedCouponDiscount : 0),
+      // Rows are already net of standard/stacked discounts, so the subtotal is
+      // their sum and only the coupon is listed as a separate discount.
+      subtotal: computedSubtotal,
+      discountTotal: coupon && couponApplicable ? normalizedCouponDiscount : 0,
       shippingFee,
       shippingName,
       total: totalDue,
@@ -838,7 +837,7 @@ export default function CheckoutPage() {
               htmlFor="checkout-identity-number"
               className="mb-2 block text-sm font-medium text-primary"
             >
-              Fatura için T.C. Kimlik No / Vergi No (isteğe bağlı)
+              Fatura için T.C. Kimlik No (isteğe bağlı)
             </label>
             <div className="relative" ref={identityInfoRef}>
               <input
@@ -881,8 +880,7 @@ export default function CheckoutPage() {
                   Kimlik numaranız yalnızca faturanızın düzenlenmesi için
                   kullanılır ve fatura bilgisi olarak siparişinizle birlikte
                   saklanır. Boş bırakırsanız faturanız bireysel olarak{" "}
-                  <code>11111111111</code> ile düzenlenir. Şirket adına fatura
-                  için 10 haneli vergi numaranızı girebilirsiniz.
+                  <code>11111111111</code> ile düzenlenir.
                 </div>
               )}
             </div>

@@ -11,6 +11,9 @@ const STATIC_ROUTES = [
   { path: "/shipping-returns", priority: 0.4, changeFrequency: "monthly" },
   { path: "/privacy", priority: 0.3, changeFrequency: "yearly" },
   { path: "/terms", priority: 0.3, changeFrequency: "yearly" },
+  { path: "/mesafeli-satis-sozlesmesi", priority: 0.3, changeFrequency: "yearly" },
+  { path: "/on-bilgilendirme-formu", priority: 0.3, changeFrequency: "yearly" },
+  { path: "/satici-bilgileri", priority: 0.3, changeFrequency: "yearly" },
 ];
 
 function toDate(value) {

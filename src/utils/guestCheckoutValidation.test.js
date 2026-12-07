@@ -55,8 +55,11 @@ describe("validateGuestCheckoutForm", () => {
     expect(validateGuestCheckoutForm({ ...validForm, phone: "0532 123 45 67" }).phone).toBeUndefined();
   });
 
-  it("asks for name and surname", () => {
-    expect(validateGuestCheckoutForm({ ...validForm, fullName: "Ayşe" }).fullName).toBeTruthy();
+  it("requires a name but accepts a single word", () => {
+    expect(validateGuestCheckoutForm({ ...validForm, fullName: "  " }).fullName).toBe(
+      "Ad soyad zorunludur."
+    );
+    expect(validateGuestCheckoutForm({ ...validForm, fullName: "Ayşe" }).fullName).toBeUndefined();
   });
 });
 

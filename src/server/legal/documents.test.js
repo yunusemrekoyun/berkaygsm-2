@@ -155,6 +155,31 @@ describe("legalContextFromOrder", () => {
     expect(doc.version).toBe(LEGAL_DOCUMENT_VERSION);
   });
 
+  it("keeps the rows, subtotal and total consistent when lines are discounted", () => {
+    // 2 x 100 TL listed, 10% standard discount -> 90 TL rows; then a 20 TL coupon.
+    const ctx = legalContextFromOrder({
+      ...order,
+      items: [
+        { name: "Kılıf", qty: 2, unitPrice: 90, originalUnitPrice: 100 },
+        { name: "Kablo", qty: 1, unitPrice: 45, originalUnitPrice: 50 },
+      ],
+      subtotal: 225,
+      shipping: 0,
+      total: 205,
+      pricing: {
+        baseSubtotal: 250,
+        standardDiscountAmount: 25,
+        stackedDiscountAmount: 0,
+        couponDiscountAmount: 20,
+      },
+    });
+    const rowsTotal = ctx.items.reduce((sum, item) => sum + item.lineTotal, 0);
+    expect(ctx.subtotal).toBe(rowsTotal);
+    expect(ctx.subtotal).toBe(225);
+    expect(ctx.discountTotal).toBe(20);
+    expect(ctx.subtotal - ctx.discountTotal + ctx.shippingFee).toBe(ctx.total);
+  });
+
   it("throws for unknown document keys", () => {
     expect(() => buildLegalDocument("bilinmeyen")).toThrow();
   });

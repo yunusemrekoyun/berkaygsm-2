@@ -36,6 +36,13 @@ describe("buildSitemapEntries", () => {
     expect(about.lastModified).toBeUndefined();
   });
 
+  it("lists the legal pages", () => {
+    const urls = buildSitemapEntries(null).map((e) => e.url);
+    expect(urls).toContain(`${SITE_URL}/mesafeli-satis-sozlesmesi`);
+    expect(urls).toContain(`${SITE_URL}/on-bilgilendirme-formu`);
+    expect(urls).toContain(`${SITE_URL}/satici-bilgileri`);
+  });
+
   it("lists the static pages when the database is unavailable", () => {
     const urls = buildSitemapEntries(null).map((e) => e.url);
     expect(urls).toContain(`${SITE_URL}/shop`);

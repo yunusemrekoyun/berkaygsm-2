@@ -64,8 +64,17 @@ describe("normaliseInvoiceIdentity", () => {
     });
   });
 
-  it("accepts a valid VKN as a company", () => {
-    expect(normaliseInvoiceIdentity("1150389183")).toMatchObject({
+  it("rejects a VKN unless company invoices are enabled", () => {
+    const result = normaliseInvoiceIdentity("1150389183");
+    expect(result.valid).toBe(false);
+    expect(result.identityNumber).toBeNull();
+    expect(result.message).toMatch(/11 haneli/);
+  });
+
+  it("accepts a valid VKN as a company when enabled", () => {
+    expect(
+      normaliseInvoiceIdentity("1150389183", { allowCompany: true }),
+    ).toMatchObject({
       valid: true,
       identityNumber: "1150389183",
       type: "company",
@@ -78,7 +87,9 @@ describe("normaliseInvoiceIdentity", () => {
     expect(wrongTckn.identityNumber).toBeNull();
     expect(wrongTckn.message).toMatch(/T\.C\. kimlik/);
 
-    expect(normaliseInvoiceIdentity("1150389184").message).toMatch(/vergi/);
+    expect(
+      normaliseInvoiceIdentity("1150389184", { allowCompany: true }).message,
+    ).toMatch(/vergi/);
     expect(normaliseInvoiceIdentity("12345").valid).toBe(false);
     expect(normaliseInvoiceIdentity("12a45678950").valid).toBe(false);
   });

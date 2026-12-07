@@ -152,10 +152,9 @@ export function legalContextFromOrder(order) {
   const address = order.address || {};
   const customer = order.customer || {};
   const pricing = order.pricing || {};
-  const discountTotal =
-    num(pricing.standardDiscountAmount) +
-    num(pricing.stackedDiscountAmount) +
-    num(pricing.couponDiscountAmount);
+  // item.unitPrice is already net of standard/stacked discounts, so the
+  // subtotal is the sum of the rows and only the coupon is a separate discount.
+  const discountTotal = num(pricing.couponDiscountAmount);
 
   return normaliseLegalContext({
     buyer: {
@@ -170,7 +169,6 @@ export function legalContextFromOrder(order) {
       qty: item?.qty,
       unitPrice: item?.unitPrice,
     })),
-    subtotal: num(pricing.baseSubtotal) || num(order.subtotal),
     discountTotal,
     shippingFee: order.shipping,
     shippingName: order.shippingName,

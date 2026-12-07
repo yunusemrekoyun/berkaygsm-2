@@ -149,6 +149,21 @@ export const STATIC_PAGE_SEO = Object.freeze({
     description:
       "CepLife kargo süreleri, gönderim ücretleri, iade ve değişim koşulları hakkında bilmeniz gerekenler.",
   },
+  "/mesafeli-satis-sozlesmesi": {
+    title: "Mesafeli Satış Sözleşmesi",
+    description:
+      "CepLife'tan yapılan alışverişlerde geçerli mesafeli satış sözleşmesi: teslimat, cayma hakkı, iade ve şikâyet süreçleri.",
+  },
+  "/on-bilgilendirme-formu": {
+    title: "Ön Bilgilendirme Formu",
+    description:
+      "CepLife siparişleri için ön bilgilendirme formu: satıcı bilgileri, ödeme, teslimat ve cayma hakkı koşulları.",
+  },
+  "/satici-bilgileri": {
+    title: "Satıcı Bilgileri",
+    description:
+      "CepLife satıcı bilgileri: unvan, adres, vergi dairesi, vergi numarası ve iletişim bilgileri.",
+  },
 });
 
 export function buildStaticPageMetadata(path, overrides = {}) {
