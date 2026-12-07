@@ -55,6 +55,7 @@ vi.mock("./mail/paymentReview.js", () => ({
   sendPaymentReviewAdminEmail: vi.fn(async () => ({ ok: true })),
   sendOrderAttentionAdminEmail: vi.fn(async () => ({ ok: true })),
 }));
+vi.mock("./alertService.js", () => ({ notifyAlert: vi.fn(async () => true) }));
 vi.mock("./printJobService.js", async (importOriginal) => ({
   ...(await importOriginal()),
   syncPrintJobsForOrder: vi.fn(async () => null),
@@ -73,6 +74,7 @@ const StockItem = (await import("../models/StockItem.js")).default;
 const { buildOrderPreparation } = await import("../controllers/orderController.js");
 const { checkPaynetTransaction } = await import("./paynetService.js");
 const { sendOrderAdminEmail, sendOrderCustomerEmail } = await import("./emailService.js");
+const { notifyAlert } = await import("./alertService.js");
 const { sendPaymentReviewAdminEmail, sendOrderAttentionAdminEmail } = await import(
   "./mail/paymentReview.js"
 );
@@ -377,6 +379,8 @@ describe("hard safety nets", () => {
     expect(session.lastError.code).toBe(code);
     expect(session.stockReservation.state).toBe("reserved");
     expect(sendPaymentReviewAdminEmail).toHaveBeenCalledTimes(1);
+    expect(notifyAlert).toHaveBeenCalledTimes(1);
+    expect(notifyAlert.mock.calls[0][0].details).toMatchObject({ referanceNo, code });
     expect(res.headers.Location).toBe(`https://shop.test/checkout/success?status=review&ref=${referanceNo}`);
   });
 
@@ -392,6 +396,8 @@ describe("hard safety nets", () => {
     expect(orphan).toMatchObject({ referanceNo: "pn_unknown", status: "manual_review", orphan: true });
     expect(orphan.lastError.code).toBe("ORPHAN_PAYMENT");
     expect(sendPaymentReviewAdminEmail).toHaveBeenCalledTimes(1);
+    expect(notifyAlert).toHaveBeenCalledTimes(1);
+    expect(notifyAlert.mock.calls[0][0]).toMatchObject({ level: "critical", title: "Sahipsiz ödeme incelemede" });
   });
 
   it("ignores an unknown reference Paynet does not confirm", async () => {

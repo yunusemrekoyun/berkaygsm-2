@@ -1,20 +1,24 @@
 import { logger } from "../utils/logger.js";
+import { isMailConfigured, sendEmail } from "./emailService.js";
+import { buildAlertEmail, formatAlertDetails, alertLevelLabel } from "./mail/alert.js";
 
-// Operational alerts (Telegram). Never throws, never blocks a request for long.
-// Enabled only when TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID are set.
+// Operational alerts for the developer. Never throws, never blocks a request:
+// callers use `void notifyAlert(...)`.
+//
+// Transports:
+// - e-mail to ALERT_EMAIL (comma separated list allowed) via the site's SMTP
+//   account. This is the main channel.
+// - Telegram, optional, only when TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID are set.
+//
+// A failing SMTP account cannot report itself through e-mail: sendEmail only
+// logs "Mail send failed", and the host monitor (ops/monitor) watches the
+// container logs for that line and alerts with its own mailer.
 
 const DEDUPE_WINDOW_MS = 10 * 60 * 1000;
 const HOURLY_WINDOW_MS = 60 * 60 * 1000;
 const DEFAULT_MAX_PER_HOUR = 20;
 const REQUEST_TIMEOUT_MS = 5000;
-const MAX_MESSAGE_LENGTH = 3500; // Telegram limit is 4096
-
-const LEVEL_PREFIX = {
-  critical: "[KRİTİK]",
-  error: "[HATA]",
-  warning: "[UYARI]",
-  info: "[BİLGİ]",
-};
+const MAX_TELEGRAM_LENGTH = 3500; // Telegram limit is 4096
 
 const state =
   globalThis.__ceplifeAlertState ||
@@ -22,41 +26,34 @@ const state =
     lastSentByKey: new Map(),
     sentTimestamps: [],
     suppressedSinceLast: 0,
+    bursts: new Map(),
   });
+if (!state.bursts) state.bursts = new Map();
 
 function getConfig(env = process.env) {
+  const alertEmail = String(env.ALERT_EMAIL || "").trim();
   const token = String(env.TELEGRAM_BOT_TOKEN || "").trim();
   const chatId = String(env.TELEGRAM_CHAT_ID || "").trim();
   const maxPerHour = Number(env.ALERT_MAX_PER_HOUR || DEFAULT_MAX_PER_HOUR);
   return {
-    enabled: Boolean(token && chatId),
-    token,
-    chatId,
+    alertEmail,
+    telegram: token && chatId ? { token, chatId } : null,
     maxPerHour: Number.isFinite(maxPerHour) && maxPerHour > 0 ? maxPerHour : DEFAULT_MAX_PER_HOUR,
-    environment: String(env.APP_ENV_NAME || env.NODE_ENV || "").trim(),
+    environment: String(env.APP_ENV_NAME || "").trim(),
   };
 }
 
 export function isAlertingEnabled(env = process.env) {
-  return getConfig(env).enabled;
-}
-
-function formatDetails(details) {
-  if (details == null) return "";
-  if (typeof details === "string") return details;
-  try {
-    return JSON.stringify(details, null, 2);
-  } catch {
-    return String(details);
-  }
+  const config = getConfig(env);
+  return Boolean(config.alertEmail || config.telegram);
 }
 
 export function formatAlertText({ level = "error", title = "", details, environment = "" }) {
-  const prefix = LEVEL_PREFIX[level] || LEVEL_PREFIX.error;
+  const prefix = `[${alertLevelLabel(level)}]`;
   const env = environment ? ` [${environment}]` : "";
-  const body = formatDetails(details);
+  const body = formatAlertDetails(details);
   const text = `${prefix}${env} CepLife\n${title}${body ? `\n\n${body}` : ""}`;
-  return text.length > MAX_MESSAGE_LENGTH ? `${text.slice(0, MAX_MESSAGE_LENGTH)}…` : text;
+  return text.length > MAX_TELEGRAM_LENGTH ? `${text.slice(0, MAX_TELEGRAM_LENGTH)}…` : text;
 }
 
 /**
@@ -83,61 +80,130 @@ export function shouldSendAlert(dedupeKey, { now = Date.now(), maxPerHour = DEFA
   return true;
 }
 
+/**
+ * Counts events per key in a sliding window. Returns true exactly when the
+ * count reaches `threshold`; the window then starts over. Used for "N
+ * disconnects within 10 minutes" style alerts.
+ */
+export function recordAlertBurst(key, { threshold = 3, windowMs = 10 * 60 * 1000, now = Date.now() } = {}) {
+  const recent = (state.bursts.get(key) || []).filter((ts) => now - ts < windowMs);
+  recent.push(now);
+  if (recent.length >= threshold) {
+    state.bursts.delete(key);
+    return true;
+  }
+  state.bursts.set(key, recent);
+  return false;
+}
+
 export function resetAlertState() {
   state.lastSentByKey.clear();
   state.sentTimestamps = [];
   state.suppressedSinceLast = 0;
+  state.bursts.clear();
+}
+
+async function sendViaEmail(config, alert, { sendEmailImpl, mailConfigured }) {
+  if (!config.alertEmail || !mailConfigured) return false;
+  const mail = buildAlertEmail({ ...alert, environment: config.environment });
+  const result = await sendEmailImpl({ to: config.alertEmail, ...mail });
+  return Boolean(result?.ok);
+}
+
+async function sendViaTelegram(config, alert, { fetchImpl }) {
+  if (!config.telegram || typeof fetchImpl !== "function") return false;
+  let text = formatAlertText({ ...alert, environment: config.environment });
+  if (alert.suppressed > 0) text += `\n\n(${alert.suppressed} benzer uyarı bastırıldı)`;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+  try {
+    const response = await fetchImpl(
+      `https://api.telegram.org/bot${config.telegram.token}/sendMessage`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chat_id: config.telegram.chatId,
+          text,
+          disable_web_page_preview: true,
+        }),
+        signal: controller.signal,
+      }
+    );
+    if (!response?.ok) {
+      logger.warn({ status: response?.status }, "alert: telegram rejected message");
+      return false;
+    }
+    return true;
+  } catch (error) {
+    // Never log the URL: it contains the bot token.
+    logger.warn({ errName: error?.name, errMessage: error?.message }, "alert: telegram send failed");
+    return false;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
- * Sends an operational alert. Fire-and-forget safe: resolves to true when sent,
- * false when disabled, deduped, rate limited or failed. Never throws.
+ * Sends an operational alert. Fire-and-forget safe: resolves to true when at
+ * least one transport delivered it, false when disabled, deduped, rate
+ * limited or failed. Never throws.
  */
 export async function notifyAlert(
   { level = "error", title = "", details = null, dedupeKey = "" } = {},
-  { env = process.env, fetchImpl = globalThis.fetch, now = Date.now() } = {}
+  {
+    env = process.env,
+    fetchImpl = globalThis.fetch,
+    sendEmailImpl = sendEmail,
+    mailConfigured = isMailConfigured(),
+    now = Date.now(),
+  } = {}
 ) {
   try {
     const config = getConfig(env);
-    if (!config.enabled || typeof fetchImpl !== "function") return false;
+    if (!config.alertEmail && !config.telegram) return false;
 
     const key = dedupeKey || `${level}:${title}`;
     if (!shouldSendAlert(key, { now, maxPerHour: config.maxPerHour })) return false;
 
     const suppressed = state.suppressedSinceLast;
     state.suppressedSinceLast = 0;
-    let text = formatAlertText({ level, title, details, environment: config.environment });
-    if (suppressed > 0) {
-      text += `\n\n(${suppressed} benzer uyarı bastırıldı)`;
-    }
+    const alert = { level, title, details, suppressed, now };
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-    try {
-      const response = await fetchImpl(
-        `https://api.telegram.org/bot${config.token}/sendMessage`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            chat_id: config.chatId,
-            text,
-            disable_web_page_preview: true,
-          }),
-          signal: controller.signal,
-        }
-      );
-      if (!response?.ok) {
-        logger.warn({ status: response?.status }, "alert: telegram rejected message");
-        return false;
-      }
-      return true;
-    } finally {
-      clearTimeout(timer);
+    const results = await Promise.allSettled([
+      sendViaEmail(config, alert, { sendEmailImpl, mailConfigured }),
+      sendViaTelegram(config, alert, { fetchImpl }),
+    ]);
+    const delivered = results.some((r) => r.status === "fulfilled" && r.value === true);
+    if (!delivered) {
+      logger.warn({ alertTitle: title, alertLevel: level }, "alert: not delivered by any transport");
     }
+    return delivered;
   } catch (error) {
-    // Never log the URL: it contains the bot token.
-    logger.warn({ errName: error?.name, errMessage: error?.message }, "alert: telegram send failed");
+    logger.warn({ errName: error?.name, errMessage: error?.message }, "alert: send failed");
     return false;
   }
+}
+
+/**
+ * Alert for a failed call to an outside service (MNG Kargo, SMS, ...).
+ * One alert per service+action per dedupe window.
+ *
+ * @param {{service:string, action:string, error?:unknown, context?:object, level?:string}} input
+ */
+export function notifyIntegrationFailure(
+  { service, action, error = null, context = null, level = "error" } = {},
+  deps = undefined
+) {
+  const errText = error ? error?.message || String(error) : null;
+  return notifyAlert(
+    {
+      level,
+      title: `${service || "Servis"} hatası: ${action || "işlem başarısız"}`,
+      details: { ...(context || {}), error: errText },
+      dedupeKey: `integration:${service}:${action}`,
+    },
+    deps
+  );
 }

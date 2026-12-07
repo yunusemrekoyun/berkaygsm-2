@@ -8,7 +8,7 @@ vi.mock("./utils/logger.js", () => ({
   logger: { error: loggerError, warn: vi.fn(), info: vi.fn() },
 }));
 
-const { registerProcessHooks, reportServerError, resetProcessHooksForTests } = await import(
+const { registerProcessHooks, reportProcessError, reportServerError, resetProcessHooksForTests } = await import(
   "./errorReporter.js"
 );
 
@@ -42,6 +42,15 @@ describe("errorReporter", () => {
     expect(entry.err.stack).toContain("TypeError");
     expect(notifyAlert).toHaveBeenCalledTimes(1);
     expect(notifyAlert.mock.calls[0][0].dedupeKey).toBe("api:POST:/orders:TypeError");
+  });
+
+  it("alerts on process-level errors with critical level", () => {
+    reportProcessError("uncaughtException", new RangeError("deep"));
+    expect(notifyAlert).toHaveBeenCalledTimes(1);
+    expect(notifyAlert.mock.calls[0][0]).toMatchObject({
+      level: "critical",
+      details: "RangeError: deep",
+    });
   });
 
   it("never throws even if the logger fails", () => {

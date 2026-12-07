@@ -27,6 +27,7 @@ import {
 } from "./paynetVerification.js";
 import { finalizePaidPaynetSession } from "./paynetOrderFinalizer.js";
 import { sendPaymentReviewAdminEmail } from "./mail/paymentReview.js";
+import { notifyAlert } from "./alertService.js";
 import { logger } from "../utils/logger.js";
 
 export const RESULT_CODES = Object.freeze({
@@ -111,6 +112,22 @@ export async function notifyPaynetReviewIfNeeded(sessionId, { paidAmount = null,
     { new: true }
   ).lean();
   if (!claimed) return { ok: false, skipped: true };
+
+  // Developer alert once per parked session (the owner mail below may retry).
+  if (claimed.manualReviewNotification?.attemptCount === 1) {
+    void notifyAlert({
+      level: "critical",
+      title: claimed.orphan ? "Sahipsiz ödeme incelemede" : "Ödeme manuel incelemeye alındı",
+      details: {
+        referanceNo: claimed.referanceNo || null,
+        code: claimed.lastError?.code || null,
+        message: claimed.lastError?.message || null,
+        paidAmount: paidAmount ?? claimed.verification?.paidAmount ?? null,
+        expected: claimed.pricing?.total ?? null,
+      },
+      dedupeKey: `paynet:review:${claimed._id}`,
+    });
+  }
 
   let result;
   try {

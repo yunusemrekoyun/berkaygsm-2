@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import { logger } from "../utils/logger.js";
+import { notifyAlert, recordAlertBurst } from "../services/alertService.js";
 
 /**
  * Single source of truth for the process-wide MongoDB connection.
@@ -27,6 +28,9 @@ export const MONGO_CONNECT_OPTIONS = Object.freeze({
 });
 
 const HEALTH_PING_TIMEOUT_MS = 3_000;
+// One alert when the driver drops the connection this many times in the window.
+const DISCONNECT_ALERT_THRESHOLD = 3;
+const DISCONNECT_ALERT_WINDOW_MS = 10 * 60 * 1000;
 
 const READY_STATE_NAMES = {
   0: "disconnected",
@@ -68,6 +72,19 @@ function attachConnectionEventHandlers() {
       { event: "mongo.disconnected" },
       "Mongo disconnected; driver will reconnect automatically"
     );
+    if (
+      recordAlertBurst("mongo:disconnected", {
+        threshold: DISCONNECT_ALERT_THRESHOLD,
+        windowMs: DISCONNECT_ALERT_WINDOW_MS,
+      })
+    ) {
+      void notifyAlert({
+        level: "critical",
+        title: "Veritabanı bağlantısı sık kopuyor",
+        details: `Son 10 dakikada en az ${DISCONNECT_ALERT_THRESHOLD} kez bağlantı koptu.`,
+        dedupeKey: "mongo:disconnect-storm",
+      });
+    }
   });
 
   conn.on("reconnected", () => {
@@ -128,6 +145,12 @@ export async function connectDB() {
           { event: "mongo.initial_connect_failed", err: errorMessage(error) },
           "Mongo connection failed"
         );
+        void notifyAlert({
+          level: "critical",
+          title: "Veritabanına bağlanılamadı",
+          details: errorMessage(error),
+          dedupeKey: "mongo:connect-failed",
+        });
         throw error;
       });
   }

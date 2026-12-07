@@ -21,8 +21,15 @@ const mocks = vi.hoisted(() => {
       info: vi.fn(),
       warn: vi.fn(),
     },
+    notifyAlert: vi.fn(),
+    recordAlertBurst: vi.fn(() => false),
   };
 });
+
+vi.mock("../services/alertService.js", () => ({
+  notifyAlert: mocks.notifyAlert,
+  recordAlertBurst: mocks.recordAlertBurst,
+}));
 
 vi.mock("mongoose", () => {
   mocks.connection.startSession = mocks.startSession;
@@ -71,6 +78,35 @@ describe("connectDB", () => {
     mocks.logger.error.mockReset();
     mocks.logger.info.mockReset();
     mocks.logger.warn.mockReset();
+    mocks.notifyAlert.mockReset();
+    mocks.recordAlertBurst.mockReset().mockReturnValue(false);
+  });
+
+  it("alerts when the initial connect fails", async () => {
+    mocks.connect.mockRejectedValueOnce(new Error("bad auth"));
+    const { connectDB } = await loadDb();
+    await expect(connectDB()).rejects.toThrow("bad auth");
+    expect(mocks.notifyAlert).toHaveBeenCalledWith(
+      expect.objectContaining({ level: "critical", dedupeKey: "mongo:connect-failed", details: "bad auth" })
+    );
+  });
+
+  it("alerts only when disconnects pile up", async () => {
+    connectSucceeds();
+    const { connectDB } = await loadDb();
+    await connectDB();
+
+    mocks.handlers.disconnected();
+    expect(mocks.notifyAlert).not.toHaveBeenCalled();
+    expect(mocks.recordAlertBurst).toHaveBeenCalledWith(
+      "mongo:disconnected",
+      expect.objectContaining({ threshold: 3 })
+    );
+
+    mocks.recordAlertBurst.mockReturnValueOnce(true);
+    mocks.handlers.disconnected();
+    expect(mocks.notifyAlert).toHaveBeenCalledTimes(1);
+    expect(mocks.notifyAlert.mock.calls[0][0].dedupeKey).toBe("mongo:disconnect-storm");
   });
 
   it("connects exactly once with explicit options, even under concurrent calls", async () => {
