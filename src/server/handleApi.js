@@ -5,7 +5,6 @@ import { generalLimiter } from "./rateLimiters.js";
 import { connectDB } from "./config/db.js";
 import { serviceUnavailable } from "./errors.js";
 import { registerProcessHooks } from "./errorReporter.js";
-import { kickPaymentSessionMaintenance } from "./services/paymentSessionMaintenanceService.js";
 import { kickPaynetSessionMaintenance } from "./services/paynetSessionMaintenanceService.js";
 import { invalidateAfterApiWrite } from "./services/storefrontCache.js";
 
@@ -40,7 +39,6 @@ export async function handleApi(request, context = {}) {
       unavailable.message = `${error?.name || "Error"}: ${error?.message || "connectDB failed"}`;
       return errorResponse(unavailable, buildContext(request, routeLabel));
     }
-    void kickPaymentSessionMaintenance();
     void kickPaynetSessionMaintenance();
 
     const response = await runHandlers(request, {
