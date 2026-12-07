@@ -25,6 +25,7 @@ import { useStorefrontLang } from "../../context/LangContext.jsx";
 import { useStaticTranslation } from "../../i18n/staticContent.js";
 import { DEFAULT_LANG } from "../../constants/lang.js";
 import { resolveImageSrc } from "../../utils/imageSrc.js";
+import { categoryShopPath } from "../../lib/categoryUrl.js";
 
 const BRAND_NAME = "CepLife";
 const BRAND_LOGO_SRC = "/ceplife-logo-cropped.png";
@@ -143,6 +144,7 @@ export default function Header({
     return (categoryTree || []).map((node) => ({
       id: node.id,
       label: node.name,
+      href: categoryShopPath(node),
       hasChildren: node.children && node.children.length > 0,
       menu: buildMegaMenuData(node),
     }));
@@ -167,9 +169,9 @@ export default function Header({
     });
   };
 
-  const handleCategoryNavigate = (categoryId) => {
-    if (!categoryId) return;
-    navigate(`/shop?category=${categoryId}`);
+  const handleCategoryNavigate = (node) => {
+    if (!node?.id) return;
+    navigate(categoryShopPath(node));
     setMobileCategoryOpen(false);
   };
 
@@ -266,7 +268,7 @@ export default function Header({
               >
                 <button
                   type="button"
-                  onClick={() => handleCategoryNavigate(node.id)}
+                  onClick={() => handleCategoryNavigate(node)}
                   className="flex-1 text-left font-medium text-primary"
                 >
                   {node.name}
@@ -506,13 +508,13 @@ export default function Header({
                               label={item.label}
                               data={item.menu}
                               onRootClick={() =>
-                                navigate(`/shop?category=${item.id}`)
+                                navigate(item.href)
                               }
                             />
                           ) : (
                             <Link
                               key={item.id}
-                              to={`/shop?category=${item.id}`}
+                              to={item.href}
                               className="shrink-0 hover:text-accent"
                             >
                               {item.label}
@@ -746,7 +748,7 @@ function buildMegaMenuData(node) {
 
   const viewAllChildren = children.map((child) => ({
     title: child.name,
-    to: `/shop?category=${child.id}`,
+    to: categoryShopPath(child),
     key: `${child.id}-viewall`,
     image: resolveWithFallback(child),
   }));
@@ -754,19 +756,19 @@ function buildMegaMenuData(node) {
   return [
     {
       title: `Tüm ${node.name} ürünleri`,
-      to: `/shop?category=${node.id}`,
+      to: categoryShopPath(node),
       key: `${node.id}-all`,
       children: viewAllChildren,
       image: fallbackImage,
     },
     ...children.map((child) => ({
       title: child.name,
-      to: `/shop?category=${child.id}`,
+      to: categoryShopPath(child),
       key: child.id,
       image: resolveWithFallback(child),
       children: (child.children || []).map((grand) => ({
         title: grand.name,
-        to: `/shop?category=${grand.id}`,
+        to: categoryShopPath(grand),
         key: grand.id,
         image: resolveWithFallback(grand, resolveWithFallback(child)),
       })),

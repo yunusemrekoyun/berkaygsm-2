@@ -7,13 +7,26 @@ import { aboutApi } from "../api/about";
 import { Loader2 } from "lucide-react";
 import { useStorefrontLang } from "../context/LangContext.jsx";
 import AppImage from "../components/ui/AppImage.jsx";
+import { DEFAULT_LANG } from "../constants/lang.js";
 
-export default function AboutPage() {
-  const [about, setAbout] = useState(null);
-  const [loading, setLoading] = useState(true);
+export default function AboutPage({
+  initialData = undefined,
+  initialLang = DEFAULT_LANG,
+}) {
   const { lang } = useStorefrontLang();
+  // Server-rendered content; the browser fetch below is only a fallback.
+  const hasInitialData = initialData !== undefined && lang === initialLang;
+  const [about, setAbout] = useState(() =>
+    hasInitialData ? initialData : null
+  );
+  const [loading, setLoading] = useState(() => !hasInitialData);
 
   useEffect(() => {
+    if (hasInitialData) {
+      setAbout(initialData);
+      setLoading(false);
+      return undefined;
+    }
     let mounted = true;
     setLoading(true);
     (async () => {
@@ -29,7 +42,7 @@ export default function AboutPage() {
     return () => {
       mounted = false;
     };
-  }, [lang]);
+  }, [hasInitialData, initialData, lang]);
 
   if (loading)
     return (

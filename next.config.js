@@ -40,6 +40,55 @@ export function buildImageRemotePatterns(cloudName = process.env.CLOUDINARY_CLOU
   return [pattern];
 }
 
+const NOINDEX_HEADER = { key: "X-Robots-Tag", value: "noindex, nofollow" };
+
+// Private pages that must never be indexed, whatever their own metadata says.
+const NOINDEX_PATHS = [
+  "/admin",
+  "/admin/:path*",
+  "/forgot-password",
+  "/reset-password",
+  "/reset-password/:path*",
+];
+
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * X-Robots-Tag rules: the whole site on non-production hosts (staging runs
+ * the same build and must not compete with www in search results) and the
+ * private paths everywhere. NOINDEX_HOSTS is a comma-separated host list.
+ */
+export function buildNoindexHeaderRules(
+  hostList = process.env.NOINDEX_HOSTS ?? "staging.ceplife.com"
+) {
+  const hosts = String(hostList || "")
+    .split(",")
+    .map((host) => host.trim().toLowerCase())
+    .filter((host) => /^[a-z0-9.-]+$/.test(host));
+
+  const rules = NOINDEX_PATHS.map((source) => ({
+    source,
+    headers: [NOINDEX_HEADER],
+  }));
+
+  if (hosts.length) {
+    rules.push({
+      source: "/:path*",
+      has: [
+        {
+          type: "host",
+          value: `(?:${hosts.map(escapeRegex).join("|")})`,
+        },
+      ],
+      headers: [NOINDEX_HEADER],
+    });
+  }
+
+  return rules;
+}
+
 const securityHeaders = (() => {
   const csp = [
     "default-src 'self'",
@@ -116,6 +165,7 @@ const nextConfig = {
         source: "/:path*",
         headers: securityHeaders,
       },
+      ...buildNoindexHeaderRules(),
     ];
   },
 };

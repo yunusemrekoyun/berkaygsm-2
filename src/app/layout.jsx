@@ -2,6 +2,18 @@ import { Plus_Jakarta_Sans, Source_Serif_4 } from "next/font/google";
 import "./globals.css";
 import Providers from "./providers.jsx";
 import { Analytics } from "@vercel/analytics/next";
+import JsonLd from "../server/seo/JsonLd.jsx";
+import { buildPageMetadata } from "../server/seo/metadata.js";
+import {
+  buildOrganizationJsonLd,
+  buildWebsiteJsonLd,
+} from "../server/seo/jsonLd.js";
+import {
+  BRAND_NAME,
+  DEFAULT_DESCRIPTION,
+  DEFAULT_TITLE,
+  SITE_URL,
+} from "../server/seo/site.js";
 
 const brandSans = Plus_Jakarta_Sans({
   subsets: ["latin", "latin-ext"],
@@ -35,69 +47,28 @@ const DEFAULT_THEME_VARS = {
   "--color-border-admin": "#bae6fd",
 };
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://www.ceplife.com";
+const siteDefaults = buildPageMetadata({
+  title: DEFAULT_TITLE,
+  absoluteTitle: true,
+  description: DEFAULT_DESCRIPTION,
+});
 
+// Site-wide defaults only. No canonical here: each page sets its own
+// (a root canonical made every page point at the home page).
 export const metadata = {
   metadataBase: new URL(SITE_URL),
+  applicationName: BRAND_NAME,
   title: {
-    default: "CepLife — Telefon Aksesuarları",
-    template: "%s | CepLife",
+    default: DEFAULT_TITLE,
+    template: `%s | ${BRAND_NAME}`,
   },
-  description:
-    "Telefonunuz için en kaliteli kılıf, ekran koruyucu, şarj aleti ve aksesuar. Hızlı kargo, güvenli ödeme, uygun fiyat.",
-  keywords: ["telefon kılıfı", "ekran koruyucu", "telefon aksesuarı", "kılıf", "cep telefonu aksesuarı"],
-  openGraph: {
-    siteName: "CepLife",
-    type: "website",
-    locale: "tr_TR",
-    url: SITE_URL,
-    title: "CepLife — Telefon Aksesuarları",
-    description:
-      "Telefonunuz için en kaliteli kılıf, ekran koruyucu, şarj aleti ve aksesuar. Hızlı kargo, güvenli ödeme, uygun fiyat.",
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: "CepLife — Telefon Aksesuarları",
-    description:
-      "Telefonunuz için en kaliteli kılıf, ekran koruyucu, şarj aleti ve aksesuar.",
-  },
+  description: DEFAULT_DESCRIPTION,
+  openGraph: siteDefaults.openGraph,
+  twitter: siteDefaults.twitter,
   robots: {
     index: true,
     follow: true,
     googleBot: { index: true, follow: true },
-  },
-  alternates: {
-    canonical: SITE_URL,
-  },
-};
-
-const organizationJsonLd = {
-  "@context": "https://schema.org",
-  "@type": "Organization",
-  name: "CepLife",
-  url: SITE_URL,
-  logo: `${SITE_URL}/ceplife-logo-cropped.png`,
-  contactPoint: {
-    "@type": "ContactPoint",
-    telephone: "+905522174343",
-    contactType: "customer service",
-    availableLanguage: "Turkish",
-  },
-  sameAs: [],
-};
-
-const websiteJsonLd = {
-  "@context": "https://schema.org",
-  "@type": "WebSite",
-  name: "CepLife",
-  url: SITE_URL,
-  potentialAction: {
-    "@type": "SearchAction",
-    target: {
-      "@type": "EntryPoint",
-      urlTemplate: `${SITE_URL}/shop?q={search_term_string}`,
-    },
-    "query-input": "required name=search_term_string",
   },
 };
 
@@ -111,14 +82,7 @@ export default function RootLayout({ children }) {
       className={`${brandSans.variable} ${brandSerif.variable}`}
     >
       <head>
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(organizationJsonLd) }}
-        />
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteJsonLd) }}
-        />
+        <JsonLd data={[buildOrganizationJsonLd(), buildWebsiteJsonLd()]} />
       </head>
       <body className="font-sans">
         <Providers enableVercelInsights={enableVercelInsights}>

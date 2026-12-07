@@ -1,9 +1,11 @@
 import Link from "next/link";
 import Image from "next/image";
+import {
+  NOINDEX_PAGE_TITLES,
+  buildNoindexMetadata,
+} from "../server/seo/metadata.js";
 
-export const metadata = {
-  title: "Sayfa Bulunamadı — CepLife",
-};
+export const metadata = buildNoindexMetadata(NOINDEX_PAGE_TITLES.notFound);
 
 export default function NotFound() {
   return (
