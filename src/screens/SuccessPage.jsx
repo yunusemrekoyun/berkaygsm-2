@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import BreadCrumb from "../components/shop/BreadCrumb";
 import { orderApi } from "../api/orders";
+import { paymentReviewApi } from "../api/paymentReview";
 import { useCart } from "../hooks/useCart.jsx";
 import {
   getAccessToken,
@@ -11,50 +12,103 @@ import {
   refreshAccessToken,
   hasAuthSession,
 } from "../api/client";
+import {
+  formatOrderStatus,
+  formatPaymentFailureMessage,
+  formatPaymentStatus,
+} from "../utils/paymentReviewReasons";
+
+const POLL_INTERVAL_MS = 4000;
+const POLL_MAX_ATTEMPTS = 15; // ~1 dakika
+
+const KNOWN_STATES = new Set(["paid", "review", "pending", "failed"]);
+
+function initialState(statusParam, hasRef) {
+  if (KNOWN_STATES.has(statusParam)) return statusParam;
+  if (statusParam === "success") return "paid";
+  return hasRef ? "pending" : "paid";
+}
 
 export default function SuccessPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const searchParams = new URLSearchParams(location.search);
-  const orderId = searchParams.get("order");
+  const ref = String(searchParams.get("ref") || "").trim();
+  // Eski yönlendirmeler: yalnızca giriş yapmış kullanıcı için sipariş id'si.
+  const legacyOrderId = String(searchParams.get("order") || "").trim();
   const statusParam = String(searchParams.get("status") || "")
     .trim()
     .toLowerCase();
-  const messageParam = String(searchParams.get("message") || "").trim();
-  // Misafir sipariş sorgusu artık order no + email ile çalışır.
-  // Başarılı ödeme redirect'i guest checkout için email'i query'ye taşır.
-  const emailParam = String(searchParams.get("email") || "").trim();
+  const reasonParam = String(searchParams.get("reason") || "").trim();
+  const [paymentState, setPaymentState] = useState(() =>
+    initialState(statusParam, Boolean(ref))
+  );
   const [order, setOrder] = useState(null);
+  const [isGuest, setIsGuest] = useState(!hasAuthSession());
+  const [slow, setSlow] = useState(false);
   const { clearCart, clearCoupon } = useCart() || {};
   const hasSession = hasAuthSession();
-  const hasCallbackStatus = Boolean(statusParam);
 
   useEffect(() => {
-    if (!orderId && !hasCallbackStatus && !hasSession) {
+    if (!ref && !legacyOrderId && !statusParam && !hasSession) {
       navigate(
         `/account?view=login&redirect=${encodeURIComponent("/checkout/success")}`,
         { replace: true }
       );
     }
-  }, [hasCallbackStatus, hasSession, navigate, orderId]);
+  }, [hasSession, legacyOrderId, navigate, ref, statusParam]);
+
+  // Ödeme durumunu referans ile sor; beklemedeyse bir süre tekrar dene.
+  useEffect(() => {
+    if (!ref) return undefined;
+    let cancelled = false;
+    let timer = null;
+    let attempts = 0;
+
+    const check = async () => {
+      attempts += 1;
+      try {
+        const data = await paymentReviewApi.status(ref);
+        if (cancelled) return;
+        if (typeof data?.isGuest === "boolean") setIsGuest(data.isGuest);
+        if (data?.order) setOrder(data.order);
+        const next = KNOWN_STATES.has(data?.state) ? data.state : "pending";
+        setPaymentState(next);
+        if (next !== "pending") return;
+      } catch {
+        if (cancelled) return;
+      }
+      if (attempts >= POLL_MAX_ATTEMPTS) {
+        setSlow(true);
+        return;
+      }
+      timer = setTimeout(check, POLL_INTERVAL_MS);
+    };
+
+    check();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [ref]);
 
   useEffect(() => {
     let mounted = true;
     (async () => {
-      if (!orderId) return;
+      if (ref || !legacyOrderId) return;
       let hasToken = Boolean(getAccessToken());
-
       if (!hasToken && getUser()) {
         hasToken = await refreshAccessToken();
       }
-
-      if (!hasToken && !emailParam) return;
-
+      if (!hasToken) return;
       try {
-        const o = hasToken
-          ? await orderApi.get(orderId)
-          : await orderApi.track(orderId, emailParam || null);
-        if (mounted) setOrder(o);
+        const o = await orderApi.get(legacyOrderId);
+        if (mounted && o) {
+          setOrder(o);
+          setPaymentState(
+            String(o?.payment?.status || "").toLowerCase() === "failed" ? "failed" : "paid"
+          );
+        }
       } catch {
         // ignore
       }
@@ -62,39 +116,39 @@ export default function SuccessPage() {
     return () => {
       mounted = false;
     };
-  }, [emailParam, orderId]);
+  }, [legacyOrderId, ref]);
 
-  const derivedStatus = order
-    ? String(order?.payment?.status || "").toLowerCase() === "failed"
-      ? "failed"
-      : "success"
-    : statusParam || "success";
+  const paymentFailed = paymentState === "failed";
+  const paymentReview = paymentState === "review";
+  const paymentPending = paymentState === "pending";
+  const paymentPaid = paymentState === "paid";
 
-  const paymentFailed = derivedStatus === "failed";
-  const paymentReview = derivedStatus === "review";
-  const paymentPending = derivedStatus === "pending";
   const heading = paymentFailed
     ? "Ödeme tamamlanamadı"
     : paymentReview
-      ? "Ödeme alındı, sipariş kontrol ediliyor"
+      ? "Ödemeniz kontrol ediliyor"
       : paymentPending
-        ? "Ödeme işleniyor..."
+        ? "Ödemeniz işleniyor..."
         : "Teşekkürler!";
   const message = paymentFailed
-    ? messageParam ||
-      "Ödeme tamamlanamadı. Sipariş durumunu hesabınızdan kontrol edebilirsiniz."
+    ? formatPaymentFailureMessage(reasonParam)
     : paymentReview
-      ? messageParam ||
-        "Ödeme sonucu güvenlik kontrolüne alındı. Kısa süre içinde manuel olarak doğrulanacak."
+      ? "Ödemeniz kontrol ediliyor, sonucu e-posta ile bildireceğiz."
       : paymentPending
-        ? "Ödemeniz alındı, siparişiniz oluşturuluyor. Birkaç dakika içinde hesabınızda görünecek."
-        : "Siparişiniz başarıyla oluşturuldu.";
+        ? slow
+          ? "Ödemenizin onayı beklenenden uzun sürüyor. Onaylandığında siparişiniz oluşturulacak ve size e-posta ile bilgi vereceğiz. Tekrar ödeme yapmanıza gerek yok."
+          : "Ödemenizin onayını bekliyoruz. Bu işlem birkaç saniye sürebilir, lütfen sayfayı kapatmayın."
+        : isGuest
+          ? "Siparişiniz başarıyla oluşturuldu. Sipariş özetini e-posta adresinize gönderdik."
+          : "Siparişiniz başarıyla oluşturuldu.";
 
+  // Ödeme onaylandığında sepeti bir kez temizle.
+  const clearKey = ref || legacyOrderId;
   useEffect(() => {
-    if (!orderId || !order || derivedStatus !== "success") return;
+    if (!paymentPaid || !clearKey) return;
     if (typeof window === "undefined") return;
 
-    const handledKey = `checkout-success-cleared:${orderId}`;
+    const handledKey = `checkout-success-cleared:${clearKey}`;
     try {
       if (window.sessionStorage.getItem(handledKey)) return;
     } catch {
@@ -109,7 +163,9 @@ export default function SuccessPage() {
     } catch {
       // ignore storage errors
     }
-  }, [clearCart, clearCoupon, derivedStatus, order, orderId]);
+  }, [clearCart, clearCoupon, clearKey, paymentPaid]);
+
+  const orderPaymentStatus = order?.paymentStatus ?? order?.payment?.status ?? null;
 
   return (
     <section className="store-page bg-surface-light/60">
@@ -117,7 +173,7 @@ export default function SuccessPage() {
         <BreadCrumb
           items={[
             { label: "Ana Sayfa", to: "/" },
-            { label: paymentFailed ? "Ödeme Sonucu" : "Başarılı" },
+            { label: paymentPaid ? "Başarılı" : "Ödeme Sonucu" },
           ]}
         />
       </div>
@@ -127,25 +183,24 @@ export default function SuccessPage() {
           <h1 className="text-2xl font-semibold text-primary">{heading}</h1>
           <p className="mt-2 text-secondary">{message}</p>
 
-          {order && (
+          {order && paymentPaid && (
             <div className="mt-4 text-left text-sm">
               <div className="font-medium text-primary">
                 Sipariş #{order.orderNumber || order.id}
               </div>
               <div className="text-xs text-secondary">
-                Durum: <span className="capitalize">{order.status}</span>
-                {order?.payment?.status && (
+                Durum: <span>{formatOrderStatus(order.status)}</span>
+                {orderPaymentStatus && (
                   <>
                     {" "}
-                    • Ödeme:{" "}
-                    <span className="capitalize">{order.payment.status}</span>
+                    • Ödeme: <span>{formatPaymentStatus(orderPaymentStatus)}</span>
                   </>
                 )}{" "}
                 • {order.shippingName || "Kargo"}: ₺
                 {Number(order.shipping || 0).toFixed(2)}
               </div>
               <ul className="mt-2 space-y-1">
-                {order.items.map((it, i) => (
+                {(order.items || []).map((it, i) => (
                   <li key={i} className="flex justify-between">
                     <span className="text-primary truncate">
                       {it.name} × {it.qty}
@@ -167,12 +222,10 @@ export default function SuccessPage() {
 
           <div className="mt-6 flex justify-center gap-3">
             <Link
-              to={paymentFailed || paymentReview ? "/checkout" : "/"}
+              to={paymentFailed ? "/checkout" : "/"}
               className="glass-chip rounded-full border border-border px-4 py-2 text-sm text-primary hover:bg-surface-hover"
             >
-              {paymentFailed || paymentReview
-                ? "Checkout sayfasına dön"
-                : "Alışverişe devam et"}
+              {paymentFailed ? "Checkout sayfasına dön" : "Alışverişe devam et"}
             </Link>
             <Link
               to={hasSession ? "/account?tab=Orders" : "/"}

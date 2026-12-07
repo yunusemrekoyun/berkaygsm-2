@@ -173,6 +173,11 @@ export default function AdminLayout({ children, title, subtitle, actions }) {
         label: "Ticaret",
         items: [
           { to: "/admin/orders", label: "Siparişler", Icon: ShoppingCart },
+          {
+            to: "/admin/payment-review",
+            label: "Ödeme İnceleme",
+            Icon: AlertTriangle,
+          },
           { to: "/admin/customers", label: "Müşteriler", Icon: Users },
         ],
       },
