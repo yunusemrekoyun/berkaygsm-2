@@ -1,0 +1,62 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("./models/RateLimitBucket.js", () => ({
+  default: { findOneAndUpdate: vi.fn() },
+}));
+const warn = vi.fn();
+vi.mock("./utils/logger.js", () => ({ logger: { warn, error: vi.fn(), info: vi.fn() } }));
+vi.mock("./services/alertService.js", () => ({ notifyAlert: vi.fn() }));
+
+const { rateLimit, resetUnresolvedIpWarning } = await import("./rateLimiters.js");
+
+function makeRes() {
+  return {
+    statusCode: 200,
+    payload: null,
+    status(code) {
+      this.statusCode = code;
+      return this;
+    },
+    json(payload) {
+      this.payload = payload;
+      return this;
+    },
+  };
+}
+
+describe("rateLimit", () => {
+  beforeEach(() => {
+    warn.mockClear();
+    resetUnresolvedIpWarning();
+  });
+
+  it("limits per client ip, not globally", async () => {
+    const limiter = rateLimit({ windowMs: 60_000, max: 2 });
+    const run = async (ip) => {
+      const res = makeRes();
+      const next = vi.fn();
+      await limiter({ ip, method: "POST", url: "http://x/api/auth/login" }, res, next);
+      return { res, next };
+    };
+    await run("1.1.1.1");
+    await run("1.1.1.1");
+    const blocked = await run("1.1.1.1");
+    expect(blocked.res.statusCode).toBe(429);
+    expect(blocked.next).not.toHaveBeenCalled();
+
+    const other = await run("2.2.2.2");
+    expect(other.next).toHaveBeenCalled();
+  });
+
+  it("skips limiting (and warns once) when the ip is unresolved instead of sharing one bucket", async () => {
+    const limiter = rateLimit({ windowMs: 60_000, max: 1 });
+    for (let i = 0; i < 5; i += 1) {
+      const res = makeRes();
+      const next = vi.fn();
+      await limiter({ ip: "", method: "POST", url: "http://x/api/payments" }, res, next);
+      expect(next).toHaveBeenCalled();
+      expect(res.statusCode).toBe(200);
+    }
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+});
