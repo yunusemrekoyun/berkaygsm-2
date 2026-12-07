@@ -17,6 +17,33 @@ import {
   isTurnstileConfigured,
   verifyTurnstileToken,
 } from "../utils/turnstile.js";
+import {
+  isValidAccountEmail,
+  normalizeAccountEmail,
+} from "../utils/accountEmail.js";
+import { revokeAllSessions } from "../utils/sessionRevocation.js";
+import {
+  ACCOUNT_PASSWORD_BLOCK_MESSAGE,
+  accountPasswordFailureLimiter,
+  passwordResetEmailLimiter,
+} from "../rateLimiters.js";
+import {
+  PASSWORD_RESET_TTL_MS,
+  consumePasswordResetToken,
+  createPasswordResetToken,
+  findActivePasswordResetToken,
+  invalidatePasswordResetTokens,
+} from "../services/passwordResetService.js";
+import {
+  buildPasswordResetUrl,
+  sendPasswordChangedEmail,
+  sendPasswordResetEmail,
+} from "../services/mail/passwordReset.js";
+import {
+  buildRegistrationConsents,
+  resolveLegalTextVersions,
+} from "../services/consentService.js";
+import { logger } from "../utils/logger.js";
 
 const ACCESS_EXPIRES = process.env.JWT_ACCESS_EXPIRES || "15m";
 const REFRESH_EXPIRES = process.env.JWT_REFRESH_EXPIRES || "7d";
@@ -199,6 +226,18 @@ async function ensureAuthTurnstile(req, res, token) {
   return true;
 }
 
+export const REGISTRATION_CONSENT_REQUIRED_MESSAGE =
+  "Kayıt için Kullanım Koşulları’nı kabul etmeniz ve Aydınlatma Metni’ni okuduğunuzu onaylamanız gerekiyor.";
+const INVALID_LOGIN_MESSAGE = "E-posta veya şifre hatalı";
+
+// Compared against when the e-mail is unknown, so a miss costs as much time as
+// a wrong password and response timing does not reveal registered addresses.
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync("ceplife-timing-guard", 10);
+
+function getUserAgent(req) {
+  return String(req.headers?.["user-agent"] || "");
+}
+
 /** POST /api/auth/register */
 export const register = async (req, res) => {
   const {
@@ -208,10 +247,28 @@ export const register = async (req, res) => {
     phone,
     password,
     maintenanceAnnouncementsEnabled,
+    termsAccepted,
+    privacyNoticeAcknowledged,
+    marketingConsent,
     turnstileToken,
-  } = req.body;
+  } = req.body || {};
   if (!firstName || !lastName || !email || !password)
     return res.status(400).json({ message: "Zorunlu alanlar eksik" });
+
+  if (
+    !parseBooleanLike(termsAccepted, false) ||
+    !parseBooleanLike(privacyNoticeAcknowledged, false)
+  ) {
+    return res.status(400).json({
+      message: REGISTRATION_CONSENT_REQUIRED_MESSAGE,
+      code: "CONSENT_REQUIRED",
+    });
+  }
+
+  const normalizedEmail = normalizeAccountEmail(email);
+  if (!isValidAccountEmail(normalizedEmail)) {
+    return res.status(400).json({ message: "Geçerli bir e-posta adresi girin." });
+  }
 
   if (!(await ensureAuthTurnstile(req, res, turnstileToken))) return;
 
@@ -220,14 +277,20 @@ export const register = async (req, res) => {
     return res.status(400).json({ message: passwordCheck.message });
   }
 
-  const exists = await User.findOne({ email });
+  const exists = await User.findOne({ email: normalizedEmail });
   if (exists) return res.status(409).json({ message: "E-posta zaten kullanılıyor" });
 
   const passwordHash = await bcrypt.hash(password, 10);
+  const consents = buildRegistrationConsents({
+    marketingConsent: parseBooleanLike(marketingConsent, false),
+    versions: await resolveLegalTextVersions(),
+    ip: req.ip,
+    userAgent: getUserAgent(req),
+  });
   const user = await User.create({
     firstName,
     lastName,
-    email,
+    email: normalizedEmail,
     phone,
     maintenanceAnnouncementsEnabled:
       maintenanceAnnouncementsEnabled !== undefined
@@ -235,6 +298,7 @@ export const register = async (req, res) => {
         : true,
     passwordHash,
     role: "user",
+    consents,
   });
   await UserDetails.create({ user: user._id });
 
@@ -257,15 +321,29 @@ export const register = async (req, res) => {
 
 /** POST /api/auth/login */
 export const login = async (req, res) => {
-  const { email, password, turnstileToken } = req.body;
+  const { email, password, turnstileToken } = req.body || {};
   if (!email || !password)
     return res.status(400).json({ message: "Giriş bilgileri eksik" });
 
   if (!(await ensureAuthTurnstile(req, res, turnstileToken))) return;
 
-  const user = await User.findOne({ email });
-  if (!user)
-    return res.status(401).json({ message: "E-posta veya şifre hatalı" });
+  const normalizedEmail = normalizeAccountEmail(email);
+  if (await accountPasswordFailureLimiter.isBlocked(normalizedEmail)) {
+    return res
+      .status(429)
+      .json({ message: ACCOUNT_PASSWORD_BLOCK_MESSAGE, code: "LOGIN_TEMPORARILY_BLOCKED" });
+  }
+
+  const user = normalizedEmail ? await User.findOne({ email: normalizedEmail }) : null;
+  const ok = await bcrypt.compare(
+    String(password),
+    user?.passwordHash || DUMMY_PASSWORD_HASH
+  );
+
+  if (!user || !ok) {
+    await accountPasswordFailureLimiter.hit(normalizedEmail);
+    return res.status(401).json({ message: INVALID_LOGIN_MESSAGE });
+  }
 
   // 🚫 Silinmiş hesap login yapamaz
   if (user.isDeleted) {
@@ -276,10 +354,7 @@ export const login = async (req, res) => {
     });
   }
 
-  const ok = await bcrypt.compare(password, user.passwordHash);
-  if (!ok)
-    return res.status(401).json({ message: "E-posta veya şifre hatalı" });
-
+  await accountPasswordFailureLimiter.reset(normalizedEmail);
   const { accessToken, refreshToken } = await issueSessionTokens(user);
 
   setRefreshCookie(res, refreshToken);
@@ -383,4 +458,164 @@ export const me = async (req, res) => {
   }
 
   res.json({ user: shapeUser(user) });
+};
+
+// ─── Password reset / change ─────────────────────────────────────────────────
+
+export const FORGOT_PASSWORD_NEUTRAL_MESSAGE =
+  "Bu e-posta adresiyle kayıtlı bir hesap varsa, şifre sıfırlama bağlantısını birkaç dakika içinde göndereceğiz. Gelen kutunuzu ve gereksiz klasörünü kontrol edin.";
+export const RESET_LINK_INVALID_MESSAGE =
+  "Şifre sıfırlama bağlantısı geçersiz veya süresi dolmuş. Lütfen yeni bir bağlantı isteyin.";
+const WRONG_CURRENT_PASSWORD_MESSAGE = "Mevcut şifreniz hatalı.";
+const PASSWORD_RESET_TOO_MANY_MESSAGE =
+  "Kısa sürede çok fazla şifre sıfırlama isteği yapıldı. Lütfen biraz sonra tekrar deneyin.";
+
+function sendSecurityMailInBackground(task, context) {
+  // Not awaited: the response must not wait for SMTP, and its timing must not
+  // depend on whether a mail was sent.
+  Promise.resolve()
+    .then(task)
+    .then((result) => {
+      if (result && result.ok === false && !result.skipped) {
+        logger.warn({ context, error: result.error }, "Security e-mail not sent");
+      }
+    })
+    .catch((error) => {
+      logger.error({ context, err: error?.message || String(error) }, "Security e-mail failed");
+    });
+}
+
+function invalidResetLink(res) {
+  return res
+    .status(400)
+    .json({ message: RESET_LINK_INVALID_MESSAGE, code: "RESET_TOKEN_INVALID" });
+}
+
+/** POST /api/auth/forgot-password */
+export const forgotPassword = async (req, res) => {
+  const { email, turnstileToken } = req.body || {};
+  const normalizedEmail = normalizeAccountEmail(email);
+  if (!isValidAccountEmail(normalizedEmail)) {
+    return res.status(400).json({ message: "Geçerli bir e-posta adresi girin." });
+  }
+
+  if (!(await ensureAuthTurnstile(req, res, turnstileToken))) return;
+
+  // Over the per-address limit nothing is sent, but the answer stays the same.
+  const { blocked } = await passwordResetEmailLimiter.hit(normalizedEmail);
+  if (!blocked) {
+    const user = await User.findOne({ email: normalizedEmail });
+    if (user && !user.isDeleted) {
+      const token = await createPasswordResetToken(user, { ip: req.ip });
+      sendSecurityMailInBackground(
+        () =>
+          sendPasswordResetEmail({
+            user,
+            resetUrl: buildPasswordResetUrl(token),
+            validMinutes: Math.round(PASSWORD_RESET_TTL_MS / 60000),
+          }),
+        "password-reset"
+      );
+    }
+  }
+
+  res.json({ ok: true, message: FORGOT_PASSWORD_NEUTRAL_MESSAGE });
+};
+
+/** POST /api/auth/reset-password */
+export const resetPassword = async (req, res) => {
+  const { token, password } = req.body || {};
+  if (!token || !password) {
+    return res
+      .status(400)
+      .json({ message: "Yeni şifreniz ve geçerli bir sıfırlama bağlantısı gerekli." });
+  }
+
+  const passwordCheck = validatePasswordPolicy(password);
+  if (!passwordCheck.ok) {
+    return res.status(400).json({ message: passwordCheck.message });
+  }
+
+  const record = await findActivePasswordResetToken(String(token));
+  if (!record) return invalidResetLink(res);
+
+  const user = await User.findById(record.user);
+  if (!user || user.isDeleted) return invalidResetLink(res);
+
+  const emailKey = normalizeAccountEmail(user.email);
+  const { blocked } = await passwordResetEmailLimiter.hit(`reset:${emailKey}`);
+  if (blocked) {
+    return res.status(429).json({ message: PASSWORD_RESET_TOO_MANY_MESSAGE });
+  }
+
+  const consumed = await consumePasswordResetToken(record._id);
+  if (!consumed) return invalidResetLink(res);
+
+  user.passwordHash = await bcrypt.hash(String(password), 10);
+  revokeAllSessions(user);
+  await user.save();
+  await invalidatePasswordResetTokens(user._id);
+  await accountPasswordFailureLimiter.reset(emailKey);
+
+  sendSecurityMailInBackground(() => sendPasswordChangedEmail({ user }), "password-reset-done");
+
+  clearRefreshCookie(res);
+  res.json({
+    ok: true,
+    message:
+      "Şifreniz güncellendi. Güvenliğiniz için tüm cihazlardaki oturumlar kapatıldı; yeni şifrenizle giriş yapabilirsiniz.",
+  });
+};
+
+/** POST /api/auth/change-password (Access Token gerekli) */
+export const changePassword = async (req, res) => {
+  const { currentPassword, newPassword } = req.body || {};
+  if (!currentPassword || !newPassword) {
+    return res.status(400).json({ message: "Mevcut ve yeni şifrenizi girin." });
+  }
+
+  const user = await User.findById(req.userId);
+  if (!user) return res.status(404).json({ message: "Kullanıcı bulunamadı" });
+  if (user.isDeleted) return res.status(403).json({ message: "Hesap pasif" });
+
+  const emailKey = normalizeAccountEmail(user.email);
+  if (await accountPasswordFailureLimiter.isBlocked(emailKey)) {
+    return res.status(429).json({ message: ACCOUNT_PASSWORD_BLOCK_MESSAGE });
+  }
+
+  // A wrong current password is a 400 (not 401) so the client keeps the session.
+  const ok = await bcrypt.compare(String(currentPassword), user.passwordHash);
+  if (!ok) {
+    await accountPasswordFailureLimiter.hit(emailKey);
+    return res
+      .status(400)
+      .json({ message: WRONG_CURRENT_PASSWORD_MESSAGE, code: "WRONG_PASSWORD" });
+  }
+
+  const passwordCheck = validatePasswordPolicy(newPassword);
+  if (!passwordCheck.ok) {
+    return res.status(400).json({ message: passwordCheck.message });
+  }
+  if (String(newPassword) === String(currentPassword)) {
+    return res
+      .status(400)
+      .json({ message: "Yeni şifreniz mevcut şifrenizden farklı olmalı." });
+  }
+
+  user.passwordHash = await bcrypt.hash(String(newPassword), 10);
+  // Every other device is logged out; this one gets a fresh session.
+  revokeAllSessions(user);
+  const { accessToken, refreshToken } = await issueSessionTokens(user);
+  await invalidatePasswordResetTokens(user._id);
+  await accountPasswordFailureLimiter.reset(emailKey);
+
+  sendSecurityMailInBackground(() => sendPasswordChangedEmail({ user }), "password-change");
+
+  setRefreshCookie(res, refreshToken);
+  res.json({
+    ok: true,
+    message: "Şifreniz güncellendi. Diğer cihazlardaki oturumlarınız kapatıldı.",
+    accessToken,
+    expiresIn: ACCESS_EXPIRES,
+  });
 };

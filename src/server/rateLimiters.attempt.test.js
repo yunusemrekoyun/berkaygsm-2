@@ -1,0 +1,54 @@
+import { describe, expect, it, vi } from "vitest";
+
+const bucket = vi.hoisted(() => ({
+  findOneAndUpdate: vi.fn(() => ({ lean: () => Promise.reject(new Error("no db")) })),
+  findOne: vi.fn(() => ({ lean: () => Promise.reject(new Error("no db")) })),
+  deleteOne: vi.fn(() => Promise.resolve()),
+}));
+vi.mock("./models/RateLimitBucket.js", () => ({ default: bucket }));
+vi.mock("./utils/logger.js", () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
+vi.mock("./services/alertService.js", () => ({ notifyAlert: vi.fn() }));
+
+const { createAttemptLimiter, rateLimit } = await import("./rateLimiters.js");
+
+describe("createAttemptLimiter", () => {
+  it("blocks a key after max attempts and is case-insensitive", async () => {
+    const limiter = createAttemptLimiter({ name: "t1", windowMs: 60_000, max: 3 });
+    expect(await limiter.isBlocked("a@example.com")).toBe(false);
+    for (let i = 0; i < 3; i += 1) await limiter.hit("A@example.com");
+    expect(await limiter.isBlocked("a@example.com")).toBe(true);
+    expect(await limiter.isBlocked("b@example.com")).toBe(false);
+    expect((await limiter.hit("a@example.com")).blocked).toBe(true);
+  });
+
+  it("reset clears the window", async () => {
+    const limiter = createAttemptLimiter({ name: "t2", windowMs: 60_000, max: 1 });
+    await limiter.hit("x@example.com");
+    expect(await limiter.isBlocked("x@example.com")).toBe(true);
+    await limiter.reset("x@example.com");
+    expect(await limiter.isBlocked("x@example.com")).toBe(false);
+  });
+
+  it("never stores the raw key", async () => {
+    const limiter = createAttemptLimiter({ name: "t3", windowMs: 60_000, max: 5 });
+    await limiter.hit("secret@example.com");
+    const key = bucket.findOneAndUpdate.mock.calls.at(-1)[0].key;
+    expect(key).toMatch(/^attempt:t3:[0-9a-f]{64}:\d+$/);
+    expect(key).not.toContain("secret");
+  });
+});
+
+describe("rateLimit keyPrefix", () => {
+  it("keeps limiters on the same path apart", async () => {
+    const a = rateLimit({ windowMs: 60_000, max: 1, keyPrefix: "a" });
+    const b = rateLimit({ windowMs: 60_000, max: 1, keyPrefix: "b" });
+    const req = { ip: "9.9.9.9", method: "POST", url: "http://x/api/auth/forgot-password" };
+    const res = { status: vi.fn(() => res), json: vi.fn(() => res) };
+    const next = vi.fn();
+    await a(req, res, next);
+    await b(req, res, next);
+    expect(next).toHaveBeenCalledTimes(2);
+    await a(req, res, next);
+    expect(res.status).toHaveBeenCalledWith(429);
+  });
+});

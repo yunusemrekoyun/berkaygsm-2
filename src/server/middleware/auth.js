@@ -1,5 +1,6 @@
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
+import { isIssuedBeforeRevocation } from "../utils/sessionRevocation.js";
 
 async function resolveUserFromAuthHeader(req) {
   const header = req.headers.authorization || "";
@@ -16,7 +17,7 @@ async function resolveUserFromAuthHeader(req) {
   const payload = jwt.verify(token, secret);
 
   const user = await User.findById(payload.sub).select(
-    "role isDeleted deletedAlias"
+    "role isDeleted deletedAlias sessionsRevokedAt"
   );
 
   if (!user) {
@@ -31,6 +32,13 @@ async function resolveUserFromAuthHeader(req) {
           : "Hesap pasif"
       ),
       { status: 403 }
+    );
+  }
+
+  if (isIssuedBeforeRevocation(payload, user.sessionsRevokedAt)) {
+    throw Object.assign(
+      new Error("Oturumunuzun süresi doldu. Lütfen tekrar giriş yapın."),
+      { status: 401 }
     );
   }
 

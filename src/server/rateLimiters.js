@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import RateLimitBucket from "./models/RateLimitBucket.js";
 import { logger } from "./utils/logger.js";
 import { notifyAlert } from "./services/alertService.js";
@@ -100,13 +101,14 @@ export function rateLimit({
   message,
   persistent = false,
   persistentMethods = [],
+  keyPrefix = "",
 }) {
   return async (req, res, next) => {
     const ipResolved = Boolean(req.ip);
     if (!ipResolved) warnUnresolvedIp(req);
     const effectiveMax = ipResolved ? max : max * UNRESOLVED_IP_MAX_MULTIPLIER;
     const now = Date.now();
-    const baseKey = resolveKey(req);
+    const baseKey = keyPrefix ? `${keyPrefix}:${resolveKey(req)}` : resolveKey(req);
     const method = String(req.method || "GET").toUpperCase();
     const usePersistent =
       persistent === true ||
@@ -215,4 +217,132 @@ export const callbackLimiter = rateLimit({
   windowMs: callbackWindow,
   max: callbackMax,
   message: { message: "İstek limiti aşıldı" },
+});
+
+// ─── Keyed attempt limiters ──────────────────────────────────────────────────
+// Counters keyed by something other than the client IP (an e-mail address, an
+// account). Keys are hashed before storage so no address lands in the buckets
+// collection. Buckets are persistent with an in-memory fallback, like rateLimit.
+
+function hashAttemptKey(value) {
+  return crypto
+    .createHash("sha256")
+    .update(String(value || "").trim().toLowerCase())
+    .digest("hex");
+}
+
+async function readPersistentBucket(key) {
+  const bucket = await RateLimitBucket.findOne({ key }).lean();
+  if (!bucket) return 0;
+  const expiresAt = bucket.expiresAt ? new Date(bucket.expiresAt).getTime() : 0;
+  if (expiresAt && expiresAt <= Date.now()) return 0;
+  return Number(bucket.count || 0);
+}
+
+function readMemoryBucket(key, now = Date.now()) {
+  const entry = memoryBuckets.get(key);
+  if (!entry || entry.expiresAt <= now) return 0;
+  return entry.count;
+}
+
+export function createAttemptLimiter({ name, windowMs, max }) {
+  const baseKeyFor = (value) => `attempt:${name}:${hashAttemptKey(value)}`;
+  const isEmpty = (value) => !String(value || "").trim();
+
+  async function count(value, now = Date.now()) {
+    if (isEmpty(value)) return 0;
+    const key = buildBucketKey(baseKeyFor(value), windowMs, now);
+    try {
+      return Math.max(await readPersistentBucket(key), readMemoryBucket(key, now));
+    } catch {
+      return readMemoryBucket(key, now);
+    }
+  }
+
+  return {
+    max,
+    windowMs,
+    /** True when the key already used up its attempts in the current window. */
+    async isBlocked(value) {
+      return (await count(value)) >= max;
+    },
+    /** Records one attempt; `blocked` is true once the limit is exceeded. */
+    async hit(value) {
+      if (isEmpty(value)) return { count: 0, blocked: false };
+      const now = Date.now();
+      let attempts = 0;
+      try {
+        attempts = await incrementPersistentBucket(baseKeyFor(value), windowMs, now);
+      } catch {
+        attempts = incrementMemoryBucket(baseKeyFor(value), windowMs, now);
+      }
+      return { count: attempts, blocked: attempts > max };
+    },
+    /** Clears the current window (e.g. after a successful login). */
+    async reset(value) {
+      if (isEmpty(value)) return;
+      const key = buildBucketKey(baseKeyFor(value), windowMs);
+      memoryBuckets.delete(key);
+      try {
+        await RateLimitBucket.deleteOne({ key });
+      } catch {
+        // the bucket expires on its own
+      }
+    },
+  };
+}
+
+// Failed password checks per account (login, password change, e-mail change).
+// Counted for unknown addresses too, so the block never reveals whether an
+// account exists.
+const accountPasswordWindow = Number(
+  process.env.RATE_LIMIT_ACCOUNT_PASSWORD_WINDOW_MS || 15 * 60 * 1000
+);
+const accountPasswordMax = Number(process.env.RATE_LIMIT_ACCOUNT_PASSWORD_MAX || 10);
+
+export const ACCOUNT_PASSWORD_BLOCK_MESSAGE =
+  "Bu hesap için çok fazla hatalı şifre denemesi yapıldı. Güvenliğiniz için lütfen 15 dakika sonra tekrar deneyin veya şifrenizi sıfırlayın.";
+
+export const accountPasswordFailureLimiter = createAttemptLimiter({
+  name: "account-password",
+  windowMs: accountPasswordWindow,
+  max: accountPasswordMax,
+});
+
+// Password reset: requests per e-mail address (the IP limit is the middleware
+// below). Over the limit the endpoint still answers with the neutral message.
+const passwordResetEmailWindow = Number(
+  process.env.RATE_LIMIT_PASSWORD_RESET_EMAIL_WINDOW_MS || 60 * 60 * 1000
+);
+const passwordResetEmailMax = Number(process.env.RATE_LIMIT_PASSWORD_RESET_EMAIL_MAX || 3);
+
+export const passwordResetEmailLimiter = createAttemptLimiter({
+  name: "password-reset-email",
+  windowMs: passwordResetEmailWindow,
+  max: passwordResetEmailMax,
+});
+
+const passwordResetIpWindow = Number(
+  process.env.RATE_LIMIT_PASSWORD_RESET_IP_WINDOW_MS || 15 * 60 * 1000
+);
+const passwordResetIpMax = Number(process.env.RATE_LIMIT_PASSWORD_RESET_IP_MAX || 10);
+const PASSWORD_RESET_LIMIT_MESSAGE = {
+  message:
+    "Kısa sürede çok fazla şifre sıfırlama isteği yapıldı. Lütfen biraz sonra tekrar deneyin.",
+};
+
+export const forgotPasswordLimiter = rateLimit({
+  windowMs: passwordResetIpWindow,
+  max: passwordResetIpMax,
+  message: PASSWORD_RESET_LIMIT_MESSAGE,
+  persistent: true,
+  keyPrefix: "password-reset",
+});
+
+export const resetPasswordLimiter = rateLimit({
+  windowMs: passwordResetIpWindow,
+  max: passwordResetIpMax,
+  message: PASSWORD_RESET_LIMIT_MESSAGE,
+  persistent: true,
+  keyPrefix: "password-reset",
 });

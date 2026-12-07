@@ -4,6 +4,9 @@ import {
   refresh,
   logout,
   me,
+  forgotPassword,
+  resetPassword,
+  changePassword,
 } from "./controllers/authController.js";
 import {
   createProduct,
@@ -241,6 +244,8 @@ import {
   mediaSignatureLimiter,
   contactMessageLimiter,
   callbackLimiter,
+  forgotPasswordLimiter,
+  resetPasswordLimiter,
 } from "./rateLimiters.js";
 
 const uploadDefaultLimits = {
@@ -289,6 +294,9 @@ export const routes = [
   route("POST", ["auth", "refresh"], [refreshLimiter, refresh]),
   route("POST", ["auth", "logout"], [refreshLimiter, logout]),
   route("GET", ["auth", "me"], [requireAuth, me]),
+  route("POST", ["auth", "forgot-password"], [forgotPasswordLimiter, forgotPassword]),
+  route("POST", ["auth", "reset-password"], [resetPasswordLimiter, resetPassword]),
+  route("POST", ["auth", "change-password"], [strictLimiter, requireAuth, changePassword]),
   route("GET", ["maintenance-announcements", "unsubscribe"], [unsubscribeMaintenanceAnnouncements]),
 
   // products
