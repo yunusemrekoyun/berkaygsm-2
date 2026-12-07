@@ -5,14 +5,28 @@ import { useEffect, useState, useMemo } from "react";
 import BreadCrumb from "../components/shop/BreadCrumb";
 import { termsApi } from "../api/terms";
 import { useStorefrontLang } from "../context/LangContext.jsx";
+import { DEFAULT_LANG } from "../constants/lang.js";
 
-export default function TermsPage() {
-  const [data, setData] = useState(null); // { heroTitle, heroIntro, sections, footerNote, isActive }
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+export default function TermsPage({
+  initialData = undefined,
+  initialLang = DEFAULT_LANG,
+}) {
   const { lang } = useStorefrontLang();
+  // Server-rendered content; the browser fetch below is only a fallback.
+  const hasInitialData = initialData !== undefined && lang === initialLang;
+  const [data, setData] = useState(() =>
+    hasInitialData ? safeIncoming(initialData) : null
+  ); // { heroTitle, heroIntro, sections, footerNote, isActive }
+  const [loading, setLoading] = useState(() => !hasInitialData);
+  const [error, setError] = useState("");
 
   useEffect(() => {
+    if (hasInitialData) {
+      setData(safeIncoming(initialData));
+      setError("");
+      setLoading(false);
+      return undefined;
+    }
     let mounted = true;
     setLoading(true);
     (async () => {
@@ -31,7 +45,7 @@ export default function TermsPage() {
     return () => {
       mounted = false;
     };
-  }, [lang]);
+  }, [hasInitialData, initialData, lang]);
 
   // Fallback başlık/intro — stil korunur
   const title = useMemo(

@@ -21,11 +21,16 @@ import {
   normalizeLang,
   resolveTranslation,
 } from "../utils/i18n.js";
+import { STOREFRONT_TAGS } from "./storefrontCache.js";
+import { categoryShopPath, isObjectIdLike } from "../../lib/categoryUrl.js";
 
 const HOME_REVALIDATE_SECONDS = 60;
 const SHOP_REVALIDATE_SECONDS = 300;
 const PRODUCT_REVALIDATE_SECONDS = 300;
 const CATEGORY_REVALIDATE_SECONDS = 300;
+const SETS_REVALIDATE_SECONDS = 300;
+const CONTENT_REVALIDATE_SECONDS = 600;
+const LAYOUT_REVALIDATE_SECONDS = 300;
 
 function toClientSafe(value) {
   if (value === undefined) return undefined;
@@ -118,19 +123,40 @@ function mapCategoryItems(tree = []) {
     id: node.id,
     title: node.name,
     image: node.image || null,
-    to: `/shop?category=${encodeURIComponent(node.id)}`,
+    to: categoryShopPath(node),
   }));
 }
 
-function shapeHeroSlide(hero, lang = DEFAULT_LANG) {
+/**
+ * Flattens the category tree into a list where every node knows its parent
+ * chain (`path`), for slug/id lookups, breadcrumbs and the sitemap.
+ */
+export function flattenCategoryTree(tree = [], parents = []) {
+  const list = [];
+  (Array.isArray(tree) ? tree : []).forEach((node) => {
+    if (!node?.id) return;
+    const entry = {
+      id: node.id,
+      name: node.name,
+      slug: node.slug,
+      image: node.image || null,
+      parent: node.parent || null,
+      path: parents.map(({ id, name, slug }) => ({ id, name, slug })),
+    };
+    list.push(entry);
+    list.push(...flattenCategoryTree(node.children || [], [...parents, entry]));
+  });
+  return list;
+}
+
+function shapeHeroSlide(hero, lang = DEFAULT_LANG, categoriesById = new Map()) {
   const localized = resolveTranslation(hero, lang);
   const id = resolveId(hero);
 
   let computedLink = "/shop";
   if (hero.target?.type === "CATEGORIES" && hero.target?.categories?.length) {
-    computedLink = `/shop?category=${encodeURIComponent(
-      String(hero.target.categories[0]),
-    )}`;
+    const targetId = String(hero.target.categories[0]);
+    computedLink = categoryShopPath(categoriesById.get(targetId) || targetId);
   }
 
   return {
@@ -273,7 +299,7 @@ const getCachedCategoryTree = unstable_cache(
   ["storefront-category-tree"],
   {
     revalidate: CATEGORY_REVALIDATE_SECONDS,
-    tags: ["storefront-category-tree"],
+    tags: [STOREFRONT_TAGS.catalog],
   },
 );
 const getCachedHomePageData = unstable_cache(
@@ -364,8 +390,14 @@ const getCachedHomePageData = unstable_cache(
         ]),
     );
 
+    const categoriesById = new Map(
+      flattenCategoryTree(categoryTree).map((node) => [node.id, node]),
+    );
+
     return toClientSafe({
-      heroes: heroes.map((hero) => shapeHeroSlide(hero, normalizedLang)),
+      heroes: heroes.map((hero) =>
+        shapeHeroSlide(hero, normalizedLang, categoriesById),
+      ),
       featuredProducts: products.map((product) => {
         const localized = resolveTranslation(product, normalizedLang);
         if (product.category && typeof product.category === "object") {
@@ -404,7 +436,7 @@ const getCachedHomePageData = unstable_cache(
   ["storefront-home-page"],
   {
     revalidate: HOME_REVALIDATE_SECONDS,
-    tags: ["storefront-home-page"],
+    tags: [STOREFRONT_TAGS.catalog],
   },
 );
 
@@ -441,7 +473,7 @@ const getCachedShopPageData = unstable_cache(
     });
   },
   ["storefront-shop-page"],
-  { revalidate: SHOP_REVALIDATE_SECONDS },
+  { revalidate: SHOP_REVALIDATE_SECONDS, tags: [STOREFRONT_TAGS.catalog] },
 );
 
 const getCachedProductPageData = unstable_cache(
@@ -511,14 +543,17 @@ const getCachedProductPageData = unstable_cache(
     }
 
     return toClientSafe({
-      product: shapeProduct(localizedProduct, {
-        discount: productDiscountMap.get(resolveId(product)) || null,
-      }),
+      product: {
+        ...shapeProduct(localizedProduct, {
+          discount: productDiscountMap.get(resolveId(product)) || null,
+        }),
+        sku: product.sku || null,
+      },
       similar,
     });
   },
   ["storefront-product-page"],
-  { revalidate: PRODUCT_REVALIDATE_SECONDS },
+  { revalidate: PRODUCT_REVALIDATE_SECONDS, tags: [STOREFRONT_TAGS.catalog] },
 );
 
 export async function getStorefrontCategoryTree(lang = DEFAULT_LANG) {
@@ -529,10 +564,382 @@ export async function getHomePageData(lang = DEFAULT_LANG) {
   return getCachedHomePageData(normalizeLang(lang));
 }
 
-export async function getShopPageData(lang = DEFAULT_LANG) {
-  return getCachedShopPageData(normalizeLang(lang));
+function productInCategory(product, categoryId) {
+  const category = product?.category;
+  if (!category || !categoryId) return false;
+  const ownId = String(category.id || category._id || category);
+  if (ownId === categoryId) return true;
+  return (Array.isArray(category.ancestors) ? category.ancestors : []).some(
+    (ancestor) => String(ancestor) === categoryId,
+  );
+}
+
+/**
+ * Shop listing data. With `category` (a node from resolveShopCategory) only
+ * that category's products (including sub-categories) are returned, so the
+ * server-rendered category view lists exactly what it is about.
+ */
+export async function getShopPageData(
+  lang = DEFAULT_LANG,
+  { category = null } = {},
+) {
+  const data = await getCachedShopPageData(normalizeLang(lang));
+  if (!category?.id) return { ...data, scope: null };
+  return {
+    ...data,
+    products: (data?.products || []).filter((product) =>
+      productInCategory(product, category.id),
+    ),
+    scope: { categoryId: category.id, categorySlug: category.slug || null },
+  };
+}
+
+/**
+ * Resolves the ?category= value of /shop.
+ * - { category }      current slug: render the category view
+ * - { redirectTo }    id, other casing or old slug: 308 to the canonical URL
+ * - { missing: true } unknown value: 404
+ */
+export async function resolveShopCategory(param, lang = DEFAULT_LANG) {
+  const value = String(param || "").trim();
+  if (!value) return {};
+  const nodes = flattenCategoryTree(await getStorefrontCategoryTree(lang));
+  const lower = value.toLowerCase();
+
+  const bySlug = nodes.find((node) => node.slug === lower);
+  if (bySlug) {
+    return bySlug.slug === value ? { category: bySlug } : { redirectTo: bySlug };
+  }
+  if (isObjectIdLike(value)) {
+    const byId = nodes.find((node) => node.id === value);
+    return byId ? { redirectTo: byId } : { missing: true };
+  }
+
+  await connectDB();
+  const renamed = await Category.findOne({ previousSlugs: lower })
+    .select("_id")
+    .lean();
+  const target = renamed
+    ? nodes.find((node) => node.id === String(renamed._id))
+    : null;
+  return target ? { redirectTo: target } : { missing: true };
+}
+
+async function findCurrentSlug(Model, filter, oldSlug) {
+  const slug = String(oldSlug || "").trim().toLowerCase();
+  if (!slug) return null;
+  await connectDB();
+  const doc = await Model.findOne({ ...filter, previousSlugs: slug })
+    .sort({ updatedAt: -1 })
+    .select("slug")
+    .lean();
+  return doc?.slug && doc.slug !== slug ? doc.slug : null;
+}
+
+/** New slug of a renamed, still visible product (for 308 redirects). */
+export async function findRenamedProductSlug(oldSlug) {
+  return findCurrentSlug(
+    Product,
+    { isActive: true, listedInCatalog: true },
+    oldSlug,
+  );
+}
+
+/** New slug of a renamed, still visible set (for 308 redirects). */
+export async function findRenamedSetSlug(oldSlug) {
+  return findCurrentSlug(SetModel, { show: true }, oldSlug);
 }
 
 export async function getProductPageData(slug, lang = DEFAULT_LANG) {
   return getCachedProductPageData(String(slug || ""), normalizeLang(lang));
+}
+
+// ---------------------------------------------------------------------------
+// In-process reads through the public API controllers, so server-rendered
+// pages get exactly the payload the browser would fetch from /api.
+
+class CapturedResponse {
+  constructor() {
+    this.statusCode = 200;
+    this.payload = undefined;
+  }
+  status(code) {
+    this.statusCode = code;
+    return this;
+  }
+  json(payload) {
+    this.payload = payload;
+    return this;
+  }
+  send(payload) {
+    this.payload = payload;
+    return this;
+  }
+  setHeader() {
+    return this;
+  }
+  set() {
+    return this;
+  }
+}
+
+/**
+ * Runs a public GET controller in-process. Returns the JSON body for 2xx,
+ * null for 404, and throws for anything else, so a failed read is never
+ * cached and callers can fall back to the browser-side fetch.
+ */
+export async function runPublicReadHandler(
+  handler,
+  { query = {}, params = {} } = {},
+) {
+  await connectDB();
+  const req = {
+    method: "GET",
+    query,
+    params,
+    headers: {},
+    cookies: {},
+    body: {},
+  };
+  const res = new CapturedResponse();
+  await handler(req, res);
+  if (res.statusCode === 404) return null;
+  if (res.statusCode < 200 || res.statusCode >= 300) {
+    const error = new Error(
+      res.payload?.message || `Read handler failed (${res.statusCode})`,
+    );
+    error.status = res.statusCode;
+    throw error;
+  }
+  return toClientSafe(res.payload ?? null);
+}
+
+const getCachedSetsPageData = unstable_cache(
+  async (lang = DEFAULT_LANG) => {
+    const { listSets } = await import("../controllers/setController.js");
+    const body = await runPublicReadHandler(listSets, {
+      query: { view: "card", lang },
+    });
+    return Array.isArray(body?.sets) ? body.sets : [];
+  },
+  ["storefront-sets-page"],
+  { revalidate: SETS_REVALIDATE_SECONDS, tags: [STOREFRONT_TAGS.catalog] },
+);
+
+const getCachedSetPageData = unstable_cache(
+  async (slug, lang = DEFAULT_LANG) => {
+    if (!slug) return null;
+    const { getSet } = await import("../controllers/setController.js");
+    const body = await runPublicReadHandler(getSet, {
+      query: { lang },
+      params: { idOrSlug: slug },
+    });
+    const setDoc = body?.set || null;
+    // Hidden sets are not public pages.
+    if (!setDoc || setDoc.show === false) return null;
+    return setDoc;
+  },
+  ["storefront-set-page"],
+  { revalidate: SETS_REVALIDATE_SECONDS, tags: [STOREFRONT_TAGS.catalog] },
+);
+
+/** Visible sets for /sets (same shape as GET /api/sets?view=card). */
+export async function getSetsPageData(lang = DEFAULT_LANG) {
+  return getCachedSetsPageData(normalizeLang(lang));
+}
+
+/** One visible set by slug (same shape as GET /api/sets/:slug), or null. */
+export async function getSetPageData(slug, lang = DEFAULT_LANG) {
+  const value = String(slug || "").trim();
+  if (!value || isObjectIdLike(value)) return null;
+  return getCachedSetPageData(value, normalizeLang(lang));
+}
+
+// Content pages: controller module, handler name and response key.
+const CONTENT_SOURCES = Object.freeze({
+  about: {
+    load: () => import("../controllers/aboutController.js"),
+    handler: "getAbout",
+    key: "about",
+  },
+  faq: {
+    load: () => import("../controllers/faqController.js"),
+    handler: "getFaqPublic",
+    key: "faq",
+  },
+  contact: {
+    load: () => import("../controllers/contactController.js"),
+    handler: "getContact",
+    key: "contact",
+  },
+  terms: {
+    load: () => import("../controllers/termsController.js"),
+    handler: "getPublicTerms",
+    key: "terms",
+  },
+  privacy: {
+    load: () => import("../controllers/privacyController.js"),
+    handler: "getPublicPrivacy",
+    key: "privacy",
+  },
+  shippingReturns: {
+    load: () => import("../controllers/shippingReturnsController.js"),
+    handler: "getPublicShippingReturns",
+    key: "page",
+  },
+});
+
+export const CONTENT_PAGE_KINDS = Object.freeze(Object.keys(CONTENT_SOURCES));
+
+const getCachedContentPageData = unstable_cache(
+  async (kind, lang = DEFAULT_LANG) => {
+    const source = CONTENT_SOURCES[kind];
+    if (!source) return null;
+    const controller = await source.load();
+    const body = await runPublicReadHandler(controller[source.handler], {
+      query: { lang },
+    });
+    const value = body?.[source.key] ?? null;
+    if (value && typeof value === "object" && "translations" in value) {
+      // Admin-only data; the public pages never read it.
+      const rest = { ...value };
+      delete rest.translations;
+      return rest;
+    }
+    return value;
+  },
+  ["storefront-content-page"],
+  { revalidate: CONTENT_REVALIDATE_SECONDS, tags: [STOREFRONT_TAGS.content] },
+);
+
+/**
+ * Data for a content page, in the shape the page's client API helper returns
+ * (e.g. "about" -> the `about` object of GET /api/about). Never throws: on a
+ * failure it returns undefined and the page fetches in the browser instead.
+ */
+export async function getContentPageData(kind, lang = DEFAULT_LANG) {
+  try {
+    return await getCachedContentPageData(kind, normalizeLang(lang));
+  } catch {
+    return undefined;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Store layout singletons (read on every storefront request).
+
+export const DEFAULT_ANNOUNCEMENT_BANNER = Object.freeze({
+  isEnabled: false,
+  text: "",
+  bgColor: "#0c4a6e",
+  textColor: "#ffffff",
+});
+
+const getCachedLayoutSnapshot = unstable_cache(
+  async () => {
+    await connectDB();
+    const [{ default: SiteModeConfig }, { default: AnnouncementBanner }] =
+      await Promise.all([
+        import("../models/SiteModeConfig.js"),
+        import("../models/AnnouncementBanner.js"),
+      ]);
+    const [siteMode, banner] = await Promise.all([
+      SiteModeConfig.findOne().select("maintenanceModeEnabled").lean(),
+      AnnouncementBanner.findOne().lean(),
+    ]);
+    return {
+      maintenanceModeEnabled: Boolean(siteMode?.maintenanceModeEnabled),
+      banner: banner
+        ? {
+            isEnabled: Boolean(banner.isEnabled),
+            text: String(banner.text || ""),
+            bgColor: String(
+              banner.bgColor || DEFAULT_ANNOUNCEMENT_BANNER.bgColor,
+            ),
+            textColor: String(
+              banner.textColor || DEFAULT_ANNOUNCEMENT_BANNER.textColor,
+            ),
+          }
+        : { ...DEFAULT_ANNOUNCEMENT_BANNER },
+    };
+  },
+  ["storefront-layout-snapshot"],
+  { revalidate: LAYOUT_REVALIDATE_SECONDS, tags: [STOREFRONT_TAGS.layout] },
+);
+
+/**
+ * Site mode and announcement banner for the store layout. Cached and tagged;
+ * a database error degrades to "site open, no banner" instead of taking the
+ * whole storefront down.
+ */
+export async function getStoreLayoutSnapshot() {
+  try {
+    return await getCachedLayoutSnapshot();
+  } catch {
+    return {
+      maintenanceModeEnabled: false,
+      banner: { ...DEFAULT_ANNOUNCEMENT_BANNER },
+      degraded: true,
+    };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Sitemap
+
+const getCachedSitemapData = unstable_cache(
+  async () => {
+    await connectDB();
+    const [products, sets, categories] = await Promise.all([
+      Product.find({ isActive: true, listedInCatalog: true })
+        .select("slug updatedAt category")
+        .lean(),
+      SetModel.find({ show: true }).select("slug updatedAt").lean(),
+      Category.find().select("slug updatedAt ancestors").lean(),
+    ]);
+    const pick = (docs) =>
+      docs
+        .filter((doc) => doc?.slug)
+        .map((doc) => ({
+          slug: doc.slug,
+          updatedAt: doc.updatedAt
+            ? new Date(doc.updatedAt).toISOString()
+            : null,
+        }));
+
+    // Only categories that list at least one public product (directly or
+    // through a sub-category); empty category pages are not worth indexing.
+    const ancestorsById = new Map(
+      categories.map((category) => [
+        String(category._id),
+        (category.ancestors || []).map(String),
+      ]),
+    );
+    const usedCategoryIds = new Set();
+    products.forEach((product) => {
+      if (!product.category) return;
+      const id = String(product.category);
+      usedCategoryIds.add(id);
+      (ancestorsById.get(id) || []).forEach((ancestor) =>
+        usedCategoryIds.add(ancestor),
+      );
+    });
+
+    return {
+      products: pick(products),
+      sets: pick(sets),
+      categories: pick(
+        categories.filter((category) =>
+          usedCategoryIds.has(String(category._id)),
+        ),
+      ),
+    };
+  },
+  ["storefront-sitemap"],
+  { revalidate: CATEGORY_REVALIDATE_SECONDS, tags: [STOREFRONT_TAGS.catalog] },
+);
+
+/** Public products, visible sets and all categories with their last change. */
+export async function getSitemapData() {
+  return getCachedSitemapData();
 }

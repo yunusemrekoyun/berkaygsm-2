@@ -1,4 +1,3 @@
-import { revalidateTag } from "next/cache";
 import Category from "../models/Category.js";
 import Product from "../models/Product.js";
 import {
@@ -149,10 +148,6 @@ function applyCategoryTrTranslation(doc, translation = {}) {
     doc.name = translation.name;
   }
 }
-function revalidateStorefrontCategoryCaches() {
-  revalidateTag("storefront-category-tree");
-  revalidateTag("storefront-home-page");
-}
 // -------------------- controllers --------------------
 
 export async function createCategory(req, res) {
@@ -216,7 +211,6 @@ export async function createCategory(req, res) {
     );
 
     await category.save();
-    revalidateStorefrontCategoryCaches();
     const localized = resolveTranslation(category, lang);
     const translations = composeResponseTranslations(
       category,
@@ -423,7 +417,6 @@ export async function updateCategory(req, res) {
     );
 
     await category.save();
-    revalidateStorefrontCategoryCaches();
     const localized = resolveTranslation(category, lang);
     const translations = composeResponseTranslations(
       category,
@@ -473,7 +466,6 @@ export async function deleteCategory(req, res) {
     }
 
     await Category.findByIdAndDelete(category._id);
-    revalidateStorefrontCategoryCaches();
     res.json({ ok: true });
   } catch (error) {
     res.status(500).json({ message: error.message });
@@ -524,7 +516,6 @@ export async function reorderCategories(req, res) {
         },
       })),
     );
-    revalidateStorefrontCategoryCaches();
 
     res.json({ ok: true });
   } catch (error) {

@@ -14,6 +14,7 @@ import BreadCrumb from "../components/shop/BreadCrumb";
 import { contactPageApi, contactMessageApi } from "../api/contact";
 import { useStorefrontLang } from "../context/LangContext.jsx";
 import { useStaticTranslation } from "../i18n/staticContent.js";
+import { DEFAULT_LANG } from "../constants/lang.js";
 import AppImage from "../components/ui/AppImage.jsx";
 import TurnstileWidget from "../components/ui/TurnstileWidget.jsx";
 import {
@@ -151,8 +152,17 @@ const getErrorMessage = (err) => {
   return String(err);
 };
 
-export default function ContactPage() {
-  const [loading, setLoading] = useState(true);
+export default function ContactPage({
+  initialData = undefined,
+  initialLang = DEFAULT_LANG,
+}) {
+  const { lang } = useStorefrontLang();
+  // Server-rendered content; the browser fetch below is only a fallback.
+  const hasInitialData = initialData !== undefined && lang === initialLang;
+  const [contactData, setContactData] = useState(() =>
+    hasInitialData ? initialData : null
+  );
+  const [loading, setLoading] = useState(() => !hasInitialData);
   const [loadError, setLoadError] = useState(null);
   const [formData, setFormData] = useState(initialFormState);
   const [submitting, setSubmitting] = useState(false);
@@ -166,7 +176,6 @@ export default function ContactPage() {
   // on API errors) caused the widget to disappear while the server still
   // expected a token, silently breaking the contact form.
   const captchaEnabled = Boolean(TURNSTILE_SITE_KEY);
-  const { lang } = useStorefrontLang();
   const t = useStaticTranslation();
   const breadcrumbs = t("breadcrumbs") || {};
   const contactCopy = useMemo(() => t("contactPage") || {}, [t]);
@@ -177,25 +186,31 @@ export default function ContactPage() {
     [contactCopy]
   );
 
-  const [config, setConfig] = useState(() => mergeConfig(null, baseConfig));
-  useEffect(() => {
-    setConfig(mergeConfig(null, baseConfig));
-  }, [baseConfig]);
+  const config = useMemo(
+    () => mergeConfig(contactData, baseConfig),
+    [contactData, baseConfig]
+  );
 
   useEffect(() => {
+    if (hasInitialData) {
+      setContactData(initialData);
+      setLoadError(null);
+      setLoading(false);
+      return undefined;
+    }
     let active = true;
     (async () => {
       try {
         setLoading(true);
         const response = await contactPageApi.get(lang);
         if (!active) return;
-        setConfig(mergeConfig(response, baseConfig));
+        setContactData(response);
         setLoadError(null);
       } catch (err) {
         if (!active) return;
         const message = getErrorMessage(err);
         setLoadError(message);
-        setConfig(mergeConfig(null, baseConfig));
+        setContactData(null);
       } finally {
         if (active) setLoading(false);
       }
@@ -203,7 +218,7 @@ export default function ContactPage() {
     return () => {
       active = false;
     };
-  }, [lang, baseConfig]);
+  }, [hasInitialData, initialData, lang]);
 
   const handleChange = (event) => {
     const { name, value } = event.target;

@@ -21,7 +21,7 @@ function env(name, fallback = "") {
   return String(process.env[name] || fallback || "").trim();
 }
 
-function escapeHtml(value) {
+export function escapeHtml(value) {
   return String(value || "")
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
@@ -30,7 +30,7 @@ function escapeHtml(value) {
     .replaceAll("'", "&#39;");
 }
 
-function formatMoney(value) {
+export function formatMoney(value) {
   return new Intl.NumberFormat("tr-TR", {
     style: "currency",
     currency: "TRY",
@@ -63,7 +63,7 @@ function getMailConfig() {
   };
 }
 
-function getPublicSiteUrl() {
+export function getPublicSiteUrl() {
   const explicit =
     env("MAIL_PUBLIC_BASE_URL") ||
     env("NEXT_PUBLIC_SITE_URL") ||
@@ -248,7 +248,7 @@ function formatPricingTableHtml(order) {
     .join("");
 }
 
-function buildEmailShell({
+export function buildEmailShell({
   preheader = "",
   heading,
   intro,
@@ -329,7 +329,8 @@ function getTransporter() {
   return cachedTransporter;
 }
 
-async function sendEmail({ to, subject, html, text, replyTo }) {
+// Shared by the per-feature mail modules (src/server/services/mail/*).
+export async function sendEmail({ to, subject, html, text, replyTo }) {
   const transporter = getTransporter();
   const { fromAddress, fromName } = getMailConfig();
 

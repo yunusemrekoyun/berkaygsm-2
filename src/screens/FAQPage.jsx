@@ -6,14 +6,36 @@ import { ChevronDown, HelpCircle } from "lucide-react";
 import BreadCrumb from "../components/shop/BreadCrumb";
 import { faqApi } from "../api/faq";
 import { useStorefrontLang } from "../context/LangContext.jsx";
+import { DEFAULT_LANG } from "../constants/lang.js";
 
-export default function FAQPage() {
-  const [data, setData] = useState(null); // { heroTitle, heroIntro, sections: [...], isActive }
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+// Same fallback faqApi.public() uses when no FAQ is configured.
+const EMPTY_FAQ = {
+  isActive: false,
+  heroTitle: "Sıkça Sorulan Sorular",
+  heroIntro: "",
+  sections: [],
+};
+
+export default function FAQPage({
+  initialData = undefined,
+  initialLang = DEFAULT_LANG,
+}) {
   const { lang } = useStorefrontLang();
+  // Server-rendered content; the browser fetch below is only a fallback.
+  const hasInitialData = initialData !== undefined && lang === initialLang;
+  const [data, setData] = useState(() =>
+    hasInitialData ? initialData || EMPTY_FAQ : null
+  ); // { heroTitle, heroIntro, sections: [...], isActive }
+  const [loading, setLoading] = useState(() => !hasInitialData);
+  const [error, setError] = useState("");
 
   useEffect(() => {
+    if (hasInitialData) {
+      setData(initialData || EMPTY_FAQ);
+      setError("");
+      setLoading(false);
+      return undefined;
+    }
     let mounted = true;
     setLoading(true);
     (async () => {
@@ -32,7 +54,7 @@ export default function FAQPage() {
     return () => {
       mounted = false;
     };
-  }, [lang]);
+  }, [hasInitialData, initialData, lang]);
 
   const title = data?.heroTitle?.trim() || "Sıkça Sorulan Sorular";
   const intro = data?.heroIntro?.trim() || "";

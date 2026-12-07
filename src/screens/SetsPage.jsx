@@ -13,31 +13,55 @@ import {
 } from "../i18n/staticContent.js";
 import { DEFAULT_LANG } from "../constants/lang.js";
 
-export default function SetsPage() {
+export default function SetsPage({
+  initialSets = null,
+  initialLang = DEFAULT_LANG,
+}) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [items, setItems] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const campaignId = searchParams.get("campaign");
+  const { lang } = useStorefrontLang();
+  // Server-rendered sets; the browser fetch below is only a fallback.
+  const hasInitialSets =
+    Array.isArray(initialSets) && !campaignId && lang === initialLang;
+  const t = useStaticTranslation();
+  const setsCopy = useMemo(() => t("setsPage") || {}, [t]);
+  const cardCopy = useMemo(() => setsCopy.cards || {}, [setsCopy.cards]);
+  const cardIncludesMore = cardCopy.includesMore || "+{count}";
+  const cardUntitled = cardCopy.untitled || "İsimsiz Set";
+  const [items, setItems] = useState(() =>
+    hasInitialSets
+      ? mapSetsToCards(initialSets, {
+          includesMoreLabel: cardIncludesMore,
+          untitledLabel: cardUntitled,
+        })
+      : []
+  );
+  const [loading, setLoading] = useState(() => !hasInitialSets);
   const [campaignContext, setCampaignContext] = useState(null);
   const [campaignError, setCampaignError] = useState("");
-  const { lang } = useStorefrontLang();
-  const t = useStaticTranslation();
   const breadcrumbs = useMemo(() => t("breadcrumbs") || {}, [t]);
-  const setsCopy = useMemo(() => t("setsPage") || {}, [t]);
   const bannerCopy = useMemo(
     () => setsCopy.campaignBanner || {},
     [setsCopy.campaignBanner]
   );
   const ctaCopy = useMemo(() => setsCopy.cta || {}, [setsCopy.cta]);
-  const cardCopy = useMemo(() => setsCopy.cards || {}, [setsCopy.cards]);
   const gridCopy = useMemo(() => setsCopy.grid || {}, [setsCopy.grid]);
-  const cardIncludesMore = cardCopy.includesMore || "+{count}";
-  const cardUntitled = cardCopy.untitled || "İsimsiz Set";
-
-  const campaignId = searchParams.get("campaign");
 
   useEffect(() => {
     if (campaignId) return;
+    if (hasInitialSets) {
+      setCampaignContext(null);
+      setCampaignError("");
+      setItems(
+        mapSetsToCards(initialSets, {
+          includesMoreLabel: cardIncludesMore,
+          untitledLabel: cardUntitled,
+        })
+      );
+      setLoading(false);
+      return;
+    }
     let mounted = true;
     (async () => {
       try {
@@ -83,7 +107,14 @@ export default function SetsPage() {
     return () => {
       mounted = false;
     };
-  }, [campaignId, lang, cardIncludesMore, cardUntitled]);
+  }, [
+    campaignId,
+    lang,
+    cardIncludesMore,
+    cardUntitled,
+    hasInitialSets,
+    initialSets,
+  ]);
 
   useEffect(() => {
     if (!campaignId) return;
