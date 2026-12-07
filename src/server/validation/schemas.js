@@ -186,6 +186,8 @@ export const iyzicoInitializeSchema = orderCreateBaseSchema
 
 export const paynetInitializeSchema = orderCreateBaseSchema
   .extend({
+    // Checked in the controller so the customer gets one clear message.
+    legalConsent: z.any().optional(),
     identityNumber: optionalTrimmed(
       z
         .string()

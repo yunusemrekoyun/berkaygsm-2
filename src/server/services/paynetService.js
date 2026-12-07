@@ -90,6 +90,31 @@ function parsePaynetDate(value) {
   return Number.isFinite(timestamp) ? timestamp : 0;
 }
 
+export function isPaynetRowSucceeded(row) {
+  return (
+    row?.is_succeed === true ||
+    String(row?.is_succeed ?? "").trim().toLowerCase() === "true"
+  );
+}
+
+/**
+ * Picks the row that describes the payment: the requested transaction when it
+ * is listed, otherwise the newest successful row, otherwise the newest row.
+ * A reference can carry a declined attempt followed by a successful one.
+ */
+export function pickPaynetTransactionRow(rows = [], xactId = "") {
+  const list = Array.isArray(rows) ? rows : [];
+  const wanted = String(xactId || "").trim();
+  if (wanted) {
+    const exact = list.find((candidate) => String(candidate?.xact_id || "").trim() === wanted);
+    if (exact) return exact;
+  }
+  const newestFirst = [...list].sort(
+    (left, right) => parsePaynetDate(right?.xact_date) - parsePaynetDate(left?.xact_date)
+  );
+  return newestFirst.find(isPaynetRowSucceeded) || newestFirst[0] || null;
+}
+
 /**
  * Creates a hosted payment page via Paynet mailorder API.
  *
@@ -177,6 +202,9 @@ export async function createPaynetMailOrder({
     description: truncate(description, 200),
   };
 
+  // No link validity/expiry field is sent: the Paynet mailorder parameters we
+  // have on record do not include one, and an unknown field could be rejected.
+  // Late payments on an old link are handled by the order finalizer instead.
   if (ratioCode) payload.ratio_code = String(ratioCode).trim();
   if (agentId) payload.agent_id = String(agentId).trim();
   if (installments) payload.installments = String(installments).trim();
@@ -287,29 +315,22 @@ export async function checkPaynetTransaction({
   );
 
   if (!response.ok || Number(data?.code) !== 0) {
-    throw new Error(
-      data?.message || data?.error || `Paynet transaction check hatası: HTTP ${response.status}`
+    // The provider answered but did not give a usable result. We cannot tell
+    // "unknown" from "not paid" here, so callers treat it as unverified.
+    throw Object.assign(
+      new Error(
+        data?.message || data?.error || `Paynet transaction check hatası: HTTP ${response.status}`
+      ),
+      { code: "PAYNET_CHECK_REJECTED" }
     );
   }
 
   const rows = toPaynetRowArray(data);
   if (!rows.length) {
-    throw new Error("Paynet transaction check boş sonuç döndü");
+    throw Object.assign(new Error("Paynet transaction check boş sonuç döndü"), {
+      code: "PAYNET_NO_TRANSACTION",
+    });
   }
 
-  let row = null;
-  if (resolvedXactId) {
-    row =
-      rows.find(
-        (candidate) => String(candidate?.xact_id || "").trim() === resolvedXactId
-      ) || null;
-  }
-
-  if (!row) {
-    row = [...rows].sort(
-      (left, right) => parsePaynetDate(right?.xact_date) - parsePaynetDate(left?.xact_date)
-    )[0];
-  }
-
-  return { row, rows, raw: data };
+  return { row: pickPaynetTransactionRow(rows, resolvedXactId), rows, raw: data };
 }

@@ -966,6 +966,90 @@ async function reservePreparedStock(prepared, options = {}) {
   );
 }
 
+/**
+ * Deducts stock entries one by one without failing on a short row. Used when a
+ * paid order must be created even though its reservation was already given
+ * back (late payment). Returns what was actually deducted (for the order's
+ * accounting, so a cancellation restores only that) and what was missing.
+ */
+async function deductStockEntriesBestEffort(stockEntries = [], options = {}) {
+  const session = options.session || null;
+  const applied = [];
+  const shortfall = [];
+
+  for (const entry of Array.isArray(stockEntries) ? stockEntries : []) {
+    const productId = String(entry?.productId || "").trim();
+    const requested = Math.max(0, Math.floor(Number(entry?.qty || 0) || 0));
+    if (!mongoose.Types.ObjectId.isValid(productId) || requested <= 0) continue;
+
+    const variant = {
+      color: entry?.color ?? null,
+      size: entry?.size ?? null,
+      attribute: entry?.attribute ?? null,
+    };
+    const variantKey = makeVariantKey(variant);
+    const rowsQuery = StockItem.find({
+      ownerModel: "Product",
+      owner: productId,
+      isActive: true,
+    });
+    if (session) rowsQuery.session(session);
+    const rows = await rowsQuery.lean();
+    const row = rows.find((candidate) => variantKeyOf(candidate) === variantKey) || null;
+
+    let deducted = 0;
+    let nextRow = null;
+    if (row) {
+      // Take the full amount if possible, otherwise whatever is left.
+      for (let attempt = 0; attempt < 3 && !nextRow; attempt += 1) {
+        const currentQuery = StockItem.findById(row._id);
+        if (session) currentQuery.session(session);
+        const current = await currentQuery.lean();
+        const available = Math.max(0, Math.floor(Number(current?.qtyOnHand || 0) || 0));
+        const take = Math.min(available, requested);
+        if (take <= 0) break;
+        const updateQuery = StockItem.findOneAndUpdate(
+          { _id: row._id, qtyOnHand: { $gte: take } },
+          { $inc: { qtyOnHand: -take } },
+          { new: true }
+        );
+        if (session) updateQuery.session(session);
+        nextRow = await updateQuery.lean();
+        if (nextRow) deducted = take;
+      }
+    }
+
+    if (deducted > 0) {
+      applied.push({
+        stockItemId: nextRow._id,
+        productId,
+        color: variant.color,
+        size: variant.size,
+        attribute: variant.attribute,
+        qty: deducted,
+        source: entry?.source || "product",
+        sku: nextRow.sku || "",
+        previousQtyOnHand: Number(nextRow.qtyOnHand) + deducted,
+        remainingQtyOnHand: Number(nextRow.qtyOnHand),
+        productName: entry?.productName || "",
+        image: entry?.image || "",
+      });
+    }
+    if (deducted < requested) {
+      shortfall.push({
+        productId,
+        productName: entry?.productName || "",
+        ...variant,
+        requested,
+        deducted,
+        missing: requested - deducted,
+      });
+    }
+  }
+
+  return { stockEntries: applied, shortfall };
+}
+
 async function releaseReservedStock(stockEntries = [], options = {}) {
   return restoreStockUsageSnapshot(stockEntries, options.session || null);
 }
@@ -1146,6 +1230,7 @@ async function buildOrderPreparation({
   items = [],
   couponCode = null,
   reservedStockEntries = [],
+  validateStock = true,
 }) {
   if (!Array.isArray(items) || items.length === 0) {
     fail(400, "Sepet boş");
@@ -1355,13 +1440,15 @@ async function buildOrderPreparation({
     }
   }
 
-  await validateCombinedTrackedStock({
-    productMap: pMap,
-    productStockMap,
-    catalogNeedMap,
-    setNeedMap,
-    reservedStockEntries,
-  });
+  if (validateStock) {
+    await validateCombinedTrackedStock({
+      productMap: pMap,
+      productStockMap,
+      catalogNeedMap,
+      setNeedMap,
+      reservedStockEntries,
+    });
+  }
 
   let couponSummary = null;
   let couponContext = null;
@@ -1822,6 +1909,8 @@ async function finalizeOrder(prepared, options = {}) {
     payment,
     coupon: couponSummary,
     pricing: pricingSummary,
+    flags: options.flags || null,
+    legalConsent: options.legalConsent || null,
     accounting: {
       stockApplied: accountingStockUsage.length > 0,
       couponConsumed: Boolean(
@@ -1950,6 +2039,7 @@ export {
   buildOrderPreparation,
   buildPreparedStockUsageEntries,
   buildReservedStockEntryMap,
+  deductStockEntriesBestEffort,
   finalizeOrder,
   validateCombinedTrackedStock,
   reservePreparedStock,

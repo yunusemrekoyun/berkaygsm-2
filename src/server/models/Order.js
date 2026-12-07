@@ -228,6 +228,41 @@ const OrderPricingSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const OrderStockShortfallSchema = new mongoose.Schema(
+  {
+    productId: { type: mongoose.Schema.Types.ObjectId, ref: "Product", default: null },
+    productName: { type: String, default: "" },
+    color: { type: String, default: null },
+    size: { type: String, default: null },
+    attribute: { type: String, default: null },
+    requested: { type: Number, default: 0 },
+    deducted: { type: Number, default: 0 },
+    missing: { type: Number, default: 0 },
+  },
+  { _id: false }
+);
+
+// Things the shop owner should look at on a paid order.
+const OrderFlagsSchema = new mongoose.Schema(
+  {
+    stockShortfall: { type: [OrderStockShortfallSchema], default: [] },
+    possibleDuplicatePayment: { type: Boolean, default: false },
+    duplicateOrderNumbers: { type: [String], default: [] },
+    resolvedAt: { type: Date, default: null },
+    resolvedNote: { type: String, default: "" },
+  },
+  { _id: false }
+);
+
+const OrderLegalConsentSchema = new mongoose.Schema(
+  {
+    version: { type: String, default: "" },
+    acceptedAt: { type: Date, default: null },
+    ip: { type: String, default: "" },
+  },
+  { _id: false }
+);
+
 const OrderSchema = new mongoose.Schema(
   {
     orderNumber: { type: String, unique: true, index: true },
@@ -295,6 +330,8 @@ const OrderSchema = new mongoose.Schema(
 
     payment: { type: PaymentSchema, default: () => ({}) },
     pricing: { type: OrderPricingSchema, default: null },
+    flags: { type: OrderFlagsSchema, default: null },
+    legalConsent: { type: OrderLegalConsentSchema, default: null },
     accounting: {
       stockApplied: { type: Boolean, default: false },
       couponConsumed: { type: Boolean, default: false },

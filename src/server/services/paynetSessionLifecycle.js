@@ -233,3 +233,118 @@ export async function releaseLeakedPaynetReservations(options = {}) {
 
   return report;
 }
+
+// ─── status transitions after a payment signal ───────────────────────────────
+
+/**
+ * Statuses a successful payment may still be applied to. A session that has
+ * an order, is parked (manual_review) or was closed by an admin (resolved) is
+ * never touched by automatic processing.
+ */
+export const PAYNET_CLAIMABLE_STATUSES = Object.freeze([
+  "pending",
+  "callback_received",
+  "expired",
+  "failed",
+]);
+
+function buildPendingNotification() {
+  return { state: "pending", attemptCount: 0, lastAttemptAt: null, sentAt: null, lastError: "" };
+}
+
+/**
+ * Parks a session as manual_review. Atomic and guarded: it never overwrites a
+ * session that already has an order or is no longer claimable. The stock
+ * reservation stays as it is (money was taken; an admin decides).
+ *
+ * @returns {Promise<object|null>} the parked session, or null if not parked
+ */
+export async function parkPaynetSessionForReview(sessionOrId, options = {}) {
+  const sessionId = resolveSessionId(sessionOrId);
+  if (!sessionId) return null;
+  const { code = "MANUAL_REVIEW", message = "", phase = "verify", set = {} } = options;
+
+  return PaynetSession.findOneAndUpdate(
+    { _id: sessionId, order: null, status: { $in: [...PAYNET_CLAIMABLE_STATUSES] } },
+    {
+      $set: {
+        ...set,
+        status: "manual_review",
+        fingerprintKey: null,
+        finalizingAt: null,
+        lastError: { phase, code, message: String(message || "") },
+        manualReviewNotification: buildPendingNotification(),
+      },
+    },
+    { new: true }
+  ).lean();
+}
+
+/**
+ * A success signal arrived but Paynet never confirmed the payment within the
+ * retry window. If the session's own TTL is still running it goes back to
+ * pending (normal expiry handles it later); otherwise it is expired and its
+ * reservation is released.
+ */
+export async function closeUnconfirmedPaynetSession(sessionOrId, options = {}) {
+  const sessionId = resolveSessionId(sessionOrId);
+  if (!sessionId) return { closed: false, status: null, released: false };
+  const now = options.now || new Date();
+  const guard = { _id: sessionId, order: null, status: "callback_received" };
+
+  const reopened = await PaynetSession.findOneAndUpdate(
+    { ...guard, expiresAt: { $gt: now } },
+    { $set: { status: "pending" } },
+    { new: true }
+  ).lean();
+  if (reopened) return { closed: true, status: "pending", released: false };
+
+  const result = await runInMongoTransaction(async (mongoSession) => {
+    const expired = await PaynetSession.findOneAndUpdate(
+      guard,
+      {
+        $set: {
+          status: "expired",
+          fingerprintKey: null,
+          lastError: {
+            phase: "verify",
+            code: "PAYMENT_NOT_CONFIRMED",
+            message: "Paynet ödemeyi onaylamadı.",
+          },
+        },
+      },
+      withSession({ new: true }, mongoSession)
+    ).lean();
+    if (!expired) return { closed: false, status: null, released: false };
+    const release = await releasePaynetSessionReservation(sessionId, { mongoSession, now });
+    return { closed: true, status: "expired", released: release.released };
+  });
+  return result || { closed: false, status: null, released: false };
+}
+
+/**
+ * Admin closes a parked session without an order (e.g. after a refund). The
+ * reserved stock goes back on sale.
+ */
+export async function resolvePaynetReviewSession(sessionOrId, options = {}) {
+  const sessionId = resolveSessionId(sessionOrId);
+  if (!sessionId) return null;
+  const now = options.now || new Date();
+  const review = {
+    resolution: "resolved",
+    note: String(options.note || "").trim().slice(0, 1000),
+    resolvedAt: now,
+    resolvedBy: options.adminId || null,
+  };
+
+  return runInMongoTransaction(async (mongoSession) => {
+    const resolved = await PaynetSession.findOneAndUpdate(
+      { _id: sessionId, order: null, status: "manual_review" },
+      { $set: { status: "resolved", fingerprintKey: null, finalizingAt: null, review } },
+      withSession({ new: true }, mongoSession)
+    ).lean();
+    if (!resolved) return null;
+    await releasePaynetSessionReservation(sessionId, { mongoSession, now });
+    return resolved;
+  });
+}

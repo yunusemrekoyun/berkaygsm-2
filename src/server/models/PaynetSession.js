@@ -118,6 +118,39 @@ const ManualReviewNotificationSchema = new mongoose.Schema(
   { _id: false }
 );
 
+const PaynetSessionLegalConsentSchema = new mongoose.Schema(
+  {
+    version: { type: String, default: "" },
+    acceptedAt: { type: Date, default: null },
+    ip: { type: String, default: "" },
+  },
+  { _id: false }
+);
+
+// Last Paynet transaction check for a session that reported success.
+const PaynetSessionVerificationSchema = new mongoose.Schema(
+  {
+    attempts: { type: Number, default: 0 },
+    lastAttemptAt: { type: Date, default: null },
+    lastOutcome: { type: String, default: "" },
+    lastError: { type: String, default: "" },
+    // Amount Paynet confirmed, kept when the payment is parked.
+    paidAmount: { type: Number, default: null },
+  },
+  { _id: false }
+);
+
+// How an admin closed a manual_review session.
+const PaynetSessionReviewSchema = new mongoose.Schema(
+  {
+    resolution: { type: String, enum: ["converted", "resolved"], required: true },
+    note: { type: String, default: "" },
+    resolvedAt: { type: Date, default: null },
+    resolvedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+  },
+  { _id: false }
+);
+
 const PaynetSessionSchema = new mongoose.Schema(
   {
     referanceNo: {
@@ -141,6 +174,7 @@ const PaynetSessionSchema = new mongoose.Schema(
         "failed",
         "manual_review",
         "expired",
+        "resolved",
       ],
       default: "pending",
       index: true,
@@ -190,6 +224,16 @@ const PaynetSessionSchema = new mongoose.Schema(
       type: ManualReviewNotificationSchema,
       default: null,
     },
+    // What the customer saw and paid for at initialize: order lines with names
+    // and prices, coupon and pricing summaries. The order is built from this.
+    orderSnapshot: { type: mongoose.Schema.Types.Mixed, default: null },
+    legalConsent: { type: PaynetSessionLegalConsentSchema, default: null },
+    // Short lease so only one request finalizes a session at a time.
+    finalizingAt: { type: Date, default: null },
+    verification: { type: PaynetSessionVerificationSchema, default: null },
+    review: { type: PaynetSessionReviewSchema, default: null },
+    // Successful payment reported for a reference we never created.
+    orphan: { type: Boolean, default: false },
   },
   { timestamps: true }
 );

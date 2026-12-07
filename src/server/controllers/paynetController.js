@@ -1,31 +1,26 @@
 import crypto from "crypto";
 import User from "../models/User.js";
 import PaynetSession from "../models/PaynetSession.js";
+import Order from "../models/Order.js";
 import {
   buildOrderPreparation,
-  finalizeOrder,
   normalizeCode,
   releaseReservedStock,
   reservePreparedStock,
   roundCurrency,
 } from "./orderController.js";
 import { runInMongoTransaction } from "../db/transaction.js";
-import {
-  sendOrderAdminEmail,
-  sendOrderCustomerEmail,
-  sendPaymentManualReviewAdminEmail,
-} from "../services/emailService.js";
-import { sendOrderReceivedSms } from "../services/smsService.js";
-import { notifyAlert } from "../services/alertService.js";
-import {
-  expireDuePaynetSessions,
-  releasePaynetSessionReservation,
-} from "../services/paynetSessionLifecycle.js";
+import { expireDuePaynetSessions } from "../services/paynetSessionLifecycle.js";
 import { assertPaynetConfigured, getPaynetCallbackUrl, getPaynetReturnUrl } from "../config/paynet.js";
 import {
   checkPaynetTransaction,
   createPaynetMailOrder,
 } from "../services/paynetService.js";
+import { buildOrderSnapshot } from "../services/paynetOrderFinalizer.js";
+import {
+  RESULT_CODES,
+  processPaynetNotification,
+} from "../services/paynetPaymentProcessor.js";
 import { logger } from "../utils/logger.js";
 
 // ─── helpers ─────────────────────────────────────────────────────────────────
@@ -148,27 +143,34 @@ function resolveReturnOrigin(req) {
   return resolvePublicBaseUrl();
 }
 
-function buildSuccessRedirectUrl(baseUrl, orderId, email = "") {
+/**
+ * Customer-facing result URL. It only carries the opaque payment reference
+ * and a fixed reason code; never an e-mail address or backend error text.
+ */
+export function buildResultRedirectUrl(baseUrl, { status, ref = "", reason = "" } = {}) {
   const base = String(baseUrl || resolvePublicBaseUrl()).replace(/\/+$/, "");
   const url = new URL(`${base}/checkout/success`);
-  url.searchParams.set("order", String(orderId || "").trim());
-  const normalizedEmail = normalizeEmail(email);
-  if (normalizedEmail) {
-    url.searchParams.set("email", normalizedEmail);
-  }
+  if (status) url.searchParams.set("status", status);
+  if (ref) url.searchParams.set("ref", String(ref).trim());
+  if (reason) url.searchParams.set("reason", reason);
   return url.toString();
 }
 
-function buildFailedRedirectUrl(baseUrl, message) {
-  const base = String(baseUrl || resolvePublicBaseUrl()).replace(/\/+$/, "");
-  const msg = message ? `&message=${encodeURIComponent(message)}` : "";
-  return `${base}/checkout/success?status=failed${msg}`;
-}
-
-function buildReviewRedirectUrl(baseUrl, message) {
-  const base = String(baseUrl || resolvePublicBaseUrl()).replace(/\/+$/, "");
-  const msg = message ? `&message=${encodeURIComponent(message)}` : "";
-  return `${base}/checkout/success?status=review${msg}`;
+function redirectForResult(baseUrl, result, ref) {
+  if (result?.ok && result?.orderId) {
+    return buildResultRedirectUrl(baseUrl, { status: "paid", ref });
+  }
+  switch (result?.code) {
+    case RESULT_CODES.MANUAL_REVIEW:
+    case RESULT_CODES.RESOLVED:
+      return buildResultRedirectUrl(baseUrl, { status: "review", ref });
+    case RESULT_CODES.NOT_SUCCEEDED:
+      return buildResultRedirectUrl(baseUrl, { status: "failed", reason: "failed" });
+    case RESULT_CODES.SESSION_NOT_FOUND:
+      return buildResultRedirectUrl(baseUrl, { status: "failed", reason: "not_found" });
+    default:
+      return buildResultRedirectUrl(baseUrl, { status: "pending", ref });
+  }
 }
 
 function buildPaynetReturnUrl(baseUrl, referanceNo, status = "success") {
@@ -187,16 +189,6 @@ function buildReferanceNo() {
   return `pn_${crypto.randomBytes(12).toString("hex")}`;
 }
 
-function buildPendingManualReviewNotification() {
-  return {
-    state: "pending",
-    attemptCount: 0,
-    lastAttemptAt: null,
-    sentAt: null,
-    lastError: "",
-  };
-}
-
 function normalizePricingSnapshot(pricing) {
   if (!pricing || typeof pricing !== "object") return null;
   return {
@@ -206,19 +198,6 @@ function normalizePricingSnapshot(pricing) {
     discountAmount: roundCurrency(Number(pricing.discountAmount || 0)),
     total: roundCurrency(Number(pricing.total || 0)),
   };
-}
-
-function comparePricingSnapshots(left, right) {
-  const l = normalizePricingSnapshot(left);
-  const r = normalizePricingSnapshot(right);
-  if (!l || !r) return false;
-  return (
-    l.currency === r.currency &&
-    l.subtotal === r.subtotal &&
-    l.shipping === r.shipping &&
-    l.discountAmount === r.discountAmount &&
-    l.total === r.total
-  );
 }
 
 function normalizeCustomerSnapshot(customerSnapshot) {
@@ -290,18 +269,6 @@ function buildFingerprintKey({ userId, customerSnapshot, addressSnapshot, items,
   return crypto.createHash("sha256").update(JSON.stringify(payload)).digest("hex");
 }
 
-function getSessionReservationEntries(sessionDoc) {
-  const entries = sessionDoc?.stockReservation?.entries;
-  return Array.isArray(entries) ? entries : [];
-}
-
-function hasActiveStockReservation(sessionDoc) {
-  return (
-    String(sessionDoc?.stockReservation?.state || "none") === "reserved" &&
-    getSessionReservationEntries(sessionDoc).length > 0
-  );
-}
-
 function buildReservationState(sessionDoc, overrides = {}) {
   const current =
     sessionDoc?.stockReservation && typeof sessionDoc.stockReservation === "object"
@@ -322,173 +289,22 @@ function buildReservationState(sessionDoc, overrides = {}) {
   };
 }
 
-function isSessionExpired(sessionDoc, now = new Date()) {
-  const expiresAt = sessionDoc?.expiresAt ? new Date(sessionDoc.expiresAt) : null;
-  if (!expiresAt || Number.isNaN(expiresAt.getTime())) return false;
-  return expiresAt.getTime() <= now.getTime();
-}
-
-function toMinorUnits(value) {
-  return Math.round(Number(value || 0) * 100);
-}
-
-function isAmountValid(expectedTotal, callbackAmount) {
-  const expected = toMinorUnits(expectedTotal);
-  const actual = toMinorUnits(callbackAmount);
-  // Installment payments: bank adds surcharge → actual >= expected is correct.
-  // Single payment: allow 1 kuruş tolerance for floating-point rounding.
-  return actual >= expected - 1;
-}
-
 function isDuplicateKeyError(error) {
   return Number(error?.code) === 11000;
 }
 
-// Only sessions that have not reached a terminal or money-taken state may be
-// marked failed. A manual_review session may hold a successful payment with no
-// order; an unauthenticated return URL must never flip it or release its stock.
-export const PAYNET_FAILABLE_STATUSES = ["pending", "callback_received"];
+export const LEGAL_CONSENT_REQUIRED_MESSAGE =
+  "Ön bilgilendirme formu ve mesafeli satış sözleşmesini onaylamanız gerekiyor.";
 
-async function markSessionFailed(sessionId, message, extra = {}) {
-  const update = {
-    status: extra.status || "failed",
-    fingerprintKey: null,
-    lastError: {
-      phase: extra.phase || "unknown",
-      code: extra.code || "UNKNOWN",
-      message: String(message || "Bilinmeyen hata"),
-    },
-  };
-
-  const sessionDoc = await PaynetSession.findOneAndUpdate(
-    { _id: sessionId, status: { $in: PAYNET_FAILABLE_STATUSES } },
-    { $set: update },
-    { new: true }
-  );
-
-  if (!sessionDoc) {
-    logger.warn(
-      { sessionId: String(sessionId), phase: extra.phase || "unknown", code: extra.code || "UNKNOWN" },
-      "paynet: failure ignored, session is not in a failable state"
-    );
-    return null;
-  }
-
-  if (extra.releaseReservation) {
-    // Idempotent: rezervasyon atomik olarak talep edilir, stok en fazla bir kez döner.
-    await runInMongoTransaction((mongoSession) =>
-      releasePaynetSessionReservation(sessionId, { mongoSession })
-    );
-  }
-  return sessionDoc;
-}
-
-async function alertPaynetManualReview(sessionDoc, sessionId, message, extra = {}) {
-  try {
-    await notifyAlert({
-      level: "critical",
-      title: "Paynet ödemesi manuel incelemede (ödeme alınmış olabilir, sipariş yok)",
-      details: {
-        sessionId: String(sessionDoc?._id || sessionId || ""),
-        referanceNo: sessionDoc?.referanceNo || null,
-        phase: extra.phase || "unknown",
-        code: extra.code || "MANUAL_REVIEW",
-        message: String(message || ""),
-        total: sessionDoc?.pricing?.total ?? null,
-        currency: sessionDoc?.pricing?.currency || "TRY",
-        customerEmail: sessionDoc?.customer?.email || null,
-      },
-      dedupeKey: `paynet-manual-review:${String(sessionDoc?._id || sessionId || "")}`,
-    });
-  } catch (error) {
-    logger.error(
-      { err: error?.message || String(error), sessionId: String(sessionId || "") },
-      "paynet: manual review alert failed"
-    );
-  }
-}
-
-async function markSessionManualReview(sessionId, message, extra = {}) {
-  const update = {
-    status: "manual_review",
-    fingerprintKey: null,
-    lastError: {
-      phase: extra.phase || "unknown",
-      code: extra.code || "MANUAL_REVIEW",
-      message: String(message || "Ödeme manuel kontrole alındı"),
-    },
-    manualReviewNotification:
-      extra.manualReviewNotification || buildPendingManualReviewNotification(),
-  };
-
-  const sessionDoc = await PaynetSession.findByIdAndUpdate(
-    sessionId,
-    { $set: update },
-    { new: true }
-  ).lean();
-
-  await alertPaynetManualReview(sessionDoc, sessionId, message, extra);
-
-  return notifyPaynetManualReviewIfNeeded(sessionId);
-}
-
-async function notifyPaynetManualReviewIfNeeded(sessionId) {
-  if (!sessionId) return { ok: false, skipped: true };
-
-  const claimedSession = await PaynetSession.findOneAndUpdate(
-    {
-      _id: sessionId,
-      status: "manual_review",
-      $or: [
-        { "manualReviewNotification.state": { $exists: false } },
-        { "manualReviewNotification.state": null },
-        { "manualReviewNotification.state": "pending" },
-      ],
-    },
-    {
-      $set: {
-        "manualReviewNotification.state": "sending",
-        "manualReviewNotification.lastAttemptAt": new Date(),
-      },
-      $inc: { "manualReviewNotification.attemptCount": 1 },
-    },
-    { new: true }
-  ).lean();
-
-  if (!claimedSession) return { ok: false, skipped: true };
-
-  const user = claimedSession?.user
-    ? await User.findById(claimedSession.user)
-        .select("firstName lastName email phone")
-        .lean()
-    : null;
-
-  const result = await sendPaymentManualReviewAdminEmail({
-    paymentSession: claimedSession,
-    user,
-  });
-
-  if (result?.ok) {
-    await PaynetSession.findByIdAndUpdate(sessionId, {
-      $set: {
-        "manualReviewNotification.state": "sent",
-        "manualReviewNotification.sentAt": new Date(),
-        "manualReviewNotification.lastError": "",
-      },
-    });
-    return result;
-  }
-
-  await PaynetSession.findByIdAndUpdate(sessionId, {
-    $set: {
-      "manualReviewNotification.state": "pending",
-      "manualReviewNotification.lastError": String(
-        result?.error || "mail-send-failed"
-      ),
-    },
-  });
-
-  return result;
+/**
+ * The checkout must send { accepted: true, version } for the pre-information
+ * form and distance sales contract. Returns null when not accepted.
+ */
+export function parseLegalConsent(value) {
+  if (!value || typeof value !== "object") return null;
+  if (value.accepted !== true) return null;
+  const version = String(value.version ?? "").trim().slice(0, 64);
+  return version ? { version } : null;
 }
 
 async function loadCustomer({ userId, customerSnapshot = null }) {
@@ -520,14 +336,6 @@ async function loadCustomer({ userId, customerSnapshot = null }) {
   };
 }
 
-function buildInvoiceSnapshot(identityNumber) {
-  return {
-    identityNumber: normalizeIdentityNumber(identityNumber),
-    type: "Bireysel",
-    taxOffice: "Çinili",
-  };
-}
-
 // ─── exported handlers ────────────────────────────────────────────────────────
 
 export async function initializePaynetPayment(req, res) {
@@ -537,6 +345,10 @@ export async function initializePaynetPayment(req, res) {
 
   try {
     const config = assertPaynetConfigured();
+    const legalConsent = parseLegalConsent(req.body?.legalConsent);
+    if (!legalConsent) {
+      fail(400, LEGAL_CONSENT_REQUIRED_MESSAGE);
+    }
     const identityNumber = String(req.body?.identityNumber || "").trim();
     const couponCode = normalizeCode(req.body?.couponCode || "");
     const note = String(req.body?.note || "").trim();
@@ -685,6 +497,12 @@ export async function initializePaynetPayment(req, res) {
               paymentUrl: paynetResult.paymentUrl,
               addressSnapshot: prepared.details.addressSnap,
               items: sessionItems,
+              orderSnapshot: buildOrderSnapshot(prepared.details),
+              legalConsent: {
+                version: legalConsent.version,
+                acceptedAt: createdAt,
+                ip: String(req.ip || "").slice(0, 64),
+              },
               couponCode: couponCode || null,
               note,
               pricing: {
@@ -870,23 +688,6 @@ function parseIsSucceed(req) {
   return Boolean(readCallbackParam(req, ["xact_id", "transaction_id"]));
 }
 
-function parseCallbackAmount(req) {
-  return Number(
-    readCallbackParam(req, ["amount", "paid_amount", "total_amount"]) || 0
-  );
-}
-
-function parseAuthCode(req, fallback) {
-  return String(
-    readCallbackParam(req, [
-      "xact_id",
-      "authorization_code",
-      "auth_code",
-      "transaction_id",
-    ]) || fallback
-  );
-}
-
 function hasReturnErrorSignal(req) {
   return Boolean(
     readCallbackParam(req, [
@@ -967,7 +768,7 @@ async function resolvePaynetSessionFromCallback({ referanceNo, rawData }) {
   if (normalizedReferenceNo) {
     const sessionByReference = await PaynetSession.findOne({
       referanceNo: normalizedReferenceNo,
-    });
+    }).lean();
     if (sessionByReference) {
       return {
         session: sessionByReference,
@@ -979,7 +780,7 @@ async function resolvePaynetSessionFromCallback({ referanceNo, rawData }) {
 
   const providerXactId = parseProviderXactIdFromSource(rawData);
   if (providerXactId) {
-    const sessionByXact = await PaynetSession.findOne({ providerXactId });
+    const sessionByXact = await PaynetSession.findOne({ providerXactId }).lean();
     if (sessionByXact) {
       return {
         session: sessionByXact,
@@ -991,7 +792,7 @@ async function resolvePaynetSessionFromCallback({ referanceNo, rawData }) {
 
   const providerOrderId = parseProviderOrderIdFromSource(rawData);
   if (providerOrderId) {
-    const sessionByOrderId = await PaynetSession.findOne({ providerOrderId });
+    const sessionByOrderId = await PaynetSession.findOne({ providerOrderId }).lean();
     if (sessionByOrderId) {
       return {
         session: sessionByOrderId,
@@ -1006,7 +807,7 @@ async function resolvePaynetSessionFromCallback({ referanceNo, rawData }) {
   if (providerAuthorizationCode) {
     const sessionByAuthorizationCode = await PaynetSession.findOne({
       providerAuthorizationCode,
-    });
+    }).lean();
     if (sessionByAuthorizationCode) {
       return {
         session: sessionByAuthorizationCode,
@@ -1026,7 +827,7 @@ async function resolvePaynetSessionFromCallback({ referanceNo, rawData }) {
       if (resolvedReferenceNo) {
         const sessionFromTransaction = await PaynetSession.findOne({
           referanceNo: resolvedReferenceNo,
-        });
+        }).lean();
         if (sessionFromTransaction) {
           return {
             session: sessionFromTransaction,
@@ -1054,290 +855,20 @@ async function resolvePaynetSessionFromCallback({ referanceNo, rawData }) {
   };
 }
 
-async function verifySuccessfulPaynetTransaction({ referanceNo, authCode }) {
-  const { row } = await checkPaynetTransaction({
-    referenceNo: referanceNo,
-    xactId: authCode && authCode !== referanceNo ? authCode : "",
-  });
-
-  const transactionSucceeded =
-    row?.is_succeed === true ||
-    String(row?.is_succeed || "").trim().toLowerCase() === "true";
-
-  if (!transactionSucceeded) {
-    throw new Error("Paynet işlem doğrulaması başarısız döndü");
-  }
-
-  const normalizedReference = normalizePaynetReference(row);
-  if (
-    normalizedReference &&
-    normalizedReference !== String(referanceNo || "").trim().toLowerCase()
-  ) {
-    throw new Error("Paynet işlem doğrulamasında referans numarası eşleşmedi");
-  }
-
-  return {
-    txnId: String(row?.xact_id || authCode || referanceNo).trim(),
-    authorizationCode: String(row?.authorization_code || "").trim(),
-    amount: roundCurrency(Number(row?.amount || 0)),
-    currency: String(row?.currency || "TRY").trim().toUpperCase(),
-    installments: Number(row?.instalment || 0) || 0,
-    providerRow: row,
+function logProcessingResult(source, referanceNo, result) {
+  const payload = {
+    source,
+    referanceNo: referanceNo || null,
+    code: result?.code || null,
+    orderId: result?.orderId || null,
+    alreadyDone: Boolean(result?.alreadyDone),
   };
-}
-
-async function processPaynetPayment(
-  referanceNo,
-  isSucceed,
-  callbackAmount,
-  authCode,
-  rawData,
-  resolvedSession = null
-) {
-  const paynetSession =
-    resolvedSession || (await PaynetSession.findOne({ referanceNo }));
-  const resolvedReferanceNo = String(
-    paynetSession?.referanceNo || referanceNo || ""
-  ).trim();
-
-  if (!paynetSession) {
-    return { ok: false, code: "SESSION_NOT_FOUND" };
-  }
-
-  // Idempotent: already finalized
-  if (paynetSession.order) {
-    return { ok: true, orderId: paynetSession.order.toString(), alreadyDone: true };
-  }
-  if (paynetSession.status === "success") {
-    return { ok: true, orderId: null, alreadyDone: true };
-  }
-  if (paynetSession.status === "failed" || paynetSession.status === "expired") {
-    if (isSucceed) {
-      await markSessionManualReview(
-        paynetSession._id,
-        "Paynet başarılı ödeme bildirdi ancak oturum daha önce kapatılmıştı. Sipariş manuel kontrol gerektiriyor.",
-        {
-          phase: "callback",
-          code: "LATE_SUCCESS_AFTER_CLOSED_SESSION",
-        }
-      );
-      return { ok: false, code: "MANUAL_REVIEW" };
-    }
-    return { ok: false, code: paynetSession.lastError?.code || "ALREADY_FAILED" };
-  }
-  if (paynetSession.status === "manual_review") {
-    return { ok: false, code: "MANUAL_REVIEW" };
-  }
-
-  // Mark callback received and clear fingerprint
-  const providerOrderId = parseProviderOrderIdFromSource(rawData);
-  const providerXactId =
-    parseProviderXactIdFromSource(rawData) || String(authCode || "").trim();
-  const providerAuthorizationCode =
-    parseProviderAuthorizationCodeFromSource(rawData) ||
-    String(authCode || "").trim();
-
-  paynetSession.status = "callback_received";
-  paynetSession.fingerprintKey = null;
-  paynetSession.callbackData = sanitizePaynetCallbackPayload(rawData);
-  paynetSession.callbackAt = new Date();
-  if (providerOrderId && !paynetSession.providerOrderId) {
-    paynetSession.providerOrderId = providerOrderId;
-  }
-  if (providerXactId && !paynetSession.providerXactId) {
-    paynetSession.providerXactId = providerXactId;
-  }
-  if (providerAuthorizationCode && !paynetSession.providerAuthorizationCode) {
-    paynetSession.providerAuthorizationCode = providerAuthorizationCode;
-  }
-  await paynetSession.save();
-
-  if (!isSucceed) {
-    await markSessionFailed(paynetSession._id, "Ödeme işlemi tamamlanamadı.", {
-      phase: "callback", code: "PAYMENT_FAILED", releaseReservation: true,
-    });
-    return { ok: false, code: "PAYMENT_FAILED" };
-  }
-
-  let verifiedTransaction = null;
-  try {
-    verifiedTransaction = await verifySuccessfulPaynetTransaction({
-      referanceNo: resolvedReferanceNo,
-      authCode,
-    });
-  } catch (error) {
-    await markSessionManualReview(
-      paynetSession._id,
-      "Paynet işlem sonucu doğrulanamadı. Sipariş manuel kontrol gerektiriyor.",
-      {
-        phase: "callback",
-        code: "PAYNET_VERIFICATION_FAILED",
-      }
-    );
-    return {
-      ok: false,
-      code: "MANUAL_REVIEW",
-      error: error?.message || "Paynet verification failed",
-    };
-  }
-
-  if (isSessionExpired(paynetSession)) {
-    await markSessionManualReview(
-      paynetSession._id,
-      "Ödeme oturumu süresi dolmuş görünse de Paynet başarılı ödeme bildirdi. Sipariş manuel kontrol gerektiriyor.",
-      { phase: "callback", code: "SESSION_EXPIRED_AFTER_PAYMENT" }
-    );
-    return { ok: false, code: "MANUAL_REVIEW" };
-  }
-
-  // For installments: callbackAmount may be higher than expectedTotal (bank surcharge added).
-  // isAmountValid allows actual >= expected, so this is fine.
-  const expectedTotal = roundCurrency(paynetSession.pricing?.total || 0);
-  const verifiedAmount = roundCurrency(
-    verifiedTransaction.amount || callbackAmount || expectedTotal
-  );
-  if (!isAmountValid(expectedTotal, verifiedAmount)) {
-    await markSessionManualReview(
-      paynetSession._id,
-      "Ödeme tutarı doğrulanamadı. Sipariş manuel kontrol gerekiyor.",
-      { phase: "callback", code: "AMOUNT_MISMATCH" }
-    );
-    return { ok: false, code: "MANUAL_REVIEW" };
-  }
-
-  try {
-    const txResult = await runInMongoTransaction(async (mongoSession) => {
-      const currentSession = await PaynetSession.findById(paynetSession._id).session(
-        mongoSession
-      );
-      if (!currentSession) fail(404, "Ödeme oturumu bulunamadı");
-
-      if (currentSession.order) {
-        return { orderId: currentSession.order.toString(), shouldSendEmails: false };
-      }
-
-      const activeReservedEntries = hasActiveStockReservation(currentSession)
-        ? getSessionReservationEntries(currentSession)
-        : [];
-
-      const prepared = await buildOrderPreparation({
-        userId: currentSession.user?.toString?.() || currentSession.user || null,
-        addressSnapshot: currentSession.addressSnapshot,
-        items: currentSession.items,
-        couponCode: currentSession.couponCode || null,
-        reservedStockEntries: activeReservedEntries,
-      });
-
-      if (!comparePricingSnapshots(prepared.summary, currentSession.pricing)) {
-        return { orderId: null, manualReviewCode: "ORDER_SNAPSHOT_DRIFT" };
-      }
-
-      let reservedStockEntries = activeReservedEntries;
-
-      if (!reservedStockEntries.length) {
-        const reservationResult = await reservePreparedStock(prepared.details, {
-          session: mongoSession,
-        });
-        reservedStockEntries = reservationResult.stockEntries;
-
-        if (reservedStockEntries.length) {
-          currentSession.stockReservation = buildReservationState(currentSession, {
-            state: "reserved",
-            entries: reservedStockEntries,
-            reservedAt: currentSession.stockReservation?.reservedAt || new Date(),
-          });
-        }
-      }
-
-      const order = await finalizeOrder(prepared.details, {
-        session: mongoSession,
-        note: currentSession.note || "",
-        customerSnapshot: currentSession.customer || null,
-        invoiceSnapshot: buildInvoiceSnapshot(currentSession.identityNumber),
-        applyStockDeductions: false,
-        stockUsageEntries: reservedStockEntries,
-        statusOverride: "paid",
-        paymentOverride: {
-          method: "online",
-          provider: "paynet",
-          txnId: verifiedTransaction.txnId,
-          processorOrderId: providerOrderId || resolvedReferanceNo,
-          paidAt: new Date(),
-          status: "success",
-          currency:
-            verifiedTransaction.currency ||
-            String(currentSession.pricing?.currency || "TRY"),
-          amount: verifiedAmount,
-          payer: {
-            email: currentSession.customer?.email || null,
-            name:
-              currentSession.customer?.fullName ||
-              currentSession.addressSnapshot?.fullName ||
-              null,
-            providerPayerId: null,
-            countryCode: "Turkey",
-          },
-        },
-      });
-
-      currentSession.status = "success";
-      currentSession.fingerprintKey = null;
-      currentSession.order = order._id;
-      currentSession.finalizedAt = new Date();
-      currentSession.stockReservation = buildReservationState(currentSession, {
-        state: reservedStockEntries.length ? "committed" : "none",
-        entries: reservedStockEntries,
-        committedAt: reservedStockEntries.length ? new Date() : null,
-      });
-      currentSession.lastError = null;
-      await currentSession.save({ session: mongoSession });
-
-      return {
-        orderId: order._id.toString(),
-        customerEmail: normalizeEmail(currentSession.customer?.email || ""),
-        shouldSendEmails: true,
-      };
-    });
-
-    if (txResult.manualReviewCode) {
-      await markSessionManualReview(
-        paynetSession._id,
-        "Sipariş özeti ödeme sonrası değişti. Sipariş manuel kontrol gerektiriyor.",
-        {
-          phase: "finalize",
-          code: txResult.manualReviewCode,
-        }
-      );
-      return { ok: false, code: "MANUAL_REVIEW" };
-    }
-
-    if (txResult.shouldSendEmails && txResult.orderId) {
-      const Order = (await import("../models/Order.js")).default;
-      const orderDoc = await Order.findById(txResult.orderId).lean();
-      if (orderDoc) {
-        await Promise.allSettled([
-          sendOrderAdminEmail({ order: orderDoc }),
-          sendOrderCustomerEmail({ order: orderDoc }),
-          sendOrderReceivedSms(orderDoc),
-        ]);
-      }
-    }
-
-    return {
-      ok: true,
-      orderId: txResult.orderId,
-      customerEmail: txResult.customerEmail || "",
-    };
-  } catch (error) {
-    await markSessionManualReview(
-      paynetSession._id,
-      error.message || "Sipariş oluşturulamadı.",
-      {
-        phase: "finalize",
-        code: error.code || "FINALIZE_ERROR",
-      }
-    );
-    return { ok: false, code: "MANUAL_REVIEW", error: error.message };
+  if (result?.ok) {
+    logger.info(payload, "paynet: payment processed");
+  } else if (result?.code === RESULT_CODES.MANUAL_REVIEW) {
+    logger.error(payload, "paynet: payment processed");
+  } else {
+    logger.warn(payload, "paynet: payment processed");
   }
 }
 
@@ -1349,11 +880,11 @@ async function processPaynetPayment(
  * Also handles browser POST redirects for compatibility (sends redirect instead of JSON).
  */
 export async function handlePaynetCallback(req, res) {
+  const rawData = sanitizePaynetCallbackPayload({ ...(req.body || {}), ...(req.query || {}) });
   logger.info(
     {
       method: req.method,
-      query: sanitizePaynetCallbackPayload(req.query),
-      body: sanitizePaynetCallbackPayload(req.body),
+      payload: rawData,
       headers: { "content-type": req.headers["content-type"], accept: req.headers.accept, "user-agent": req.headers["user-agent"] },
     },
     "paynet: callback received"
@@ -1361,88 +892,54 @@ export async function handlePaynetCallback(req, res) {
 
   const referanceNo = parseReferenceNo(req);
   const baseUrl = resolvePublicBaseUrl();
-  const rawData = { ...(req.body || {}), ...(req.query || {}) };
-  const resolvedSession = await resolvePaynetSessionFromCallback({
-    referanceNo,
-    rawData,
-  });
-  const resolvedReferanceNo = String(
-    resolvedSession?.referanceNo || referanceNo || ""
-  ).trim();
+  const resolved = await resolvePaynetSessionFromCallback({ referanceNo, rawData });
+  const resolvedReferanceNo = String(resolved?.referanceNo || referanceNo || "").trim();
 
-  if (!resolvedSession?.session && !resolvedReferanceNo) {
-    logger.warn(
-      {
-        referanceNo: referanceNo || null,
-        providerOrderId: parseProviderOrderIdFromSource(rawData) || null,
-        providerXactId: parseProviderXactIdFromSource(rawData) || null,
-        providerAuthorizationCode:
-          parseProviderAuthorizationCodeFromSource(rawData) || null,
-      },
-      "paynet: callback session could not be resolved"
+  let result;
+  try {
+    result = await processPaynetNotification({
+      session: resolved?.session || null,
+      referanceNo: resolvedReferanceNo,
+      isSucceed: parseIsSucceed(req),
+      xactId: parseProviderXactIdFromSource(rawData),
+      rawData,
+    });
+  } catch (error) {
+    logger.error(
+      { referanceNo: resolvedReferanceNo || null, err: error?.message || String(error) },
+      "paynet: callback processing failed"
     );
-    if (isBrowserRequest(req)) {
-      return sendRedirect(res, buildFailedRedirectUrl(baseUrl, "Referans numarası eksik."));
-    }
-    return res.status(200).json({ ok: false, code: "SESSION_NOT_FOUND" });
+    result = { ok: false, code: "ERROR" };
   }
+  logProcessingResult("callback", resolvedReferanceNo, result);
 
-  const isSucceed = parseIsSucceed(req);
-  const callbackAmount = parseCallbackAmount(req);
-  const authCode = parseAuthCode(req, resolvedReferanceNo || referanceNo);
-
-  const result = await processPaynetPayment(
-    resolvedReferanceNo,
-    isSucceed,
-    callbackAmount,
-    authCode,
-    rawData,
-    resolvedSession.session || null
-  );
-
-  // Browser redirect (Paynet redirects customer browser here)
   if (isBrowserRequest(req)) {
-    if (result.ok && result.orderId) {
-      return sendRedirect(
-        res,
-        buildSuccessRedirectUrl(baseUrl, result.orderId, result.customerEmail)
-      );
-    }
-    if (result.ok && result.alreadyDone) {
-      // Order finalized but orderId not in this response — let /return handle it
-      const session = await PaynetSession.findOne({
-        referanceNo: resolvedReferanceNo,
-      }).lean();
-      const oid = session?.order?.toString?.();
-      if (oid) {
-        return sendRedirect(
-          res,
-          buildSuccessRedirectUrl(baseUrl, oid, session?.customer?.email || "")
-        );
-      }
-    }
-    if (result.code === "MANUAL_REVIEW") {
-      return sendRedirect(
-        res,
-        buildReviewRedirectUrl(baseUrl, "Ödeme manuel kontrole alındı.")
-      );
-    }
-    return sendRedirect(
-      res,
-      buildFailedRedirectUrl(baseUrl, "Ödeme işlemi tamamlanamadı.")
-    );
+    return sendRedirect(res, redirectForResult(baseUrl, result, resolvedReferanceNo));
   }
+  return res.status(200).json({
+    ok: Boolean(result?.ok),
+    code: result?.code || "ERROR",
+    orderId: result?.orderId || null,
+  });
+}
 
-  // Server notification: return JSON
-  if (result.ok) {
-    return res.status(200).json({ ok: true, orderId: result.orderId || null });
+async function readSettledRedirect(baseUrl, referanceNo) {
+  const session = await PaynetSession.findOne({ referanceNo }).select("status order").lean();
+  if (!session) return { session: null, location: null };
+  if (session.order) {
+    return { session, location: buildResultRedirectUrl(baseUrl, { status: "paid", ref: referanceNo }) };
   }
-  return res.status(200).json({ ok: false, code: result.code || "ERROR" });
+  if (session.status === "manual_review" || session.status === "resolved") {
+    return { session, location: buildResultRedirectUrl(baseUrl, { status: "review", ref: referanceNo }) };
+  }
+  return { session, location: null };
 }
 
 /**
- * Browser return handler — Paynet redirects the customer's browser here after payment.
- * Polls briefly for the server notification to finish processing, then redirects.
+ * Browser return handler — Paynet redirects the customer's browser here after
+ * payment. A failure or cancel signal here is unauthenticated, so it never
+ * changes the session or releases stock; the customer may still pay on the
+ * same link and the TTL frees the reservation otherwise.
  */
 export async function handlePaynetReturn(req, res) {
   logger.info(
@@ -1463,112 +960,133 @@ export async function handlePaynetReturn(req, res) {
     readCallbackParam(req, ["xact_id", "transaction_id"]) !== undefined;
 
   if (!referanceNo) {
-    return sendRedirect(res, buildFailedRedirectUrl(baseUrl, "Referans numarası eksik."));
+    logProcessingResult("return", "", { ok: false, code: RESULT_CODES.SESSION_NOT_FOUND });
+    return sendRedirect(res, buildResultRedirectUrl(baseUrl, { status: "failed", reason: "missing_ref" }));
   }
 
-  if (
+  const settled = await readSettledRedirect(baseUrl, referanceNo);
+  if (settled.location) {
+    logProcessingResult("return", referanceNo, {
+      ok: Boolean(settled.session?.order),
+      code: settled.session?.order ? RESULT_CODES.ALREADY_DONE : RESULT_CODES.MANUAL_REVIEW,
+      orderId: settled.session?.order ? String(settled.session.order) : null,
+      alreadyDone: true,
+    });
+    return sendRedirect(res, settled.location);
+  }
+  if (!settled.session) {
+    logProcessingResult("return", referanceNo, { ok: false, code: RESULT_CODES.SESSION_NOT_FOUND });
+    return sendRedirect(res, buildResultRedirectUrl(baseUrl, { status: "failed", reason: "not_found" }));
+  }
+
+  const isFailureSignal =
     ["failed", "error", "cancelled", "canceled"].includes(returnStatus) ||
-    (hasReturnErrorSignal(req) && !hasXactId)
-  ) {
-    const session = await PaynetSession.findOne({ referanceNo });
-    if (session && hasActiveStockReservation(session)) {
-      await markSessionFailed(session._id, "Ödeme işlemi tamamlanamadı.", {
-        phase: "return",
-        code: "PAYMENT_FAILED",
-        releaseReservation: true,
+    (hasReturnErrorSignal(req) && !hasXactId);
+  const isCancel = !hasXactId && !returnStatus;
+  if (isFailureSignal || isCancel) {
+    const reason = isCancel || ["cancelled", "canceled"].includes(returnStatus) ? "cancelled" : "failed";
+    logProcessingResult("return", referanceNo, { ok: false, code: RESULT_CODES.NOT_SUCCEEDED });
+    return sendRedirect(res, buildResultRedirectUrl(baseUrl, { status: "failed", reason }));
+  }
+
+  // Paynet may also put the result on the return URL (single-callback setups).
+  if (shouldProcessReturnPayload(req)) {
+    const rawData = sanitizePaynetCallbackPayload({ ...(req.body || {}), ...(req.query || {}) });
+    let result;
+    try {
+      const session = await PaynetSession.findOne({ referanceNo }).lean();
+      result = await processPaynetNotification({
+        session,
+        referanceNo,
+        isSucceed: parseIsSucceed(req),
+        xactId: parseProviderXactIdFromSource(rawData),
+        rawData,
       });
-    }
-    return sendRedirect(res, buildFailedRedirectUrl(baseUrl, "Ödeme işlemi tamamlanamadı."));
-  }
-
-  if (!hasXactId && !returnStatus) {
-    const session = await PaynetSession.findOne({ referanceNo });
-    if (session && hasActiveStockReservation(session)) {
-      await markSessionFailed(session._id, "Ödeme iptal edildi.", {
-        phase: "return",
-        code: "PAYMENT_CANCELLED",
-        releaseReservation: true,
-      });
-    }
-    return sendRedirect(res, buildFailedRedirectUrl(baseUrl, "Ödeme iptal edildi."));
-  }
-
-  // If Paynet also passes is_succeed on the return URL, process the payment here too
-  // (handles the case where Paynet uses return_url as the single callback)
-  const isSucceedInQuery = shouldProcessReturnPayload(req);
-
-  if (isSucceedInQuery) {
-    const isSucceed = parseIsSucceed(req);
-    const callbackAmount = parseCallbackAmount(req);
-    const authCode = parseAuthCode(req, referanceNo);
-    const rawData = { ...(req.body || {}), ...(req.query || {}) };
-
-    const result = await processPaynetPayment(referanceNo, isSucceed, callbackAmount, authCode, rawData);
-
-    if (result.ok && result.orderId) {
-      return sendRedirect(
-        res,
-        buildSuccessRedirectUrl(baseUrl, result.orderId, result.customerEmail)
+    } catch (error) {
+      logger.error(
+        { referanceNo, err: error?.message || String(error) },
+        "paynet: return processing failed"
       );
+      result = { ok: false, code: RESULT_CODES.PENDING };
     }
-    if (result.code === "MANUAL_REVIEW") {
-      return sendRedirect(
-        res,
-        buildReviewRedirectUrl(baseUrl, "Ödeme manuel kontrole alındı.")
-      );
-    }
-    if (!result.ok) {
-      return sendRedirect(res, buildFailedRedirectUrl(baseUrl, "Ödeme işlemi tamamlanamadı."));
+    logProcessingResult("return", referanceNo, result);
+    if (result.code !== RESULT_CODES.PENDING) {
+      return sendRedirect(res, redirectForResult(baseUrl, result, referanceNo));
     }
   }
 
-  // Poll briefly: server notification may arrive slightly after browser redirect
+  // Poll briefly: the server notification may arrive slightly after the browser.
   for (let attempt = 0; attempt < 4; attempt++) {
-    const session = await PaynetSession.findOne({ referanceNo }).lean();
-
-    if (!session) {
-      return sendRedirect(res, buildFailedRedirectUrl(baseUrl, "Ödeme oturumu bulunamadı."));
+    const poll = await readSettledRedirect(baseUrl, referanceNo);
+    if (poll.location) {
+      logProcessingResult("return", referanceNo, {
+        ok: Boolean(poll.session?.order),
+        code: poll.session?.order ? RESULT_CODES.ALREADY_DONE : RESULT_CODES.MANUAL_REVIEW,
+        orderId: poll.session?.order ? String(poll.session.order) : null,
+        alreadyDone: true,
+      });
+      return sendRedirect(res, poll.location);
     }
-
-    if (session.order) {
-      return sendRedirect(
-        res,
-        buildSuccessRedirectUrl(
-          baseUrl,
-          session.order.toString(),
-          session.customer?.email || ""
-        )
-      );
-    }
-
-    if (session.status === "failed" || session.status === "expired") {
-      return sendRedirect(
-        res,
-        buildFailedRedirectUrl(baseUrl, session.lastError?.message || "Ödeme tamamlanamadı.")
-      );
-    }
-
-    if (session.status === "manual_review") {
-      return sendRedirect(
-        res,
-        buildReviewRedirectUrl(
-          baseUrl,
-          session.lastError?.message || "Ödeme manuel kontrole alındı."
-        )
-      );
-    }
-
     if (attempt < 3) {
       await new Promise((r) => setTimeout(r, 1200));
     }
   }
 
-  // Server notification didn't arrive within ~3.6s — redirect to a pending page
-  // so the customer isn't stuck. The notification will still arrive and create the order.
-  return sendRedirect(
-    res,
-    `${baseUrl}/checkout/success?status=pending&ref=${encodeURIComponent(referanceNo)}`
-  );
+  // Not settled yet: the result page keeps checking the status.
+  logProcessingResult("return", referanceNo, { ok: false, code: RESULT_CODES.PENDING });
+  return sendRedirect(res, buildResultRedirectUrl(baseUrl, { status: "pending", ref: referanceNo }));
+}
+
+const PAYMENT_STATES = {
+  pending: "pending",
+  callback_received: "pending",
+  success: "paid",
+  manual_review: "review",
+  resolved: "review",
+  failed: "failed",
+  expired: "failed",
+};
+
+/**
+ * Public, read-only payment status for the result page. The random payment
+ * reference is the only key; no personal data is returned.
+ */
+export async function getPaynetPaymentStatus(req, res) {
+  const ref = String(req.query?.ref || "").trim();
+  if (!ref || ref.length > 80) {
+    return res.status(400).json({ message: "Geçersiz ödeme referansı." });
+  }
+
+  const session = await PaynetSession.findOne({ referanceNo: ref })
+    .select("status order user")
+    .lean();
+  if (!session) return res.status(404).json({ state: "not_found" });
+
+  const state = session.order ? "paid" : PAYMENT_STATES[session.status] || "pending";
+  let order = null;
+  if (session.order) {
+    const doc = await Order.findById(session.order)
+      .select("orderNumber status payment.status items.name items.qty items.unitPrice shipping shippingName total")
+      .lean();
+    if (doc) {
+      order = {
+        orderNumber: doc.orderNumber,
+        status: doc.status,
+        paymentStatus: doc.payment?.status || null,
+        items: (doc.items || []).map((item) => ({
+          name: item.name,
+          qty: item.qty,
+          unitPrice: item.unitPrice,
+        })),
+        shipping: doc.shipping,
+        shippingName: doc.shippingName,
+        total: doc.total,
+      };
+    }
+  }
+
+  res.setHeader?.("Cache-Control", "no-store");
+  return res.json({ state, isGuest: !session.user, order });
 }
 
 /**
@@ -1624,56 +1142,6 @@ export async function handlePaynetConfigCheck(req, res) {
       callbackDataKeys: s.callbackData ? Object.keys(s.callbackData) : null,
       lastError: s.lastError,
       paymentUrlExists: Boolean(s.paymentUrl),
-    })),
-  });
-}
-
-export const PAYNET_REVIEW_STATUSES = Object.freeze([
-  "manual_review",
-  "callback_received",
-  "failed",
-]);
-
-/**
- * Admin-only, read-only: ödeme alınmış olabilecek ama siparişe dönüşmemiş ya da
- * başarısız olmuş Paynet oturumlarını listeler (son 100 kayıt).
- */
-export async function listPaynetReviewSessions(req, res) {
-  const sessions = await PaynetSession.find({
-    status: { $in: [...PAYNET_REVIEW_STATUSES] },
-  })
-    .sort({ updatedAt: -1 })
-    .limit(100)
-    .select(
-      "referanceNo status mode createdAt updatedAt callbackAt expiresAt order providerXactId pricing.total pricing.currency customer.fullName customer.email customer.phone lastError manualReviewNotification.state manualReviewNotification.attemptCount stockReservation.state"
-    )
-    .lean();
-
-  return res.json({
-    statuses: [...PAYNET_REVIEW_STATUSES],
-    count: sessions.length,
-    sessions: sessions.map((s) => ({
-      id: String(s._id),
-      referanceNo: s.referanceNo,
-      status: s.status,
-      mode: s.mode,
-      total: s.pricing?.total ?? null,
-      currency: s.pricing?.currency || "TRY",
-      customer: {
-        fullName: s.customer?.fullName || "",
-        email: s.customer?.email || "",
-        phone: s.customer?.phone || "",
-      },
-      orderId: s.order ? String(s.order) : null,
-      providerXactId: s.providerXactId || null,
-      lastError: s.lastError || null,
-      notificationState: s.manualReviewNotification?.state || null,
-      notificationAttempts: s.manualReviewNotification?.attemptCount || 0,
-      stockReservationState: s.stockReservation?.state || "none",
-      createdAt: s.createdAt,
-      updatedAt: s.updatedAt,
-      callbackAt: s.callbackAt || null,
-      expiresAt: s.expiresAt || null,
     })),
   });
 }

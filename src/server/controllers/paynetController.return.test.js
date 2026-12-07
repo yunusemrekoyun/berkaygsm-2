@@ -1,23 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = { session: null, updated: null };
+const state = { session: null };
+const findOneAndUpdate = vi.fn();
 
 vi.mock("../models/PaynetSession.js", () => ({
   default: {
-    findOne: vi.fn(async () => state.session),
-    // Mimics MongoDB: the update only applies when the filter matches.
-    findOneAndUpdate: vi.fn(async (filter, update) => {
-      const s = state.session;
-      if (!s || !filter.status.$in.includes(s.status)) return null;
-      state.updated = { ...s, ...update.$set };
-      return state.updated;
+    findOne: vi.fn(() => {
+      const chain = {
+        select: () => chain,
+        lean: async () => state.session,
+        then: (resolve, reject) => Promise.resolve(state.session).then(resolve, reject),
+      };
+      return chain;
     }),
+    findOneAndUpdate,
   },
 }));
 vi.mock("../models/User.js", () => ({ default: {} }));
+vi.mock("../models/Order.js", () => ({ default: {} }));
 vi.mock("./orderController.js", () => ({
   buildOrderPreparation: vi.fn(),
-  finalizeOrder: vi.fn(),
   normalizeCode: (v) => v,
   releaseReservedStock: vi.fn(),
   reservePreparedStock: vi.fn(),
@@ -26,20 +28,27 @@ vi.mock("./orderController.js", () => ({
 vi.mock("../db/transaction.js", () => ({
   runInMongoTransaction: vi.fn(async (work) => work(null, { atomic: false })),
 }));
-vi.mock("../services/emailService.js", () => ({
-  sendOrderAdminEmail: vi.fn(),
-  sendOrderCustomerEmail: vi.fn(),
-  sendPaymentManualReviewAdminEmail: vi.fn(),
-}));
-vi.mock("../services/smsService.js", () => ({ sendOrderReceivedSms: vi.fn() }));
-vi.mock("../services/alertService.js", () => ({ notifyAlert: vi.fn() }));
 const releasePaynetSessionReservation = vi.fn();
 vi.mock("../services/paynetSessionLifecycle.js", () => ({
   expireDuePaynetSessions: vi.fn(),
   releasePaynetSessionReservation,
 }));
+vi.mock("../services/paynetOrderFinalizer.js", () => ({ buildOrderSnapshot: vi.fn() }));
+const processPaynetNotification = vi.fn();
+vi.mock("../services/paynetPaymentProcessor.js", () => ({
+  RESULT_CODES: {
+    ORDER_CREATED: "ORDER_CREATED",
+    ALREADY_DONE: "ALREADY_DONE",
+    MANUAL_REVIEW: "MANUAL_REVIEW",
+    PENDING: "PENDING_VERIFICATION",
+    NOT_SUCCEEDED: "PAYMENT_NOT_SUCCEEDED",
+    SESSION_NOT_FOUND: "SESSION_NOT_FOUND",
+    RESOLVED: "RESOLVED",
+  },
+  processPaynetNotification,
+}));
 vi.mock("../config/paynet.js", () => ({
-  assertPaynetConfigured: vi.fn(),
+  assertPaynetConfigured: () => ({ publicBaseUrl: "https://shop.test" }),
   getPaynetCallbackUrl: vi.fn(),
   getPaynetReturnUrl: vi.fn(),
 }));
@@ -48,7 +57,9 @@ vi.mock("../services/paynetService.js", () => ({
   createPaynetMailOrder: vi.fn(),
 }));
 
-const { handlePaynetReturn } = await import("./paynetController.js");
+const { handlePaynetReturn, buildResultRedirectUrl, parseLegalConsent } = await import(
+  "./paynetController.js"
+);
 
 function makeRes() {
   const res = {
@@ -69,45 +80,83 @@ function makeRes() {
   return res;
 }
 
-function sessionWith(status) {
+function sessionWith(status, extra = {}) {
   return {
     _id: "64b000000000000000000009",
     referanceNo: "pn_test",
     status,
+    order: null,
+    customer: { email: "musteri@example.com" },
     stockReservation: { state: "reserved", entries: [{ id: "x", qty: 1 }] },
+    ...extra,
   };
+}
+
+async function returnWith(query) {
+  const res = makeRes();
+  await handlePaynetReturn({ method: "GET", query, body: {}, headers: {} }, res);
+  return res;
 }
 
 beforeEach(() => {
   state.session = null;
-  state.updated = null;
-  releasePaynetSessionReservation.mockClear();
+  vi.clearAllMocks();
 });
 
-describe("handlePaynetReturn failure path", () => {
-  it.each(["manual_review", "success"])(
-    "never flips a %s session to failed or releases its stock",
+describe("handlePaynetReturn", () => {
+  it.each(["pending", "callback_received", "manual_review", "expired"])(
+    "never changes a %s session or releases its stock on a failure signal",
     async (status) => {
       state.session = sessionWith(status);
-      const res = makeRes();
-      await handlePaynetReturn(
-        { method: "GET", query: { reference_no: "pn_test", status: "failed" }, body: {} },
-        res,
-      );
+      const res = await returnWith({ reference_no: "pn_test", status: "failed" });
       expect(res.statusCode).toBe(303);
-      expect(state.updated).toBeNull();
+      expect(findOneAndUpdate).not.toHaveBeenCalled();
       expect(releasePaynetSessionReservation).not.toHaveBeenCalled();
-    },
+      expect(processPaynetNotification).not.toHaveBeenCalled();
+    }
   );
 
-  it("fails a pending session and releases its reservation once", async () => {
+  it("sends a paid session to the result page by reference, without e-mail", async () => {
+    state.session = sessionWith("success", { order: "64b0000000000000000000aa" });
+    const res = await returnWith({ reference_no: "pn_test", status: "failed" });
+    expect(res.headers.Location).toBe("https://shop.test/checkout/success?status=paid&ref=pn_test");
+    expect(res.headers.Location).not.toContain("musteri");
+  });
+
+  it("shows the review state for a parked session instead of a failure", async () => {
+    state.session = sessionWith("manual_review");
+    const res = await returnWith({ reference_no: "pn_test", status: "failed" });
+    expect(res.headers.Location).toBe("https://shop.test/checkout/success?status=review&ref=pn_test");
+  });
+
+  it("uses fixed reason codes instead of provider text", async () => {
     state.session = sessionWith("pending");
-    const res = makeRes();
-    await handlePaynetReturn(
-      { method: "GET", query: { reference_no: "pn_test", status: "failed" }, body: {} },
-      res,
+    const cancelled = await returnWith({ reference_no: "pn_test" });
+    expect(cancelled.headers.Location).toBe(
+      "https://shop.test/checkout/success?status=failed&reason=cancelled"
     );
-    expect(state.updated?.status).toBe("failed");
-    expect(releasePaynetSessionReservation).toHaveBeenCalledTimes(1);
+    const missing = await returnWith({});
+    expect(missing.headers.Location).toBe(
+      "https://shop.test/checkout/success?status=failed&reason=missing_ref"
+    );
+  });
+});
+
+describe("buildResultRedirectUrl", () => {
+  it("only carries status, opaque reference and reason", () => {
+    const url = new URL(buildResultRedirectUrl("https://shop.test/", { status: "pending", ref: "pn_1" }));
+    expect([...url.searchParams.keys()]).toEqual(["status", "ref"]);
+  });
+});
+
+describe("parseLegalConsent", () => {
+  it.each([
+    [undefined, null],
+    [{ accepted: "true", version: "v1" }, null],
+    [{ accepted: true, version: "  " }, null],
+    [{ accepted: true }, null],
+    [{ accepted: true, version: " 2026-12 " }, { version: "2026-12" }],
+  ])("%j -> %j", (input, expected) => {
+    expect(parseLegalConsent(input)).toEqual(expected);
   });
 });

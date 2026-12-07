@@ -1,0 +1,616 @@
+/**
+ * Money-path tests: initialize -> callback/return -> order, run through the
+ * real controller, processor, finalizer, lifecycle and orderController code.
+ * MongoDB is replaced by in-memory models (src/server/testing/memoryModel.js);
+ * Paynet, mail and SMS are mocked.
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import mongoose from "mongoose";
+
+vi.mock("../models/PaynetSession.js", async () => {
+  const { createMemoryModel } = await import("../testing/memoryModel.js");
+  return {
+    default: createMemoryModel({
+      name: "PaynetSession",
+      defaults: () => ({
+        status: "pending",
+        order: null,
+        user: null,
+        fingerprintKey: null,
+        callbackAt: null,
+        finalizingAt: null,
+        verification: null,
+        manualReviewNotification: null,
+        providerXactId: null,
+        providerOrderId: null,
+        providerAuthorizationCode: null,
+        orphan: false,
+        stockReservation: { state: "none", entries: [] },
+      }),
+    }),
+  };
+});
+vi.mock("../models/Order.js", async () => {
+  const { createMemoryModel } = await import("../testing/memoryModel.js");
+  return { default: createMemoryModel({ name: "Order", defaults: () => ({ flags: null }) }) };
+});
+vi.mock("../models/StockItem.js", async () => {
+  const { createMemoryModel } = await import("../testing/memoryModel.js");
+  return { default: createMemoryModel({ name: "StockItem" }) };
+});
+vi.mock("../models/User.js", async () => {
+  const { createMemoryModel } = await import("../testing/memoryModel.js");
+  return { default: createMemoryModel({ name: "User" }) };
+});
+vi.mock("../db/transaction.js", () => ({
+  runInMongoTransaction: vi.fn(async (work) => work(null, { atomic: false })),
+}));
+vi.mock("../config/db.js", () => ({ connectDB: vi.fn(async () => {}) }));
+vi.mock("../config/paynet.js", () => ({
+  assertPaynetConfigured: () => ({
+    sandbox: true,
+    publicBaseUrl: "https://shop.test",
+    sessionTtlMinutes: 30,
+    posType: 5,
+  }),
+  getPaynetCallbackUrl: () => "https://shop.test/api/payments/paynet/callback",
+  getPaynetReturnUrl: () => "https://shop.test/api/payments/paynet/return",
+}));
+vi.mock("./paynetService.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  checkPaynetTransaction: vi.fn(),
+  createPaynetMailOrder: vi.fn(async () => ({ paymentUrl: "https://paynet.test/pay" })),
+}));
+vi.mock("./emailService.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  sendOrderAdminEmail: vi.fn(async () => ({ ok: true })),
+  sendOrderCustomerEmail: vi.fn(async () => ({ ok: true })),
+}));
+vi.mock("./smsService.js", () => ({ sendOrderReceivedSms: vi.fn(async () => ({ ok: true })) }));
+vi.mock("./mail/paymentReview.js", () => ({
+  sendPaymentReviewAdminEmail: vi.fn(async () => ({ ok: true })),
+  sendOrderAttentionAdminEmail: vi.fn(async () => ({ ok: true })),
+}));
+vi.mock("./printJobService.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  syncPrintJobsForOrder: vi.fn(async () => null),
+}));
+vi.mock("./adminNotificationService.js", () => ({
+  maybeCreateLowStockNotification: vi.fn(async () => null),
+}));
+vi.mock("../controllers/orderController.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  buildOrderPreparation: vi.fn(),
+}));
+
+const PaynetSession = (await import("../models/PaynetSession.js")).default;
+const Order = (await import("../models/Order.js")).default;
+const StockItem = (await import("../models/StockItem.js")).default;
+const { buildOrderPreparation } = await import("../controllers/orderController.js");
+const { checkPaynetTransaction } = await import("./paynetService.js");
+const { sendOrderAdminEmail, sendOrderCustomerEmail } = await import("./emailService.js");
+const { sendPaymentReviewAdminEmail, sendOrderAttentionAdminEmail } = await import(
+  "./mail/paymentReview.js"
+);
+const {
+  initializePaynetPayment,
+  handlePaynetCallback,
+  handlePaynetReturn,
+  getPaynetPaymentStatus,
+} = await import("../controllers/paynetController.js");
+const { expireDuePaynetSessions } = await import("./paynetSessionLifecycle.js");
+const { recheckStalePaynetSessions, convertReviewSessionToOrder } = await import(
+  "./paynetPaymentProcessor.js"
+);
+const { resolvePaynetReviewSession } = await import("./paynetSessionLifecycle.js");
+
+// ─── fixtures ────────────────────────────────────────────────────────────────
+
+const PRODUCT_ID = new mongoose.Types.ObjectId();
+const catalog = { price: 100, broken: false };
+
+function preparedFor() {
+  if (catalog.broken) {
+    throw Object.assign(new Error("Ürün bulunamadı"), { status: 404 });
+  }
+  const price = catalog.price;
+  const orderItems = [
+    {
+      kind: "product",
+      ref: PRODUCT_ID,
+      name: "Şeffaf Kılıf",
+      unitPrice: price,
+      originalUnitPrice: price,
+      qty: 1,
+      image: "",
+      selections: [],
+      variant: { color: null, size: null, attribute: null },
+      pricing: null,
+    },
+  ];
+  return {
+    summary: { subtotal: price, shipping: 0, discountAmount: 0, total: price, currency: "TRY", items: [] },
+    details: {
+      userId: null,
+      addressSnap: { fullName: "Ayşe Yılmaz", phone: "05321234567", city: "Kütahya", addressLine: "Merkez" },
+      orderItems,
+      subtotal: price,
+      shipping: 0,
+      shippingName: "Standart Kargo",
+      total: price,
+      couponSummary: null,
+      couponContext: null,
+      pricingSummary: null,
+      catalogNeedMap: new Map([[String(PRODUCT_ID), new Map([["||", { qty: 1, index: 0 }]])]]),
+      setNeedMap: new Map(),
+      productMap: new Map([[String(PRODUCT_ID), { name: "Şeffaf Kılıf", images: [] }]]),
+      productStockMap: new Map(),
+    },
+  };
+}
+
+function makeRes() {
+  const res = {
+    statusCode: 200,
+    headers: {},
+    body: null,
+    status(code) {
+      res.statusCode = code;
+      return res;
+    },
+    setHeader(key, value) {
+      res.headers[key] = value;
+      return res;
+    },
+    json(body) {
+      res.body = body;
+      return res;
+    },
+    send(body) {
+      res.body = body;
+      return res;
+    },
+  };
+  return res;
+}
+
+function stockQty() {
+  return StockItem.all()[0].qtyOnHand;
+}
+
+function setStock(qty) {
+  const row = StockItem.store.values().next().value;
+  row.qtyOnHand = qty;
+}
+
+const consent = { accepted: true, version: "2026-12-01" };
+
+async function initialize({ email = "ayse@example.com", legalConsent = consent } = {}) {
+  const res = makeRes();
+  await initializePaynetPayment(
+    {
+      body: {
+        items: [{ kind: "product", id: String(PRODUCT_ID), qty: 1 }],
+        addressSnapshot: { fullName: "Ayşe Yılmaz", phone: "05321234567", city: "Kütahya", addressLine: "Merkez" },
+        guestCustomer: { fullName: "Ayşe Yılmaz", email, phone: "05321234567" },
+        legalConsent,
+      },
+      userId: null,
+      ip: "203.0.113.7",
+      headers: {},
+    },
+    res
+  );
+  return res;
+}
+
+function latestSession() {
+  return PaynetSession.all().sort((a, b) => b.createdAt - a.createdAt)[0];
+}
+
+function paynetSays(row) {
+  checkPaynetTransaction.mockImplementation(async () => ({ row, rows: [row] }));
+}
+
+function paidRow(ref, overrides = {}) {
+  return { reference_no: ref, is_succeed: true, xact_id: "X1", amount: 100, currency: "TRY", ...overrides };
+}
+
+async function callback(ref, { succeed = true, xact = "X1", browser = false } = {}) {
+  const res = makeRes();
+  await handlePaynetCallback(
+    {
+      method: "POST",
+      body: { reference_no: ref, is_succeed: succeed ? "true" : "false", xact_id: xact, amount: "100" },
+      query: {},
+      headers: { accept: browser ? "text/html" : "application/json" },
+    },
+    res
+  );
+  return res;
+}
+
+async function browserReturn(query) {
+  const res = makeRes();
+  await handlePaynetReturn({ method: "GET", query, body: {}, headers: { accept: "text/html" } }, res);
+  return res;
+}
+
+beforeEach(() => {
+  PaynetSession.reset();
+  Order.reset();
+  StockItem.reset();
+  StockItem.insert({
+    ownerModel: "Product",
+    owner: PRODUCT_ID,
+    comboKey: "p|||",
+    color: null,
+    size: null,
+    attributeValue: null,
+    qtyOnHand: 5,
+    isActive: true,
+  });
+  catalog.price = 100;
+  catalog.broken = false;
+  vi.clearAllMocks();
+  buildOrderPreparation.mockImplementation(async () => preparedFor());
+  sendOrderAdminEmail.mockImplementation(async () => ({ ok: true }));
+});
+
+// ─── tests ───────────────────────────────────────────────────────────────────
+
+describe("initialize", () => {
+  it("requires the legal consent and stores it on the session", async () => {
+    const rejected = await initialize({ legalConsent: { accepted: false, version: "x" } });
+    expect(rejected.statusCode).toBe(400);
+    expect(rejected.body.message).toBe(
+      "Ön bilgilendirme formu ve mesafeli satış sözleşmesini onaylamanız gerekiyor."
+    );
+    expect(PaynetSession.all()).toHaveLength(0);
+
+    const res = await initialize();
+    expect(res.statusCode).toBe(200);
+    const session = latestSession();
+    expect(session.legalConsent).toMatchObject({ version: "2026-12-01", ip: "203.0.113.7" });
+    expect(session.legalConsent.acceptedAt).toBeInstanceOf(Date);
+    expect(session.orderSnapshot.items[0]).toMatchObject({ name: "Şeffaf Kılıf", unitPrice: 100 });
+    expect(stockQty()).toBe(4);
+  });
+});
+
+describe("callback success", () => {
+  it("creates one paid order from the session and commits the reservation", async () => {
+    await initialize();
+    const { referanceNo } = latestSession();
+    paynetSays(paidRow(referanceNo));
+
+    const res = await callback(referanceNo);
+
+    expect(res.body).toMatchObject({ ok: true, code: "ORDER_CREATED" });
+    const orders = Order.all();
+    expect(orders).toHaveLength(1);
+    expect(orders[0]).toMatchObject({
+      status: "paid",
+      total: 100,
+      flags: null,
+      legalConsent: { version: "2026-12-01", ip: "203.0.113.7" },
+    });
+    expect(orders[0].payment).toMatchObject({ status: "success", amount: 100, txnId: "X1" });
+    expect(latestSession()).toMatchObject({ status: "success", finalizingAt: null });
+    expect(latestSession().stockReservation.state).toBe("committed");
+    expect(stockQty()).toBe(4);
+    expect(sendOrderCustomerEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it("is idempotent for a duplicate callback", async () => {
+    await initialize();
+    const { referanceNo } = latestSession();
+    paynetSays(paidRow(referanceNo));
+
+    await callback(referanceNo);
+    const second = await callback(referanceNo);
+
+    expect(second.body).toMatchObject({ ok: true, code: "ALREADY_DONE" });
+    expect(Order.all()).toHaveLength(1);
+    expect(sendOrderCustomerEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it("creates exactly one order when callback and browser return race", async () => {
+    await initialize();
+    const { referanceNo } = latestSession();
+    paynetSays(paidRow(referanceNo));
+
+    const [cb, ret] = await Promise.all([
+      callback(referanceNo),
+      browserReturn({ ref: referanceNo, status: "success", xact_id: "X1", amount: "100", is_succeed: "true" }),
+    ]);
+
+    expect(Order.all()).toHaveLength(1);
+    expect(cb.body.ok).toBe(true);
+    expect(ret.headers.Location).toBe(`https://shop.test/checkout/success?status=paid&ref=${referanceNo}`);
+    expect(stockQty()).toBe(4);
+  });
+
+  it("keeps working when an order e-mail fails after the commit", async () => {
+    sendOrderAdminEmail.mockImplementation(async () => {
+      throw new Error("smtp down");
+    });
+    await initialize();
+    const { referanceNo } = latestSession();
+    paynetSays(paidRow(referanceNo));
+
+    const res = await callback(referanceNo);
+
+    expect(res.body.ok).toBe(true);
+    expect(latestSession().status).toBe("success");
+    expect(sendPaymentReviewAdminEmail).not.toHaveBeenCalled();
+  });
+
+  it("redirects the browser with the payment reference only", async () => {
+    await initialize();
+    const { referanceNo } = latestSession();
+    paynetSays(paidRow(referanceNo));
+
+    const res = await callback(referanceNo, { browser: true });
+
+    expect(res.statusCode).toBe(303);
+    expect(res.headers.Location).toBe(`https://shop.test/checkout/success?status=paid&ref=${referanceNo}`);
+    expect(res.headers.Location).not.toMatch(/email|@|message/);
+  });
+});
+
+describe("hard safety nets", () => {
+  it.each([
+    ["amount below the total", { amount: 90 }, "AMOUNT_MISMATCH"],
+    ["missing verified amount", { amount: undefined }, "AMOUNT_MISMATCH"],
+    ["currency other than TRY", { currency: "USD" }, "CURRENCY_MISMATCH"],
+    ["reference mismatch", { reference_no: "pn_someone_else" }, "REFERENCE_MISMATCH"],
+  ])("parks the payment on %s", async (_label, overrides, code) => {
+    await initialize();
+    const { referanceNo } = latestSession();
+    paynetSays(paidRow(referanceNo, overrides));
+
+    const res = await callback(referanceNo, { browser: true });
+
+    expect(Order.all()).toHaveLength(0);
+    const session = latestSession();
+    expect(session.status).toBe("manual_review");
+    expect(session.lastError.code).toBe(code);
+    expect(session.stockReservation.state).toBe("reserved");
+    expect(sendPaymentReviewAdminEmail).toHaveBeenCalledTimes(1);
+    expect(res.headers.Location).toBe(`https://shop.test/checkout/success?status=review&ref=${referanceNo}`);
+  });
+
+  it("records a verified orphan payment once and e-mails the owner", async () => {
+    paynetSays(paidRow("pn_unknown", { amount: 250 }));
+
+    const first = await callback("pn_unknown");
+    const second = await callback("pn_unknown");
+
+    expect(first.body.code).toBe("MANUAL_REVIEW");
+    expect(second.body.code).toBe("MANUAL_REVIEW");
+    const [orphan] = PaynetSession.all();
+    expect(orphan).toMatchObject({ referanceNo: "pn_unknown", status: "manual_review", orphan: true });
+    expect(orphan.lastError.code).toBe("ORPHAN_PAYMENT");
+    expect(sendPaymentReviewAdminEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores an unknown reference Paynet does not confirm", async () => {
+    paynetSays({ reference_no: "pn_forged", is_succeed: false });
+
+    const res = await callback("pn_forged");
+
+    expect(res.body.code).toBe("SESSION_NOT_FOUND");
+    expect(PaynetSession.all()).toHaveLength(0);
+    expect(sendPaymentReviewAdminEmail).not.toHaveBeenCalled();
+  });
+});
+
+describe("auto-resolved cases", () => {
+  it("creates the order for a late payment after the session expired", async () => {
+    await initialize();
+    const session = latestSession();
+    PaynetSession.store.get(String(session._id)).expiresAt = new Date(Date.now() - 1000);
+    await expireDuePaynetSessions({ now: new Date() });
+    expect(latestSession().status).toBe("expired");
+    expect(stockQty()).toBe(5);
+
+    paynetSays(paidRow(session.referanceNo));
+    const res = await callback(session.referanceNo);
+
+    expect(res.body.code).toBe("ORDER_CREATED");
+    const [order] = Order.all();
+    expect(order.flags).toBeNull();
+    expect(stockQty()).toBe(4);
+    expect(order.accounting.stockUsage[0]).toMatchObject({ qty: 1 });
+  });
+
+  it("uses the charged totals when prices changed after initialize", async () => {
+    await initialize();
+    const { referanceNo } = latestSession();
+    catalog.price = 120;
+    paynetSays(paidRow(referanceNo));
+
+    await callback(referanceNo);
+
+    const [order] = Order.all();
+    expect(order.total).toBe(100);
+    expect(order.items[0].unitPrice).toBe(100);
+    expect(order.payment.amount).toBe(100);
+  });
+
+  it("creates the order from the snapshot when the product was removed", async () => {
+    await initialize();
+    const { referanceNo } = latestSession();
+    catalog.broken = true;
+    paynetSays(paidRow(referanceNo));
+
+    const res = await callback(referanceNo);
+
+    expect(res.body.code).toBe("ORDER_CREATED");
+    expect(Order.all()[0].items[0].name).toBe("Şeffaf Kılıf");
+  });
+
+  it("flags a stock shortfall and still creates the paid order", async () => {
+    await initialize();
+    const session = latestSession();
+    PaynetSession.store.get(String(session._id)).expiresAt = new Date(Date.now() - 1000);
+    await expireDuePaynetSessions({ now: new Date() });
+    setStock(0);
+
+    paynetSays(paidRow(session.referanceNo));
+    await callback(session.referanceNo);
+
+    const [order] = Order.all();
+    expect(order.status).toBe("paid");
+    expect(order.flags.stockShortfall).toEqual([
+      expect.objectContaining({ productName: "Şeffaf Kılıf", requested: 1, deducted: 0, missing: 1 }),
+    ]);
+    expect(stockQty()).toBe(0);
+    expect(sendOrderAttentionAdminEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it("flags a possible duplicate payment for the same customer and items", async () => {
+    await initialize();
+    const first = latestSession();
+    PaynetSession.store.get(String(first._id)).fingerprintKey = null;
+    paynetSays(paidRow(first.referanceNo));
+    await callback(first.referanceNo);
+
+    await initialize();
+    const second = latestSession();
+    expect(second.referanceNo).not.toBe(first.referanceNo);
+    paynetSays(paidRow(second.referanceNo, { xact_id: "X2" }));
+    await callback(second.referanceNo, { xact: "X2" });
+
+    const orders = Order.all().sort((a, b) => a.createdAt - b.createdAt);
+    expect(orders).toHaveLength(2);
+    expect(orders[1].flags.possibleDuplicatePayment).toBe(true);
+    expect(orders[1].flags.duplicateOrderNumbers).toEqual([orders[0].orderNumber]);
+    expect(sendOrderAttentionAdminEmail).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("unverified signals", () => {
+  it("does not close the session or release stock on an is_succeed=false callback", async () => {
+    await initialize();
+    const { referanceNo } = latestSession();
+
+    const res = await callback(referanceNo, { succeed: false });
+
+    expect(res.body.code).toBe("PAYMENT_NOT_SUCCEEDED");
+    expect(latestSession().status).toBe("pending");
+    expect(stockQty()).toBe(4);
+    expect(checkPaynetTransaction).not.toHaveBeenCalled();
+  });
+
+  it("does not close the session on a failed browser return and uses a fixed reason", async () => {
+    await initialize();
+    const { referanceNo } = latestSession();
+
+    const res = await browserReturn({ ref: referanceNo, status: "failed", paynet_error_message: "<b>raw</b>" });
+
+    expect(res.headers.Location).toBe("https://shop.test/checkout/success?status=failed&reason=failed");
+    expect(latestSession().status).toBe("pending");
+    expect(stockQty()).toBe(4);
+  });
+
+  it("retries an unverifiable payment in the maintenance tick and then creates the order", async () => {
+    await initialize();
+    const { referanceNo, _id } = latestSession();
+    checkPaynetTransaction.mockRejectedValue(Object.assign(new Error("timeout"), { code: "PAYNET_TIMEOUT" }));
+
+    const res = await callback(referanceNo);
+    expect(res.body.code).toBe("PENDING_VERIFICATION");
+    expect(latestSession().status).toBe("callback_received");
+    expect(sendPaymentReviewAdminEmail).not.toHaveBeenCalled();
+
+    paynetSays(paidRow(referanceNo));
+    const later = new Date(PaynetSession.get(_id).callbackAt.getTime() + 3 * 60 * 1000);
+    const stats = await recheckStalePaynetSessions({ now: later });
+
+    expect(stats.finalized).toBe(1);
+    expect(Order.all()).toHaveLength(1);
+  });
+
+  it("parks a payment that stays unverifiable for 30 minutes", async () => {
+    await initialize();
+    const { referanceNo, _id } = latestSession();
+    checkPaynetTransaction.mockRejectedValue(Object.assign(new Error("timeout"), { code: "PAYNET_TIMEOUT" }));
+    await callback(referanceNo);
+
+    const later = new Date(PaynetSession.get(_id).callbackAt.getTime() + 31 * 60 * 1000);
+    await recheckStalePaynetSessions({ now: later });
+
+    expect(latestSession()).toMatchObject({ status: "manual_review" });
+    expect(latestSession().lastError.code).toBe("PAYNET_UNVERIFIABLE");
+    expect(sendPaymentReviewAdminEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes a success signal Paynet never confirms and releases the stock", async () => {
+    await initialize();
+    const { referanceNo, _id } = latestSession();
+    paynetSays({ reference_no: referanceNo, is_succeed: false });
+    await callback(referanceNo);
+    expect(latestSession().status).toBe("callback_received");
+
+    const later = new Date(PaynetSession.get(_id).callbackAt.getTime() + 31 * 60 * 1000);
+    await recheckStalePaynetSessions({ now: later });
+
+    expect(latestSession().status).toBe("expired");
+    expect(stockQty()).toBe(5);
+    expect(sendPaymentReviewAdminEmail).not.toHaveBeenCalled();
+  });
+});
+
+describe("admin review actions", () => {
+  async function parkedSession() {
+    await initialize();
+    const { referanceNo } = latestSession();
+    paynetSays(paidRow(referanceNo, { amount: 90 }));
+    await callback(referanceNo);
+    return latestSession();
+  }
+
+  it("converts a parked payment to an order once", async () => {
+    const session = await parkedSession();
+
+    const first = await convertReviewSessionToOrder(session._id, { adminId: null, note: "Kontrol edildi" });
+    const second = await convertReviewSessionToOrder(session._id);
+
+    expect(first).toMatchObject({ ok: true, alreadyDone: false });
+    expect(second).toMatchObject({ ok: true, alreadyDone: true, orderId: first.orderId });
+    expect(Order.all()).toHaveLength(1);
+    expect(Order.all()[0].payment.amount).toBe(90);
+    expect(latestSession()).toMatchObject({ status: "success" });
+    expect(latestSession().review).toMatchObject({ resolution: "converted", note: "Kontrol edildi" });
+  });
+
+  it("marks a parked payment resolved and puts the stock back", async () => {
+    const session = await parkedSession();
+    expect(stockQty()).toBe(4);
+
+    const resolved = await resolvePaynetReviewSession(session._id, { note: "İade edildi" });
+
+    expect(resolved.status).toBe("resolved");
+    expect(stockQty()).toBe(5);
+    expect(await convertReviewSessionToOrder(session._id)).toMatchObject({ ok: false, status: 409 });
+  });
+});
+
+describe("payment status endpoint", () => {
+  it("reports paid with order lines and no personal data", async () => {
+    await initialize();
+    const { referanceNo } = latestSession();
+    paynetSays(paidRow(referanceNo));
+    await callback(referanceNo);
+
+    const res = makeRes();
+    await getPaynetPaymentStatus({ query: { ref: referanceNo } }, res);
+
+    expect(res.body.state).toBe("paid");
+    expect(res.body.isGuest).toBe(true);
+    expect(res.body.order.items).toEqual([{ name: "Şeffaf Kılıf", qty: 1, unitPrice: 100 }]);
+    expect(JSON.stringify(res.body)).not.toMatch(/ayse@example\.com|Kütahya/);
+  });
+});

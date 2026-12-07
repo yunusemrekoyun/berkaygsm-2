@@ -103,8 +103,15 @@ import {
   handlePaynetCallback,
   handlePaynetReturn,
   handlePaynetConfigCheck,
-  listPaynetReviewSessions,
+  getPaynetPaymentStatus,
 } from "./controllers/paynetController.js";
+import {
+  listPaynetReviewSessions,
+  convertPaynetReviewSession,
+  resolvePaynetReviewSessionHandler,
+  listFlaggedOrders,
+  resolveFlaggedOrder,
+} from "./controllers/paymentReviewController.js";
 import {
   listHeroes,
   createHero,
@@ -459,7 +466,12 @@ export const routes = [
   route("GET", ["payments", "paynet", "return"], [callbackLimiter, handlePaynetReturn]),
   route("POST", ["payments", "paynet", "return"], [callbackLimiter, handlePaynetReturn]),
   route("GET", ["payments", "paynet", "config-check"], [requireAuth, requireRole("admin"), handlePaynetConfigCheck]),
+  route("GET", ["payments", "paynet", "status"], [callbackLimiter, getPaynetPaymentStatus]),
   route("GET", ["payments", "paynet", "review-sessions"], [requireAuth, requireRole("admin"), listPaynetReviewSessions]),
+  route("POST", ["payments", "paynet", "review-sessions", ":id", "convert"], [requireAuth, requireRole("admin"), convertPaynetReviewSession]),
+  route("POST", ["payments", "paynet", "review-sessions", ":id", "resolve"], [requireAuth, requireRole("admin"), resolvePaynetReviewSessionHandler]),
+  route("GET", ["payments", "paynet", "flagged-orders"], [requireAuth, requireRole("admin"), listFlaggedOrders]),
+  route("POST", ["payments", "paynet", "flagged-orders", ":id", "resolve"], [requireAuth, requireRole("admin"), resolveFlaggedOrder]),
 
   // orders
   route(
