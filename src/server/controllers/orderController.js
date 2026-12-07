@@ -26,13 +26,11 @@ import {
 import {
   PAYMENT_CURRENCY,
   fail,
-  isObjectIdLike,
   normalizeCode,
   roundCurrency,
 } from "../services/order/orderCommon.js";
 import {
   matchesPublicTrackingEmail,
-  normalizeLookupEmail,
   normalizePublicOrderNumber,
   shapeCustomerOrder,
   shapeOrder,
@@ -54,6 +52,13 @@ import {
   finalizeOrder,
   syncOrderPrintJobsSafely,
 } from "../services/order/orderFinalization.js";
+import {
+  findAdminOrder,
+  findCustomerOrder,
+  findOrderByIdOrNumber,
+  findPublicTrackOrder,
+  listCustomerOrders,
+} from "../services/order/orderQueries.js";
 
 function toBoolean(value) {
   if (value === undefined) return undefined;
@@ -128,7 +133,7 @@ export {
 /** GET /api/orders/mine  */
 export async function myOrders(req, res) {
   try {
-    const list = await Order.find({ user: req.userId }).sort({ createdAt: -1 });
+    const list = await listCustomerOrders(req.userId);
     res.json({
       orders: list.map((order) => shapeCustomerOrder(order)),
     });
@@ -140,16 +145,7 @@ export async function myOrders(req, res) {
 /** GET /api/orders/:id */
 export async function getOrder(req, res) {
   try {
-    let o = null;
-    if (isObjectIdLike(req.params.id)) {
-      o = await Order.findOne({ _id: req.params.id, user: req.userId });
-    }
-    if (!o) {
-      o = await Order.findOne({
-        orderNumber: req.params.id,
-        user: req.userId,
-      });
-    }
+    const o = await findCustomerOrder(req.userId, req.params.id);
     if (!o) return res.status(404).json({ message: "Sipariş bulunamadı" });
     res.json({ order: shapeCustomerOrder(o) });
   } catch (err) {
@@ -176,59 +172,10 @@ export async function trackOrder(req, res) {
   }
 }
 
-async function findOrderByIdOrNumber(idOrNumber, session = null) {
-  if (isObjectIdLike(idOrNumber)) {
-    const byIdQuery = Order.findById(idOrNumber);
-    if (session) byIdQuery.session(session);
-    const byId = await byIdQuery;
-    if (byId) return byId;
-  }
-  const byNumberQuery = Order.findOne({ orderNumber: idOrNumber });
-  if (session) byNumberQuery.session(session);
-  return byNumberQuery;
-}
-
-async function findPublicTrackOrder(idOrNumber, email, session = null) {
-  const lookupEmail = normalizeLookupEmail(email);
-  if (!lookupEmail) return null;
-
-  let order = null;
-  if (isObjectIdLike(idOrNumber)) {
-    const byIdQuery = Order.findById(idOrNumber).populate("user", "email");
-    if (session) byIdQuery.session(session);
-    order = await byIdQuery;
-  }
-
-  if (!order) {
-    // Order numbers are stored upper case (AYY-YYYYMMDD-HEX); customers often
-    // type them in lower case.
-    const byNumberQuery = Order.findOne({
-      orderNumber: normalizePublicOrderNumber(idOrNumber),
-    }).populate("user", "email");
-    if (session) byNumberQuery.session(session);
-    order = await byNumberQuery;
-  }
-
-  if (!order) return null;
-  if (!matchesPublicTrackingEmail(order, lookupEmail)) return null;
-  return order;
-}
-
 /** Admin: GET /api/orders/:id */
 export async function adminGetOrder(req, res) {
   try {
-    let order = null;
-    if (isObjectIdLike(req.params.id)) {
-      order = await Order.findById(req.params.id).populate(
-        "user",
-        "firstName lastName email phone"
-      );
-    }
-    if (!order) {
-      order = await Order.findOne({
-        orderNumber: req.params.id,
-      }).populate("user", "firstName lastName email phone");
-    }
+    const order = await findAdminOrder(req.params.id);
     if (!order) return res.status(404).json({ message: "Sipariş bulunamadı" });
     const printJob = await findLatestPrintJobForOrder(order._id);
     res.json({ order: shapeOrder(order, printJob) });
