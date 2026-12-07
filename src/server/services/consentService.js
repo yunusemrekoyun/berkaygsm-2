@@ -10,7 +10,8 @@ export const CONSENT_TYPES = Object.freeze({
   MARKETING: "marketing",
 });
 
-// Bump when the wording of the marketing consent checkbox changes.
+// Bump when the wording of the marketing consent checkbox changes. The
+// current wording covers e-mail only; SMS needs İYS registration first.
 export const MARKETING_CONSENT_VERSION = "2026-12-08";
 const FALLBACK_VERSION = "unversioned";
 

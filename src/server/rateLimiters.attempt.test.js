@@ -9,7 +9,20 @@ vi.mock("./models/RateLimitBucket.js", () => ({ default: bucket }));
 vi.mock("./utils/logger.js", () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 vi.mock("./services/alertService.js", () => ({ notifyAlert: vi.fn() }));
 
-const { createAttemptLimiter, rateLimit } = await import("./rateLimiters.js");
+const {
+  ACCOUNT_PASSWORD_BLOCK_MESSAGE,
+  buildAccountPasswordBlockMessage,
+  createAttemptLimiter,
+  rateLimit,
+} = await import("./rateLimiters.js");
+
+describe("account password block message", () => {
+  it("names the configured window in minutes", () => {
+    expect(ACCOUNT_PASSWORD_BLOCK_MESSAGE).toContain("15 dakika");
+    expect(buildAccountPasswordBlockMessage(30 * 60 * 1000)).toContain("30 dakika");
+    expect(buildAccountPasswordBlockMessage(20 * 1000)).toContain("1 dakika");
+  });
+});
 
 describe("createAttemptLimiter", () => {
   it("blocks a key after max attempts and is case-insensitive", async () => {

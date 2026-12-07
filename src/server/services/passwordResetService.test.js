@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   create: vi.fn(),
   findOne: vi.fn(),
   findOneAndUpdate: vi.fn(),
+  updateOne: vi.fn(),
 }));
 
 vi.mock("../models/PasswordResetToken.js", () => ({ default: mocks }));
@@ -15,6 +16,7 @@ const {
   createPasswordResetToken,
   findActivePasswordResetToken,
   hashPasswordResetToken,
+  releasePasswordResetToken,
 } = await import("./passwordResetService.js");
 
 afterEach(() => vi.clearAllMocks());
@@ -60,5 +62,17 @@ describe("passwordResetService", () => {
       { $set: { usedAt: now } },
       { new: true }
     );
+  });
+
+  it("passes the transaction session through", async () => {
+    const now = new Date();
+    const session = { id: "s1" };
+    await consumePasswordResetToken("t1", { now, session });
+    expect(mocks.findOneAndUpdate.mock.calls[0][2]).toEqual({ new: true, session });
+  });
+
+  it("can release a consumed token again", async () => {
+    await releasePasswordResetToken("t1");
+    expect(mocks.updateOne).toHaveBeenCalledWith({ _id: "t1" }, { $set: { usedAt: null } });
   });
 });

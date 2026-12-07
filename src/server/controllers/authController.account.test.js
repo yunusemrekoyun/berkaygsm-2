@@ -5,6 +5,8 @@ const mocks = vi.hoisted(() => ({
   userFindOne: vi.fn(),
   userFindById: vi.fn(),
   userCreate: vi.fn(),
+  userUpdateOne: vi.fn(),
+  releasePasswordResetToken: vi.fn(),
   createPasswordResetToken: vi.fn(),
   findActivePasswordResetToken: vi.fn(),
   consumePasswordResetToken: vi.fn(),
@@ -18,7 +20,13 @@ vi.mock("../models/User.js", () => ({
     findOne: mocks.userFindOne,
     findById: mocks.userFindById,
     create: mocks.userCreate,
+    updateOne: mocks.userUpdateOne,
   },
+}));
+// No replica set in tests: run the work once without a session, like the
+// standalone-mongod fallback does.
+vi.mock("../db/transaction.js", () => ({
+  runInMongoTransaction: (work) => work(null, { atomic: false }),
 }));
 vi.mock("../models/UserDetails.js", () => ({ default: { create: vi.fn() } }));
 vi.mock("../models/Terms.js", () => ({
@@ -51,6 +59,7 @@ vi.mock("../services/passwordResetService.js", () => ({
   findActivePasswordResetToken: mocks.findActivePasswordResetToken,
   consumePasswordResetToken: mocks.consumePasswordResetToken,
   invalidatePasswordResetTokens: mocks.invalidatePasswordResetTokens,
+  releasePasswordResetToken: mocks.releasePasswordResetToken,
 }));
 vi.mock("../services/mail/passwordReset.js", () => ({
   buildPasswordResetUrl: (token) => `https://www.ceplife.com/reset-password?token=${token}`,
@@ -65,6 +74,7 @@ const {
   changePassword,
   forgotPassword,
   login,
+  refresh,
   register,
   resetPassword,
 } = await import("./authController.js");
@@ -126,6 +136,7 @@ describe("forgotPassword", () => {
     mocks.userFindOne.mockResolvedValueOnce(user);
     const resKnown = createRes();
     await forgotPassword({ body: { email: known.toUpperCase() }, ip: "1.1.1.1" }, resKnown);
+    await flush();
 
     mocks.userFindOne.mockResolvedValueOnce(null);
     const resUnknown = createRes();
@@ -151,6 +162,7 @@ describe("forgotPassword", () => {
     mocks.userFindOne.mockResolvedValueOnce(createUser({ isDeleted: true }));
     const res = createRes();
     await forgotPassword({ body: { email: uniqueEmail("deleted") } }, res);
+    await flush();
     expect(res.json).toHaveBeenCalledWith({ ok: true, message: FORGOT_PASSWORD_NEUTRAL_MESSAGE });
     expect(mocks.createPasswordResetToken).not.toHaveBeenCalled();
   });
@@ -163,7 +175,25 @@ describe("forgotPassword", () => {
       await forgotPassword({ body: { email } }, res);
       expect(res.json).toHaveBeenCalledWith({ ok: true, message: FORGOT_PASSWORD_NEUTRAL_MESSAGE });
     }
+    await flush();
     expect(mocks.createPasswordResetToken).toHaveBeenCalledTimes(3);
+  });
+
+  it("answers before looking the account up", async () => {
+    let releaseLookup;
+    mocks.userFindOne.mockReturnValueOnce(
+      new Promise((resolve) => {
+        releaseLookup = resolve;
+      })
+    );
+    const res = createRes();
+    await forgotPassword({ body: { email: uniqueEmail("slow") } }, res);
+    expect(res.json).toHaveBeenCalledWith({ ok: true, message: FORGOT_PASSWORD_NEUTRAL_MESSAGE });
+    expect(mocks.createPasswordResetToken).not.toHaveBeenCalled();
+    releaseLookup(createUser());
+    await flush();
+    await flush();
+    expect(mocks.createPasswordResetToken).toHaveBeenCalledTimes(1);
   });
 
   it("rejects an invalid address", async () => {
@@ -185,13 +215,30 @@ describe("resetPassword", () => {
 
     expect(res.status).not.toHaveBeenCalled();
     expect(res.json.mock.calls[0][0]).toMatchObject({ ok: true });
-    expect(mocks.consumePasswordResetToken).toHaveBeenCalledWith("t1");
+    expect(mocks.consumePasswordResetToken).toHaveBeenCalledWith("t1", { session: null });
     expect(await bcrypt.compare("Yeni.Sifre1", user.passwordHash)).toBe(true);
     expect(user.refreshSessions).toEqual([]);
     expect(user.sessionsRevokedAt).toBeInstanceOf(Date);
     expect(user.save).toHaveBeenCalled();
-    expect(mocks.invalidatePasswordResetTokens).toHaveBeenCalledWith("user-1");
+    expect(mocks.invalidatePasswordResetTokens).toHaveBeenCalledWith("user-1", { session: null });
     expect(res.cleared).toContain("refreshToken");
+  });
+
+  it("gives the link back when the new password cannot be saved", async () => {
+    const user = createUser({
+      email: uniqueEmail("reset-fail"),
+      save: vi.fn().mockRejectedValue(new Error("db blip")),
+    });
+    mocks.findActivePasswordResetToken.mockResolvedValue({ _id: "t9", user: "user-1" });
+    mocks.userFindById.mockResolvedValue(user);
+    mocks.consumePasswordResetToken.mockResolvedValue({ _id: "t9" });
+    mocks.releasePasswordResetToken.mockResolvedValue({});
+
+    await expect(
+      resetPassword({ body: { token: "e".repeat(43), password: "Yeni.Sifre1" } }, createRes())
+    ).rejects.toThrow("db blip");
+    expect(mocks.releasePasswordResetToken).toHaveBeenCalledWith("t9");
+    expect(mocks.invalidatePasswordResetTokens).not.toHaveBeenCalled();
   });
 
   it("refuses unknown, used or expired tokens", async () => {
@@ -350,5 +397,80 @@ describe("register consents", () => {
     );
     const created = mocks.userCreate.mock.calls[0][0];
     expect(created.consents.map((c) => c.type)).toContain("marketing");
+  });
+});
+
+describe("refresh after a password reset", () => {
+  const signRefresh = async (payload) => {
+    const jwt = (await import("jsonwebtoken")).default;
+    return jwt.sign(payload, process.env.JWT_REFRESH_SECRET, { expiresIn: "7d" });
+  };
+
+  it("rejects a refresh token issued before the sessions were revoked", async () => {
+    const token = await signRefresh({
+      sub: "user-1",
+      sid: "old",
+      iat: Math.floor(Date.now() / 1000) - 120,
+    });
+    mocks.userFindById.mockResolvedValue(
+      createUser({ sessionsRevokedAt: new Date(Date.now() - 60 * 1000) })
+    );
+    const res = createRes();
+    await refresh({ cookies: { refreshToken: token } }, res);
+    expect(res.status).toHaveBeenCalledWith(401);
+    expect(mocks.userUpdateOne).not.toHaveBeenCalled();
+  });
+
+  it("does not write sessions back when a revocation happened meanwhile", async () => {
+    const { buildRefreshSessionRecord } = await import("../utils/refreshSessions.js");
+    const token = await signRefresh({ sub: "user-1", sid: "dev-a" });
+    const user = createUser({
+      sessionsRevokedAt: null,
+      refreshSessions: [
+        buildRefreshSessionRecord({
+          sid: "dev-a",
+          token,
+          expiresAt: new Date(Date.now() + 86400000),
+          createdAt: new Date(),
+          lastUsedAt: new Date(),
+        }),
+      ],
+    });
+    mocks.userFindById.mockResolvedValue(user);
+    mocks.userUpdateOne.mockResolvedValue({ matchedCount: 0, modifiedCount: 0 });
+    const res = createRes();
+    await refresh({ cookies: { refreshToken: token } }, res);
+
+    expect(mocks.userUpdateOne).toHaveBeenCalledWith(
+      { _id: "user-1", sessionsRevokedAt: null },
+      expect.objectContaining({ $set: expect.objectContaining({ refreshToken: null }) })
+    );
+    expect(res.status).toHaveBeenCalledWith(401);
+    expect(res.cookies).toHaveLength(0);
+    expect(user.save).not.toHaveBeenCalled();
+  });
+
+  it("rotates the session when nothing was revoked", async () => {
+    const { buildRefreshSessionRecord } = await import("../utils/refreshSessions.js");
+    const token = await signRefresh({ sub: "user-1", sid: "dev-b" });
+    mocks.userFindById.mockResolvedValue(
+      createUser({
+        refreshSessions: [
+          buildRefreshSessionRecord({
+            sid: "dev-b",
+            token,
+            expiresAt: new Date(Date.now() + 86400000),
+            createdAt: new Date(),
+            lastUsedAt: new Date(),
+          }),
+        ],
+      })
+    );
+    mocks.userUpdateOne.mockResolvedValue({ matchedCount: 1, modifiedCount: 1 });
+    const res = createRes();
+    await refresh({ cookies: { refreshToken: token } }, res);
+    expect(res.status).not.toHaveBeenCalled();
+    expect(res.json.mock.calls[0][0].accessToken).toEqual(expect.any(String));
+    expect(res.cookies[0].name).toBe("refreshToken");
   });
 });

@@ -110,3 +110,58 @@ export async function sendPasswordChangedEmail({ user }) {
   if (!to) return { ok: false, skipped: true };
   return sendEmail({ to, ...buildPasswordChangedEmail({ user }) });
 }
+
+// Shows only the first letter of the local part, so a notice sent to the old
+// address does not hand the full new address to whoever reads that inbox.
+export function maskEmailAddress(email) {
+  const value = String(email || "").trim().toLowerCase();
+  const at = value.lastIndexOf("@");
+  if (at <= 0) return "";
+  return `${value[0]}***${value.slice(at)}`;
+}
+
+export function buildEmailChangedEmail({ user, newEmail }) {
+  const name = greetingName(user);
+  const maskedNew = maskEmailAddress(newEmail);
+  const subject = "CepLife hesabınızın e-posta adresi değiştirildi";
+  const newAddressLine = maskedNew
+    ? `Hesabınızın yeni e-posta adresi: ${maskedNew}.`
+    : "";
+  const bodyHtml = `
+    <div style="margin-top:22px;padding:24px;border:1px solid ${BRAND_BORDER};border-radius:20px;background:#ffffff">
+      <div style="font-size:16px;line-height:1.8;color:#334155">Merhaba ${escapeHtml(name)},</div>
+      <div style="margin-top:12px;font-size:15px;line-height:1.8;color:#475569">
+        CepLife hesabınızın e-posta adresi az önce değiştirildi. Bundan sonra hesap bildirimleri ve şifre sıfırlama bağlantıları yeni adrese gönderilecek.
+        ${escapeHtml(newAddressLine)}
+      </div>
+      <div style="margin-top:12px;font-size:15px;line-height:1.8;color:#475569">
+        Bu değişikliği siz yapmadıysanız lütfen hemen bizimle iletişime geçin.
+      </div>
+    </div>
+  `;
+
+  const html = buildEmailShell({
+    badgeLabel: BADGE_LABEL,
+    preheader: "Hesabınızın e-posta adresi değiştirildi.",
+    heading: "E-posta adresiniz değiştirildi",
+    intro: "Hesabınızda yapılan bu güvenlik değişikliği hakkında sizi bilgilendirmek istedik.",
+    bodyHtml,
+  });
+
+  const text = [
+    `Merhaba ${name},`,
+    "",
+    "CepLife hesabınızın e-posta adresi az önce değiştirildi.",
+    ...(newAddressLine ? [newAddressLine] : []),
+    "Bu değişikliği siz yapmadıysanız lütfen hemen bizimle iletişime geçin.",
+  ].join("\n");
+
+  return { subject, html, text };
+}
+
+/** Sent to the previous address after an e-mail change. */
+export async function sendEmailChangedEmail({ user, previousEmail, newEmail }) {
+  const to = String(previousEmail || "").trim().toLowerCase();
+  if (!to) return { ok: false, skipped: true };
+  return sendEmail({ to, ...buildEmailChangedEmail({ user, newEmail }) });
+}

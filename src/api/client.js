@@ -269,7 +269,7 @@ export function getApiErrorMessage(error, fallback = GENERIC_ERROR_MESSAGE) {
 // ─── Session refresh / auth loss ──────────────────────────────────────────────
 // refreshSession() tells apart a session that is really gone ("unauthorized")
 // from a refresh that could not be completed right now ("unavailable": network
-// error or 5xx). Only the former logs the user out.
+// error, timeout, rate limit or 5xx). Only the former logs the user out.
 
 export const REFRESH_OK = "ok";
 export const REFRESH_UNAUTHORIZED = "unauthorized";
@@ -289,6 +289,10 @@ export function handleAuthLost() {
   }
 }
 
+function isTransientRefreshStatus(status) {
+  return status === 408 || status === 429 || status >= 500;
+}
+
 let refreshPromise = null;
 
 export function refreshSession() {
@@ -299,7 +303,9 @@ export function refreshSession() {
           method: "POST",
           ui: false,
         });
-        if (response.status >= 500) return REFRESH_UNAVAILABLE;
+        if (isTransientRefreshStatus(response.status)) {
+          return REFRESH_UNAVAILABLE;
+        }
         if (!response.ok) return REFRESH_UNAUTHORIZED;
         const data = await response.json();
         if (data?.accessToken) {

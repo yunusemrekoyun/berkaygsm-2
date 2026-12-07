@@ -7,6 +7,9 @@ vi.mock("../emailService.js", async (importOriginal) => ({
 }));
 
 const {
+  buildEmailChangedEmail,
+  maskEmailAddress,
+  sendEmailChangedEmail,
   buildPasswordResetEmail,
   buildPasswordResetUrl,
   sendPasswordResetEmail,
@@ -40,6 +43,31 @@ describe("password reset mail", () => {
     });
     expect(sendEmail).toHaveBeenCalledWith(
       expect.objectContaining({ to: "ayla@example.com", subject: expect.any(String) })
+    );
+  });
+
+  it("masks the new address in the e-mail change notice", () => {
+    expect(maskEmailAddress("Yeni.Adres@Example.com")).toBe("y***@example.com");
+    expect(maskEmailAddress("bad")).toBe("");
+    const mail = buildEmailChangedEmail({
+      user: { firstName: "Ayla" },
+      newEmail: "yeni.adres@example.com",
+    });
+    expect(mail.subject).toBe("CepLife hesabınızın e-posta adresi değiştirildi");
+    expect(mail.html).toContain("y***@example.com");
+    expect(mail.html).not.toContain("yeni.adres@example.com");
+    expect(mail.text).not.toContain("yeni.adres@example.com");
+  });
+
+  it("sends the e-mail change notice to the previous address", async () => {
+    sendEmail.mockClear();
+    await sendEmailChangedEmail({
+      user: { email: "yeni@example.com" },
+      previousEmail: " Eski@Example.com ",
+      newEmail: "yeni@example.com",
+    });
+    expect(sendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ to: "eski@example.com" })
     );
   });
 });

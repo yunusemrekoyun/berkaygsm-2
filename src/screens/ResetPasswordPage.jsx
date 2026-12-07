@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { authApi } from "../api/auth";
 import { getApiErrorMessage } from "../api/client";
 import {
@@ -11,6 +11,7 @@ import {
 
 export default function ResetPasswordPage() {
   const [params] = useSearchParams();
+  const navigate = useNavigate();
   const token = params.get("token") || "";
   const [pass, setPass] = useState("");
   const [confirmPass, setConfirmPass] = useState("");
@@ -40,6 +41,9 @@ export default function ResetPasswordPage() {
         data?.message ||
           "Şifreniz güncellendi. Yeni şifrenizle giriş yapabilirsiniz."
       );
+      // Drop the used token from the address bar and history; the route
+      // change also makes the layout re-read the (now cleared) session.
+      navigate("/reset-password", { replace: true });
     } catch (err) {
       setError(getApiErrorMessage(err));
     } finally {
@@ -58,7 +62,7 @@ export default function ResetPasswordPage() {
             Hesabın için yeni bir şifre oluştur.
           </p>
 
-          {!token ? (
+          {!token && !doneMessage ? (
             <div className="glass-surface-soft mt-4 rounded-lg bg-surface-light p-3 text-sm text-accent">
               Şifre sıfırlama bağlantısı eksik veya hatalı. Lütfen e-postandaki bağlantıyı kullan ya da yeni bir bağlantı iste.
             </div>

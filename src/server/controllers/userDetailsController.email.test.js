@@ -1,7 +1,11 @@
 import bcrypt from "bcryptjs";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ findOne: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  findOne: vi.fn(),
+  invalidatePasswordResetTokens: vi.fn(),
+  sendEmailChangedEmail: vi.fn(),
+}));
 
 vi.mock("../models/User.js", () => ({ default: { findOne: mocks.findOne } }));
 vi.mock("../models/RateLimitBucket.js", () => ({
@@ -12,8 +16,16 @@ vi.mock("../models/RateLimitBucket.js", () => ({
   },
 }));
 vi.mock("../services/alertService.js", () => ({ notifyAlert: vi.fn() }));
+vi.mock("../services/passwordResetService.js", () => ({
+  invalidatePasswordResetTokens: mocks.invalidatePasswordResetTokens,
+}));
+vi.mock("../services/mail/passwordReset.js", () => ({
+  sendEmailChangedEmail: mocks.sendEmailChangedEmail,
+}));
 
-const { resolveEmailChange } = await import("./userDetailsController.js");
+const { notifyEmailChanged, resolveEmailChange } = await import(
+  "./userDetailsController.js"
+);
 
 let passwordHash;
 beforeAll(async () => {
@@ -68,5 +80,27 @@ describe("resolveEmailChange", () => {
   it("rejects an invalid address", async () => {
     const result = await resolveEmailChange(user(), { email: "yeni@", currentPassword: "Sifre.123" });
     expect(result.status).toBe(400);
+  });
+});
+
+describe("notifyEmailChanged", () => {
+  it("drops pending reset links and tells the previous address", async () => {
+    mocks.invalidatePasswordResetTokens.mockResolvedValue(undefined);
+    mocks.sendEmailChangedEmail.mockResolvedValue({ ok: true });
+    const changed = { _id: "u1", email: "yeni@example.com" };
+    await notifyEmailChanged(changed, "eski@example.com");
+    expect(mocks.invalidatePasswordResetTokens).toHaveBeenCalledWith("u1");
+    expect(mocks.sendEmailChangedEmail).toHaveBeenCalledWith({
+      user: changed,
+      previousEmail: "eski@example.com",
+      newEmail: "yeni@example.com",
+    });
+  });
+
+  it("never throws when the mail or the database fails", async () => {
+    mocks.invalidatePasswordResetTokens.mockRejectedValue(new Error("db down"));
+    await expect(
+      notifyEmailChanged({ _id: "u1", email: "yeni@example.com" }, "eski@example.com")
+    ).resolves.toBeUndefined();
   });
 });

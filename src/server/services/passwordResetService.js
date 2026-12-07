@@ -23,8 +23,10 @@ function isPlausibleToken(token) {
 }
 
 /** Drops every unused reset link of the user. */
-export async function invalidatePasswordResetTokens(userId) {
-  await PasswordResetToken.deleteMany({ user: userId, usedAt: null });
+export async function invalidatePasswordResetTokens(userId, { session = null } = {}) {
+  const filter = { user: userId, usedAt: null };
+  if (session) await PasswordResetToken.deleteMany(filter, { session });
+  else await PasswordResetToken.deleteMany(filter);
 }
 
 /**
@@ -54,10 +56,21 @@ export async function findActivePasswordResetToken(token, { now = new Date() } =
 }
 
 /** Atomically marks the token used; null if it was used or expired meanwhile. */
-export async function consumePasswordResetToken(tokenId, { now = new Date() } = {}) {
+export async function consumePasswordResetToken(
+  tokenId,
+  { now = new Date(), session = null } = {}
+) {
   return PasswordResetToken.findOneAndUpdate(
     { _id: tokenId, usedAt: null, expiresAt: { $gt: now } },
     { $set: { usedAt: now } },
-    { new: true }
+    session ? { new: true, session } : { new: true }
   );
+}
+
+/**
+ * Makes a consumed token usable again. Only for the no-transaction fallback,
+ * when the password could not be saved after the token was consumed.
+ */
+export async function releasePasswordResetToken(tokenId) {
+  return PasswordResetToken.updateOne({ _id: tokenId }, { $set: { usedAt: null } });
 }

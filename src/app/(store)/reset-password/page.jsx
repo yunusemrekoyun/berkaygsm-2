@@ -1,9 +1,12 @@
 import { Suspense } from "react";
 import ResetPasswordPage from "../../../screens/ResetPasswordPage.jsx";
+import {
+  NOINDEX_PAGE_TITLES,
+  buildNoindexMetadata,
+} from "../../../server/seo/metadata.js";
 
 export const metadata = {
-  title: "Yeni Şifre Belirle",
-  robots: { index: false, follow: false },
+  ...buildNoindexMetadata(NOINDEX_PAGE_TITLES.resetPassword),
   // The reset token is in the URL; never send it to other sites as a referrer.
   referrer: "no-referrer",
 };

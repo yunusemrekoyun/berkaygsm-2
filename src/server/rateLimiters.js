@@ -300,8 +300,14 @@ const accountPasswordWindow = Number(
 );
 const accountPasswordMax = Number(process.env.RATE_LIMIT_ACCOUNT_PASSWORD_MAX || 10);
 
+export function buildAccountPasswordBlockMessage(windowMs) {
+  const ms = Number(windowMs);
+  const minutes = Number.isFinite(ms) && ms > 0 ? Math.max(1, Math.round(ms / 60000)) : 15;
+  return `Bu hesap için çok fazla hatalı şifre denemesi yapıldı. Güvenliğiniz için lütfen ${minutes} dakika sonra tekrar deneyin veya şifrenizi sıfırlayın.`;
+}
+
 export const ACCOUNT_PASSWORD_BLOCK_MESSAGE =
-  "Bu hesap için çok fazla hatalı şifre denemesi yapıldı. Güvenliğiniz için lütfen 15 dakika sonra tekrar deneyin veya şifrenizi sıfırlayın.";
+  buildAccountPasswordBlockMessage(accountPasswordWindow);
 
 export const accountPasswordFailureLimiter = createAttemptLimiter({
   name: "account-password",

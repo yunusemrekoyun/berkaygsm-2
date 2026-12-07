@@ -20,6 +20,9 @@ import {
   ACCOUNT_PASSWORD_BLOCK_MESSAGE,
   accountPasswordFailureLimiter,
 } from "../rateLimiters.js";
+import { invalidatePasswordResetTokens } from "../services/passwordResetService.js";
+import { sendEmailChangedEmail } from "../services/mail/passwordReset.js";
+import { logger } from "../utils/logger.js";
 import { shapeProduct } from "../utils/productHelpers.js";
 import {
   fetchActiveDiscounts,
@@ -205,6 +208,31 @@ export async function resolveEmailChange(user, { email, currentPassword } = {}) 
   return { email: nextEmail };
 }
 
+/**
+ * After a successful e-mail change: reset links that went to the old address
+ * stop working, and the old address is told about the change. Never throws
+ * and never delays the response.
+ */
+export function notifyEmailChanged(user, previousEmail) {
+  const run = async () => {
+    await invalidatePasswordResetTokens(user._id);
+    const result = await sendEmailChangedEmail({
+      user,
+      previousEmail,
+      newEmail: user.email,
+    });
+    if (result && result.ok === false && !result.skipped) {
+      logger.warn({ context: "email-change", error: result.error }, "Security e-mail not sent");
+    }
+  };
+  return run().catch((error) => {
+    logger.error(
+      { context: "email-change", err: error?.message || String(error) },
+      "Security e-mail failed"
+    );
+  });
+}
+
 // ------------------------------
 // PUT /api/user-details/me
 // (Kullanıcı temel bilgileri + demografik)
@@ -232,6 +260,7 @@ export async function updateMyDetails(req, res) {
     if (emailChange.error) {
       return res.status(emailChange.status).json(emailChange.error);
     }
+    const previousEmail = user.email;
     if (emailChange.email) user.email = emailChange.email;
 
     if (firstName !== undefined) {
@@ -262,6 +291,7 @@ export async function updateMyDetails(req, res) {
       }
       throw error;
     }
+    if (emailChange.email) notifyEmailChanged(user, previousEmail);
 
     const details = await ensureDetails(userId);
     if (gender !== undefined) {

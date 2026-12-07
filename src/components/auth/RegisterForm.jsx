@@ -219,7 +219,7 @@ export default function RegisterForm({ onSubmit, loadingText = "Yükleniyor..." 
           onChange={(e) => setMarketingConsent(e.target.checked)}
           className="mt-1"
         />
-        Kampanya ve fırsatlardan e-posta ve SMS ile haberdar olmak için ticari
+        Kampanya ve fırsatlardan e-posta ile haberdar olmak için ticari
         elektronik ileti almayı kabul ediyorum. (İsteğe bağlı)
       </label>
 

@@ -21,7 +21,11 @@ import {
   isValidAccountEmail,
   normalizeAccountEmail,
 } from "../utils/accountEmail.js";
-import { revokeAllSessions } from "../utils/sessionRevocation.js";
+import {
+  isIssuedBeforeRevocation,
+  revokeAllSessions,
+} from "../utils/sessionRevocation.js";
+import { runInMongoTransaction } from "../db/transaction.js";
 import {
   ACCOUNT_PASSWORD_BLOCK_MESSAGE,
   accountPasswordFailureLimiter,
@@ -33,6 +37,7 @@ import {
   createPasswordResetToken,
   findActivePasswordResetToken,
   invalidatePasswordResetTokens,
+  releasePasswordResetToken,
 } from "../services/passwordResetService.js";
 import {
   buildPasswordResetUrl,
@@ -373,6 +378,11 @@ export const refresh = async (req, res) => {
     if (!user)
       return res.status(401).json({ message: "Geçersiz refresh token" });
 
+    // A password reset/change logged this session out.
+    if (isIssuedBeforeRevocation(payload, user.sessionsRevokedAt)) {
+      return res.status(401).json({ message: "Geçersiz refresh token" });
+    }
+
     const now = new Date();
     const sessions = pruneRefreshSessions(user.refreshSessions || [], { now });
     const matchedSession = findRefreshSession(sessions, {
@@ -397,7 +407,7 @@ export const refresh = async (req, res) => {
     const newAccess = signAccessToken({ sub: user._id, role: user.role });
     const newRefresh = signRefreshToken(buildRefreshTokenPayload(user, sid));
 
-    user.refreshSessions = upsertRefreshSession(
+    const nextSessions = upsertRefreshSession(
       sessions,
       buildRefreshSessionRecord({
         sid,
@@ -408,8 +418,15 @@ export const refresh = async (req, res) => {
       }),
       { now }
     );
-    user.refreshToken = null;
-    await user.save();
+    // Conditional write: if a password reset/change revoked every session
+    // after we read the user, do not put the old session list back.
+    const written = await User.updateOne(
+      { _id: user._id, sessionsRevokedAt: user.sessionsRevokedAt ?? null },
+      { $set: { refreshSessions: nextSessions, refreshToken: null } }
+    );
+    if (!written?.matchedCount) {
+      return res.status(401).json({ message: "Geçersiz refresh token" });
+    }
 
     setRefreshCookie(res, newRefresh);
     res.json({ accessToken: newAccess, expiresIn: ACCESS_EXPIRES });
@@ -502,21 +519,21 @@ export const forgotPassword = async (req, res) => {
   if (!(await ensureAuthTurnstile(req, res, turnstileToken))) return;
 
   // Over the per-address limit nothing is sent, but the answer stays the same.
+  // The account lookup and token creation run in the background too, so the
+  // response time does not depend on whether the address is registered.
   const { blocked } = await passwordResetEmailLimiter.hit(normalizedEmail);
   if (!blocked) {
-    const user = await User.findOne({ email: normalizedEmail });
-    if (user && !user.isDeleted) {
-      const token = await createPasswordResetToken(user, { ip: req.ip });
-      sendSecurityMailInBackground(
-        () =>
-          sendPasswordResetEmail({
-            user,
-            resetUrl: buildPasswordResetUrl(token),
-            validMinutes: Math.round(PASSWORD_RESET_TTL_MS / 60000),
-          }),
-        "password-reset"
-      );
-    }
+    const ip = req.ip;
+    sendSecurityMailInBackground(async () => {
+      const user = await User.findOne({ email: normalizedEmail });
+      if (!user || user.isDeleted) return null;
+      const token = await createPasswordResetToken(user, { ip });
+      return sendPasswordResetEmail({
+        user,
+        resetUrl: buildPasswordResetUrl(token),
+        validMinutes: Math.round(PASSWORD_RESET_TTL_MS / 60000),
+      });
+    }, "password-reset");
   }
 
   res.json({ ok: true, message: FORGOT_PASSWORD_NEUTRAL_MESSAGE });
@@ -548,13 +565,28 @@ export const resetPassword = async (req, res) => {
     return res.status(429).json({ message: PASSWORD_RESET_TOO_MANY_MESSAGE });
   }
 
-  const consumed = await consumePasswordResetToken(record._id);
+  const newHash = await bcrypt.hash(String(password), 10);
+
+  // Consuming the link and saving the password succeed or fail together, so
+  // a failed save never burns the link.
+  const consumed = await runInMongoTransaction(async (session, { atomic }) => {
+    const used = await consumePasswordResetToken(record._id, { session });
+    if (!used) return false;
+    user.passwordHash = newHash;
+    revokeAllSessions(user);
+    try {
+      await user.save(session ? { session } : undefined);
+    } catch (error) {
+      if (!atomic) {
+        await releasePasswordResetToken(record._id).catch(() => {});
+      }
+      throw error;
+    }
+    await invalidatePasswordResetTokens(user._id, { session });
+    return true;
+  });
   if (!consumed) return invalidResetLink(res);
 
-  user.passwordHash = await bcrypt.hash(String(password), 10);
-  revokeAllSessions(user);
-  await user.save();
-  await invalidatePasswordResetTokens(user._id);
   await accountPasswordFailureLimiter.reset(emailKey);
 
   sendSecurityMailInBackground(() => sendPasswordChangedEmail({ user }), "password-reset-done");

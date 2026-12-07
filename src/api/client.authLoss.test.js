@@ -44,6 +44,12 @@ describe("refreshSession", () => {
     vi.stubGlobal("fetch", routeFetch({ "/auth/refresh": () => json(503, {}) }));
     expect(await refreshSession()).toBe(REFRESH_UNAVAILABLE);
 
+    vi.stubGlobal("fetch", routeFetch({ "/auth/refresh": () => json(429, {}) }));
+    expect(await refreshSession()).toBe(REFRESH_UNAVAILABLE);
+
+    vi.stubGlobal("fetch", routeFetch({ "/auth/refresh": () => json(408, {}) }));
+    expect(await refreshSession()).toBe(REFRESH_UNAVAILABLE);
+
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("Failed to fetch")));
     expect(await refreshSession()).toBe(REFRESH_UNAVAILABLE);
 
@@ -66,6 +72,23 @@ describe("http auth handling", () => {
     );
 
     const error = await http("/auth/me", { auth: true }).catch((e) => e);
+    expect(error.status).toBe(0);
+    expect(getAccessToken()).toBe("old-token");
+    expect(lost).not.toHaveBeenCalled();
+  });
+
+  it("keeps the session when the refresh endpoint is rate limited", async () => {
+    const lost = vi.fn();
+    target.addEventListener(AUTH_LOST_EVENT, lost);
+    vi.stubGlobal(
+      "fetch",
+      routeFetch({
+        "/admin-notifications": () => json(401, {}),
+        "/auth/refresh": () => json(429, {}),
+      })
+    );
+
+    const error = await http("/admin-notifications", { auth: true }).catch((e) => e);
     expect(error.status).toBe(0);
     expect(getAccessToken()).toBe("old-token");
     expect(lost).not.toHaveBeenCalled();
