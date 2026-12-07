@@ -3,7 +3,6 @@ import Product from "../models/Product.js";
 import Category from "../models/Category.js";
 import StockItem from "../models/StockItem.js";
 import { hydrateProductsWithInventory } from "../utils/stockItemHelpers.js";
-import { revalidatePath } from "next/cache";
 import {
   uploadBufferToCloudinary,
   deleteFromCloudinary,
@@ -38,14 +37,6 @@ function parseBool(value, fallback = false) {
 const resolveSetFolder = () => {
   return resolveMediaFolder("sets");
 };
-
-function revalidateSetPaths(...slugs) {
-  revalidatePath("/");
-  revalidatePath("/sets");
-  slugs
-    .filter(Boolean)
-    .forEach((slug) => revalidatePath(`/set/${slug}`));
-}
 
 async function uploadImages(files = []) {
   if (!Array.isArray(files) || !files.length) return [];
@@ -272,7 +263,6 @@ export async function createSet(req, res) {
       .filter(Boolean);
     await hydrateProductsWithInventory(componentProducts);
     doc.set("stock", null, { strict: false });
-    revalidateSetPaths(doc.slug);
     res.status(201).json({ set: presentSet(doc, lang) });
   } catch (err) {
     if (err?.code === 11000 && err?.keyPattern?.sku)
@@ -370,7 +360,6 @@ export async function updateSet(req, res) {
       ? await Set.findById(idOrSlug)
       : await Set.findOne({ slug: idOrSlug });
     if (!set) return res.status(404).json({ message: "Set bulunamadı" });
-    const previousSlug = set.slug;
 
     const {
       name,
@@ -493,7 +482,6 @@ export async function updateSet(req, res) {
       .filter(Boolean);
     await hydrateProductsWithInventory(componentProducts);
     set.set("stock", null, { strict: false });
-    revalidateSetPaths(previousSlug, set.slug);
     const setDiscountMap = await buildSetDiscountMap([set]);
     const discount = setDiscountMap.get(resolveSetId(set)) || null;
     res.json({ set: presentSet(set, lang, { discount }) });
@@ -521,7 +509,6 @@ export async function deleteSet(req, res) {
     }
     await StockItem.deleteMany({ ownerModel: "Set", owner: set._id });
     await set.deleteOne();
-    revalidateSetPaths(set.slug);
     res.json({ ok: true });
   } catch (err) {
     res.status(500).json({ message: err.message || "Delete failed" });

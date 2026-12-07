@@ -1,5 +1,9 @@
 import mongoose from "mongoose";
 import slugify from "slugify";
+import {
+  assignSlugWithHistory,
+  previousSlugsField,
+} from "../utils/slugHistory.js";
 
 function toSlug(text) {
   const tr = String(text || "")
@@ -34,6 +38,7 @@ const CategorySchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true },
     slug: { type: String, required: true, unique: true, lowercase: true },
+    previousSlugs: previousSlugsField,
     parent: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Category",
@@ -79,7 +84,7 @@ CategorySchema.pre("validate", async function (next) {
     ) {
       slugCandidate = `${baseSlug}-${counter++}`;
     }
-    this.slug = slugCandidate;
+    assignSlugWithHistory(this, slugCandidate);
   }
 
   if (!this.parent) {

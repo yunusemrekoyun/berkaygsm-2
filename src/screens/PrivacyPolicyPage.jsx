@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import BreadCrumb from "../components/shop/BreadCrumb";
 import { privacyApi } from "../api/privacy";
 import { useStorefrontLang } from "../context/LangContext.jsx";
+import { DEFAULT_LANG } from "../constants/lang.js";
 import {
   OFFICIAL_ADDRESS,
   OFFICIAL_SUPPORT_EMAIL,
@@ -12,13 +13,26 @@ import {
 import { replaceLegacyContactText } from "../utils/officialContactText.js";
 import { sanitizeRichHtml } from "../utils/sanitizeHtml.js";
 
-export default function PrivacyPolicyPage() {
-  const [data, setData] = useState(null); // { heroTitle, heroIntro, sections, footerHtml, seo, isActive }
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+export default function PrivacyPolicyPage({
+  initialData = undefined,
+  initialLang = DEFAULT_LANG,
+}) {
   const { lang } = useStorefrontLang();
+  // Server-rendered content; the browser fetch below is only a fallback.
+  const hasInitialData = initialData !== undefined && lang === initialLang;
+  const [data, setData] = useState(() =>
+    hasInitialData ? normalizeIncoming(initialData) : null
+  ); // { heroTitle, heroIntro, sections, footerHtml, seo, isActive }
+  const [loading, setLoading] = useState(() => !hasInitialData);
+  const [error, setError] = useState("");
 
   useEffect(() => {
+    if (hasInitialData) {
+      setData(normalizeIncoming(initialData));
+      setError("");
+      setLoading(false);
+      return undefined;
+    }
     let mounted = true;
     setLoading(true);
     (async () => {
@@ -37,7 +51,7 @@ export default function PrivacyPolicyPage() {
     return () => {
       mounted = false;
     };
-  }, [lang]);
+  }, [hasInitialData, initialData, lang]);
 
   const title = data?.heroTitle || "Gizlilik Politikası";
   const intro =
