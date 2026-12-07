@@ -16,6 +16,7 @@ import {
   formatOrderDateTime,
 } from "./orderPrintTemplate.js";
 import { formatPaymentMethodLabel } from "../../utils/paymentLabels.js";
+import { useOrderStatusChange } from "../admin/orders/useOrderStatusChange.jsx";
 
 const ORDER_STATUS_LABELS = {
   pending: "Beklemede",
@@ -118,14 +119,121 @@ function canRequeuePrint(order) {
   return true;
 }
 
-export default function OrderDetailsModal({ orderId, onClose, admin = false }) {
+const SHIPMENT_STATUS_LABELS = {
+  created: "Oluşturuldu",
+  failed: "Oluşturulamadı",
+  pending: "Oluşturuluyor",
+};
+
+function ShipmentRow({ label, children }) {
+  return (
+    <div>
+      <div className="text-xs uppercase tracking-[0.16em] text-secondary/70">
+        {label}
+      </div>
+      <div className="mt-1 break-all font-medium text-primary">{children}</div>
+    </div>
+  );
+}
+
+function ShipmentCard({ order, busy, onRetry, onManual }) {
+  const shipment = order?.shipment || null;
+  const tracking = order?.tracking || null;
+  const status = String(order?.status || "").toLowerCase();
+  const failed = shipment?.status === "failed";
+  const canRetry = failed && status === "paid";
+  const recordLabel = shipment?.manual
+    ? "MNG kaydı olmadan kargolandı"
+    : SHIPMENT_STATUS_LABELS[shipment?.status] ||
+      (tracking?.shipmentId ? "Oluşturuldu" : "Henüz oluşturulmadı");
+
+  return (
+    <div className="rounded-[24px] border border-border bg-white p-5">
+      <div className="text-sm font-semibold text-primary">Kargo (MNG)</div>
+      <div className="mt-4 space-y-3 text-sm text-secondary">
+        <ShipmentRow label="Kayıt">{recordLabel}</ShipmentRow>
+        {(shipment?.referenceId || tracking?.referenceId) && (
+          <ShipmentRow label="Referans">
+            {shipment?.referenceId || tracking?.referenceId}
+          </ShipmentRow>
+        )}
+        {tracking?.shipmentId && (
+          <ShipmentRow label="Gönderi no">{tracking.shipmentId}</ShipmentRow>
+        )}
+        <ShipmentRow label="Takip no">{tracking?.barcode || "Henüz yok"}</ShipmentRow>
+        {tracking?.trackingUrl && (
+          <ShipmentRow label="Takip linki">
+            <a
+              href={tracking.trackingUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-accent hover:underline"
+            >
+              Aç
+            </a>
+          </ShipmentRow>
+        )}
+        {tracking?.statusLabel && (
+          <ShipmentRow label="MNG durumu">{tracking.statusLabel}</ShipmentRow>
+        )}
+        {tracking?.lastSyncedAt && (
+          <ShipmentRow label="Son kontrol">
+            {formatOrderDateTime(tracking.lastSyncedAt)}
+          </ShipmentRow>
+        )}
+        {tracking?.deliveredAt && (
+          <ShipmentRow label="Teslim">
+            {formatOrderDateTime(tracking.deliveredAt)}
+          </ShipmentRow>
+        )}
+        {shipment?.attempts > 0 && (
+          <ShipmentRow label="Deneme">{shipment.attempts}</ShipmentRow>
+        )}
+        {failed && shipment?.lastError && (
+          <div className="rounded-2xl border border-rose-200 bg-rose-50 px-3 py-2 text-rose-700">
+            Son hata: {shipment.lastError}
+          </div>
+        )}
+      </div>
+
+      {canRetry && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button
+            onClick={onRetry}
+            disabled={busy}
+            className="inline-flex items-center gap-2 rounded-full bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent-hover disabled:opacity-60"
+          >
+            <RotateCcw className="h-4 w-4" />
+            {busy ? "Oluşturuluyor..." : "Kargoyu tekrar oluştur"}
+          </button>
+          <button
+            onClick={onManual}
+            disabled={busy}
+            className="inline-flex items-center gap-2 rounded-full border border-border px-4 py-2 text-sm font-semibold text-primary hover:bg-surface-hover disabled:opacity-60"
+          >
+            MNG kaydı olmadan kargolandı yap
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default function OrderDetailsModal({
+  orderId,
+  onClose,
+  onOrderUpdated,
+  admin = false,
+}) {
   const previewRef = useRef(null);
+  const changeOrderStatus = useOrderStatusChange();
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
   const [actionState, setActionState] = useState({
     printing: false,
     downloading: false,
     requeueing: false,
+    shipping: false,
   });
   const [feedback, setFeedback] = useState(null);
   const [customerReceiptConfig, setCustomerReceiptConfig] = useState(null);
@@ -333,6 +441,26 @@ export default function OrderDetailsModal({ orderId, onClose, admin = false }) {
       });
     } finally {
       setActionState((prev) => ({ ...prev, requeueing: false }));
+    }
+  };
+
+  const handleShipmentAction = async (shipmentMode) => {
+    if (!admin || !order || actionState.shipping) return;
+    setActionState((prev) => ({ ...prev, shipping: true }));
+    try {
+      const result = await changeOrderStatus(order, "shipped", { shipmentMode });
+      if (!result) return;
+      if (result.order) {
+        setOrder(result.order);
+        onOrderUpdated?.(result.order);
+      }
+      setFeedback(
+        result.error
+          ? { variant: "danger", message: result.error }
+          : { variant: "success", message: "Kargo kaydı oluşturuldu, sipariş kargolandı." }
+      );
+    } finally {
+      setActionState((prev) => ({ ...prev, shipping: false }));
     }
   };
 
@@ -619,6 +747,15 @@ export default function OrderDetailsModal({ orderId, onClose, admin = false }) {
                     )}
                   </div>
                 </div>
+
+                {admin && (
+                  <ShipmentCard
+                    order={order}
+                    busy={actionState.shipping}
+                    onRetry={() => handleShipmentAction()}
+                    onManual={() => handleShipmentAction("manual")}
+                  />
+                )}
 
                 <div className="rounded-[24px] border border-border bg-white p-5">
                   <div className="flex items-center gap-2 text-sm font-semibold text-primary">
