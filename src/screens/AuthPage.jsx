@@ -40,6 +40,9 @@ export default function AuthPage({ initialView = "register", onAuthSuccess }) {
         password: vals.pass,
         maintenanceAnnouncementsEnabled:
           vals.maintenanceAnnouncementsEnabled,
+        termsAccepted: vals.termsAccepted,
+        privacyNoticeAcknowledged: vals.privacyNoticeAcknowledged,
+        marketingConsent: vals.marketingConsent,
         turnstileToken: vals.turnstileToken,
         role: "user",
       });

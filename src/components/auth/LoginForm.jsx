@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import TurnstileWidget from "../ui/TurnstileWidget.jsx";
 
 const TURNSTILE_SITE_KEY =
@@ -97,9 +98,12 @@ export default function LoginForm({
 
       {showForgotPassword ? (
         <div className="text-right text-sm">
-          <button type="button" className="text-secondary hover:text-accent">
+          <Link
+            to="/forgot-password"
+            className="text-secondary hover:text-accent"
+          >
             Şifreni mi unuttun?
-          </button>
+          </Link>
         </div>
       ) : null}
     </form>

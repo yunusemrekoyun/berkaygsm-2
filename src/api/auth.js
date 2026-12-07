@@ -1,4 +1,4 @@
-import { http, setAccessToken, setUser } from "./client.js";
+import { clearAuthState, http, setAccessToken, setUser } from "./client.js";
 
 export const authApi = {
   async register({
@@ -8,6 +8,9 @@ export const authApi = {
     phone,
     password,
     maintenanceAnnouncementsEnabled,
+    termsAccepted,
+    privacyNoticeAcknowledged,
+    marketingConsent,
     turnstileToken,
     role = "user",
   }) {
@@ -20,6 +23,9 @@ export const authApi = {
         phone,
         password,
         maintenanceAnnouncementsEnabled,
+        termsAccepted,
+        privacyNoticeAcknowledged,
+        marketingConsent,
         turnstileToken,
         role,
       },
@@ -35,6 +41,30 @@ export const authApi = {
     });
     setAccessToken(data.accessToken);
     setUser(data.user);
+    return data;
+  },
+  async forgotPassword({ email, turnstileToken }) {
+    return http("/auth/forgot-password", {
+      method: "POST",
+      body: { email, turnstileToken },
+    });
+  },
+  async resetPassword({ token, password }) {
+    const data = await http("/auth/reset-password", {
+      method: "POST",
+      body: { token, password },
+    });
+    // The server logged this account out everywhere, this browser included.
+    clearAuthState();
+    return data;
+  },
+  async changePassword({ currentPassword, newPassword }) {
+    const data = await http("/auth/change-password", {
+      method: "POST",
+      auth: true,
+      body: { currentPassword, newPassword },
+    });
+    if (data?.accessToken) setAccessToken(data.accessToken);
     return data;
   },
   async me() {
