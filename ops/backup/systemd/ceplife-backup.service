@@ -1,0 +1,12 @@
+[Unit]
+Description=CepLife database + media backup
+Wants=network-online.target
+After=network-online.target
+OnFailure=ceplife-backup-failure@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/opt/ceplife-ops/backup/ceplife-backup.sh
+Nice=10
+IOSchedulingClass=idle
+TimeoutStartSec=1h
