@@ -103,6 +103,7 @@ import {
   handlePaynetCallback,
   handlePaynetReturn,
   handlePaynetConfigCheck,
+  listPaynetReviewSessions,
 } from "./controllers/paynetController.js";
 import {
   listHeroes,
@@ -458,6 +459,7 @@ export const routes = [
   route("GET", ["payments", "paynet", "return"], [callbackLimiter, handlePaynetReturn]),
   route("POST", ["payments", "paynet", "return"], [callbackLimiter, handlePaynetReturn]),
   route("GET", ["payments", "paynet", "config-check"], [requireAuth, requireRole("admin"), handlePaynetConfigCheck]),
+  route("GET", ["payments", "paynet", "review-sessions"], [requireAuth, requireRole("admin"), listPaynetReviewSessions]),
 
   // orders
   route(
