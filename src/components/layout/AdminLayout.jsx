@@ -43,7 +43,10 @@ function getNotificationHref(item) {
     return "/admin/settings/reviews";
   }
   if (item?.type === "shipment_failed") {
-    return "/admin/orders";
+    const orderNumber = item?.data?.orderNumber || "";
+    return orderNumber
+      ? `/admin/orders?q=${encodeURIComponent(orderNumber)}`
+      : "/admin/orders";
   }
   return "/admin/stocks";
 }

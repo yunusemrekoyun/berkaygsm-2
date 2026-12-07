@@ -2504,11 +2504,10 @@ async function loadAdminOrderPayload(orderId) {
  * shipment could not be created; the order status is then left unchanged.
  */
 async function prepareShipmentForStatusChange(order, shipmentMode) {
-  if (shipmentMode === "manual") {
-    await markShipmentManual(order);
-    return null;
-  }
-  const result = await ensureShipmentCreated(order);
+  const result =
+    shipmentMode === "manual"
+      ? await markShipmentManual(order)
+      : await ensureShipmentCreated(order);
   if (result.ok) return null;
   const pending = result.status === 409;
   return {
@@ -2542,6 +2541,7 @@ async function sendStatusChangeNotifications(order, { previousStatus }) {
         user,
         barcode: order.tracking?.barcode,
         trackingUrl: order.tracking?.trackingUrl,
+        manual: order.shipment?.manual === true,
       })
     );
   }

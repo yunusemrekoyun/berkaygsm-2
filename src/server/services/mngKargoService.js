@@ -27,6 +27,20 @@ export class MngConfigError extends Error {
   }
 }
 
+/** A non-OK MNG response; `status` is the HTTP status code. */
+export class MngHttpError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.name = "MngHttpError";
+    this.status = status;
+  }
+}
+
+/** True for 401/403: the API client is not allowed to use that endpoint. */
+export function isMngAccessDenied(error) {
+  return error instanceof MngHttpError && (error.status === 401 || error.status === 403);
+}
+
 /**
  * MNG settings from the environment. Outside production a missing base URL
  * falls back to the MNG test API; in production it is a configuration error,
@@ -421,10 +435,84 @@ export async function fetchShipmentStatus(referenceId, { env = process.env } = {
   if (res.status === 404) return null;
   if (!res.ok) {
     const text = await res.text().catch(() => "");
-    throw new Error(`MNG durum sorgusu başarısız (${res.status}): ${summarizeErrorText(text)}`);
+    throw new MngHttpError(
+      `MNG durum sorgusu başarısız (${res.status}): ${summarizeErrorText(text)}`,
+      res.status
+    );
   }
 
   const data = await res.json().catch(() => null);
   const [entry = null] = asObjectList(data);
   return entry;
+}
+
+// MNG works in Turkish time (UTC+3 all year).
+const TR_OFFSET_MS = 3 * 60 * 60 * 1000;
+
+function trParts(date) {
+  const d = new Date(date.getTime() + TR_OFFSET_MS);
+  const pad = (n) => String(n).padStart(2, "0");
+  const day = `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}`;
+  return {
+    day,
+    dateTime: `${day}${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}`,
+  };
+}
+
+/** Start of the Turkish calendar day after `date`. */
+function nextTrDayStart(date) {
+  const shifted = new Date(date.getTime() + TR_OFFSET_MS);
+  const startOfDay = Date.UTC(
+    shifted.getUTCFullYear(),
+    shifted.getUTCMonth(),
+    shifted.getUTCDate() + 1
+  );
+  return new Date(startOfDay - TR_OFFSET_MS);
+}
+
+/**
+ * The (statusDate, statusDateTime) windows for the bulk "status changed"
+ * query covering `since` up to `until`: one per Turkish calendar day, the
+ * first starting at `since`, the others at midnight.
+ */
+export function statusChangedWindows(since, until = new Date()) {
+  const windows = [];
+  let cursor = new Date(since);
+  const end = new Date(until);
+  while (cursor <= end && windows.length < 60) {
+    const { day, dateTime } = trParts(cursor);
+    windows.push({ statusDate: day, statusDateTime: dateTime });
+    cursor = nextTrDayStart(cursor);
+  }
+  return windows;
+}
+
+/**
+ * Shipments whose status changed on `statusDate` since `statusDateTime`
+ * (bulk query API). Used as a fallback when the client may not use the
+ * per-shipment status query. Returns raw MNG records.
+ */
+export async function fetchStatusChangedShipments(
+  { statusDate, statusDateTime },
+  { env = process.env } = {}
+) {
+  const config = requireConfig(env);
+  const token = await getToken(config);
+  const url = `${config.baseUrl}/bulkqueryapi/getStatusChangedShipments/${statusDate}/${statusDateTime}`;
+  const res = await fetch(url, {
+    headers: ibmHeaders(config, token),
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+
+  // 404: nothing changed in that window.
+  if (res.status === 404) return [];
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new MngHttpError(
+      `MNG toplu durum sorgusu başarısız (${res.status}): ${summarizeErrorText(text)}`,
+      res.status
+    );
+  }
+  const data = await res.json().catch(() => null);
+  return asObjectList(data);
 }

@@ -46,6 +46,7 @@ vi.mock("../db/transaction.js", () => ({ runInMongoTransaction }));
 const ensureShipmentCreated = vi.fn();
 const markShipmentManual = vi.fn(async () => {
   storedOrder.shipment = { status: "created", manual: true };
+  return { ok: true };
 });
 const sendOnce = vi.fn(async () => true);
 vi.mock("../services/orderShipmentService.js", () => ({

@@ -9,11 +9,14 @@ const {
   buildTrackingUrl,
   createShipment,
   fetchShipmentStatus,
+  fetchStatusChangedShipments,
   getMngConfig,
+  isMngAccessDenied,
   normalizeShipmentRecord,
   parseCreateOrderResponse,
   resetMngTokenCache,
   resolveRecipientPhone,
+  statusChangedWindows,
   summarizeErrorText,
 } = await import("./mngKargoService.js");
 
@@ -141,6 +144,48 @@ describe("MNG API calls", () => {
     await expect(fetchShipmentStatus("AYY-4", { env })).resolves.toBeNull();
     // token reused
     expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("marks a refused status query as access denied", async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(200, { jwt: "tok" }))
+      .mockResolvedValueOnce(jsonResponse(401, "not subscribed"));
+    const error = await fetchShipmentStatus("AYY-5", {
+      env: { ...CREDS, NODE_ENV: "test" },
+    }).catch((e) => e);
+    expect(error.status).toBe(401);
+    expect(isMngAccessDenied(error)).toBe(true);
+    expect(isMngAccessDenied(new Error("x"))).toBe(false);
+  });
+
+  it("queries the bulk status-changed endpoint and treats 404 as empty", async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(200, { jwt: "tok" }))
+      .mockResolvedValueOnce(jsonResponse(200, [{ referenceId: "AYY-6" }]))
+      .mockResolvedValueOnce(jsonResponse(404, ""));
+    const env = { ...CREDS, NODE_ENV: "test" };
+    const window = { statusDate: "20261208", statusDateTime: "20261208000000" };
+    await expect(fetchStatusChangedShipments(window, { env })).resolves.toEqual([
+      { referenceId: "AYY-6" },
+    ]);
+    expect(fetchMock.mock.calls[1][0]).toBe(
+      `${MNG_TEST_BASE_URL}/bulkqueryapi/getStatusChangedShipments/20261208/20261208000000`
+    );
+    await expect(fetchStatusChangedShipments(window, { env })).resolves.toEqual([]);
+  });
+});
+
+describe("statusChangedWindows", () => {
+  it("builds one window per Turkish day, the first from the start time", () => {
+    const windows = statusChangedWindows(
+      new Date("2026-12-06T20:30:00Z"), // 23:30 in Turkey
+      new Date("2026-12-08T09:00:00Z")
+    );
+    expect(windows).toEqual([
+      { statusDate: "20261206", statusDateTime: "20261206233000" },
+      { statusDate: "20261207", statusDateTime: "20261207000000" },
+      { statusDate: "20261208", statusDateTime: "20261208000000" },
+    ]);
   });
 });
 

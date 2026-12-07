@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { orderApi } from "../../../api/orders";
 import AlertBanner from "../../ui/AlertBanner.jsx";
 import LoadingOverlay from "../../ui/LoadingOverlay.jsx";
@@ -99,7 +100,11 @@ function parseOrderError(error, fallback) {
 export default function AdminOrdersPage() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [filters, setFilters] = useState({ status: "", q: "" });
+  const [searchParams] = useSearchParams();
+  // ?q= opens the list filtered (e.g. from a "kargo oluşturulamadı" notification).
+  const urlQuery = searchParams.get("q") || "";
+  const lastUrlQuery = useRef(urlQuery);
+  const [filters, setFilters] = useState({ status: "", q: urlQuery });
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState({ total: 0, pages: 1 });
   const [selectedOrderId, setSelectedOrderId] = useState(null);
@@ -149,6 +154,15 @@ export default function AdminOrdersPage() {
     fetchOrders(1, filters);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters.status]);
+
+  useEffect(() => {
+    if (urlQuery === lastUrlQuery.current) return;
+    lastUrlQuery.current = urlQuery;
+    const next = { status: "", q: urlQuery };
+    setFilters(next);
+    fetchOrders(1, next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urlQuery]);
 
   const onSubmitSearch = (e) => {
     e.preventDefault();

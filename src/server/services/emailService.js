@@ -548,7 +548,13 @@ export async function sendOrderCustomerEmail({ order, user }) {
   });
 }
 
-export async function sendOrderShippedEmail({ order, user, barcode = null, trackingUrl = null }) {
+export async function sendOrderShippedEmail({
+  order,
+  user,
+  barcode = null,
+  trackingUrl = null,
+  manual = false,
+}) {
   const customerEmail = getOrderCustomerEmail(order, user);
   if (!customerEmail) return { ok: false, skipped: true };
 
@@ -560,7 +566,9 @@ export async function sendOrderShippedEmail({ order, user, barcode = null, track
     barcode: barcode || order?.tracking?.barcode,
     trackingUrl: trackingUrl || order?.tracking?.trackingUrl,
   });
-  const trackingNote = tracking.html
+  // A manually registered parcel is not tracked by the sync, so no
+  // follow-up tracking mail is promised.
+  const trackingNote = tracking.html || manual
     ? ""
     : "Kargo takip numaranız, MNG Kargo gönderiyi teslim aldığında ayrıca e-postayla iletilecektir.";
 

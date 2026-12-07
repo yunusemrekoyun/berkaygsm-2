@@ -19,7 +19,10 @@ import {
   buildTrackingUrl,
   createShipment,
   fetchShipmentStatus,
+  fetchStatusChangedShipments,
+  isMngAccessDenied,
   normalizeShipmentRecord,
+  statusChangedWindows,
 } from "./mngKargoService.js";
 import { sendOrderShippedSms } from "./smsService.js";
 
@@ -65,6 +68,7 @@ async function reportShipmentFailure(order, message, deps) {
 const defaultShipmentDeps = () => ({
   Order,
   createShipment,
+  fetchShipmentStatus,
   notifyAlert,
   createShipmentFailedNotification,
 });
@@ -113,10 +117,25 @@ export async function ensureShipmentCreated(order, { now, deps = {} } = {}) {
     };
   }
 
-  try {
-    const shipment = await d.createShipment(claimed);
-    await d.Order.updateOne(
-      { _id: order._id },
+  // A retry, or a create that timed out / returned garbage, may already exist
+  // at MNG under our reference; posting it again would only be refused as a
+  // duplicate, so look it up first.
+  const findExisting = async () => {
+    try {
+      const record = await d.fetchShipmentStatus(order.orderNumber || claimed.orderNumber);
+      return record ? normalizeShipmentRecord(record, String(claimed.orderNumber || "").toUpperCase()) : null;
+    } catch (lookupError) {
+      logger.warn(
+        { orderId, orderNumber: claimed.orderNumber, err: lookupError?.message },
+        "mng: existing shipment lookup failed"
+      );
+      return null;
+    }
+  };
+
+  const recordCreated = (shipment) =>
+    d.Order.updateOne(
+      { _id: order._id, "shipment.status": "pending" },
       {
         $set: {
           "shipment.status": "created",
@@ -138,14 +157,43 @@ export async function ensureShipmentCreated(order, { now, deps = {} } = {}) {
         },
       }
     );
+
+  if (Number(claimed?.shipment?.attempts || 0) > 1) {
+    const existing = await findExisting();
+    if (existing) {
+      logger.info(
+        { orderId, orderNumber: claimed.orderNumber },
+        "mng: shipment already exists, reusing it"
+      );
+      await recordCreated(existing);
+      return { ok: true, created: true };
+    }
+  }
+
+  try {
+    const shipment = await d.createShipment(claimed);
+    await recordCreated(shipment);
     return { ok: true, created: true };
   } catch (error) {
+    if (!(error instanceof MngConfigError)) {
+      const existing = await findExisting();
+      if (existing) {
+        logger.warn(
+          { orderId, orderNumber: claimed.orderNumber, err: error?.message },
+          "mng: create call failed but the shipment exists, reusing it"
+        );
+        await recordCreated(existing);
+        return { ok: true, created: true };
+      }
+    }
     const message =
       error instanceof MngConfigError
         ? error.message
         : String(error?.message || error || "Bilinmeyen hata").slice(0, 500);
+    // Only a still-pending claim is marked failed: the admin may have
+    // recorded a manual shipment meanwhile.
     await d.Order.updateOne(
-      { _id: order._id },
+      { _id: order._id, "shipment.status": "pending" },
       {
         $set: {
           "shipment.status": "failed",
@@ -161,23 +209,42 @@ export async function ensureShipmentCreated(order, { now, deps = {} } = {}) {
 
 /**
  * The admin shipped the parcel without an MNG API record (e.g. created it in
- * the MNG panel after the API failed).
+ * the MNG panel after the API failed). Refused while an API create is still
+ * running.
+ *
+ * @returns {Promise<{ok: boolean, status?: number, error?: string}>}
  */
 export async function markShipmentManual(order, { now, deps = {} } = {}) {
   const d = { ...defaultShipmentDeps(), ...deps };
   const at = nowDate(now);
-  await d.Order.updateOne(
-    { _id: order._id, "shipment.status": { $ne: "created" } },
+  const staleBefore = new Date(at.getTime() - SHIPMENT_PENDING_STALE_MS);
+  const result = await d.Order.updateOne(
+    {
+      _id: order._id,
+      $or: [
+        { "shipment.status": { $nin: ["pending", "created"] } },
+        { "shipment.status": "pending", "shipment.updatedAt": { $lt: staleBefore } },
+      ],
+    },
     {
       $set: {
         "shipment.status": "created",
         "shipment.provider": "manual",
         "shipment.manual": true,
+        "shipment.lastError": "",
         "shipment.updatedAt": at,
         "shipment.createdAt": at,
       },
     }
   );
+  if (result?.matchedCount || result?.modifiedCount) return { ok: true };
+  const current = await d.Order.findById(order._id).select("shipment").lean();
+  if (current?.shipment?.status === "created") return { ok: true };
+  return {
+    ok: false,
+    status: 409,
+    error: "Kargo kaydı şu anda oluşturuluyor. Lütfen biraz sonra tekrar deneyin.",
+  };
 }
 
 /**
@@ -290,6 +357,7 @@ function readPositiveInt(value, fallback) {
 const defaultSyncDeps = () => ({
   Order,
   fetchShipmentStatus,
+  fetchStatusChangedShipments,
   notifyAlert,
   sendTrackingNumberEmail,
   sendOrderDeliveredEmail,
@@ -297,20 +365,58 @@ const defaultSyncDeps = () => ({
   buildReviewLinks,
 });
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+// Orders shipped longer ago than this are no longer polled (a parcel is
+// delivered or returned well within it); the owner gets a daily reminder.
+export const SYNC_LOOKBACK_DAYS = 45;
+// The bulk fallback never reaches further back than this.
+const BULK_LOOKBACK_DAYS = 14;
+// No new MNG call is started when less than this is left of the time budget:
+// one order can take a token call plus a status call (15 s timeout each).
+const CALL_RESERVE_MS = 30_000;
+// Daily stale reminder: only runs that start in this Turkish-time slot check.
+const STALE_CHECK_HOUR_TR = 9;
+
+function isStaleCheckSlot(at) {
+  const tr = new Date(at.getTime() + 3 * 60 * 60 * 1000);
+  return tr.getUTCHours() === STALE_CHECK_HOUR_TR && tr.getUTCMinutes() < 30;
+}
+
+function syncReference(order) {
+  return String(
+    order.tracking?.referenceId || order.shipment?.referenceId || order.orderNumber || ""
+  ).toUpperCase();
+}
+
+function plainTracking(order) {
+  const tracking = order.tracking?.toObject ? order.tracking.toObject() : order.tracking;
+  const set = {};
+  for (const [key, value] of Object.entries(tracking || {})) {
+    set[`tracking.${key}`] = value;
+  }
+  return set;
+}
+
 /**
- * One sync run: every shipped, not yet delivered order is checked, oldest
- * check first, up to `batchSize` orders and `timeBudgetMs`. Running it again
- * is harmless: mails and SMS are sent once, completed orders drop out.
+ * One sync run: every shipped, not yet delivered order of the last
+ * SYNC_LOOKBACK_DAYS is checked, oldest check first, up to `batchSize`
+ * orders and `timeBudgetMs`. Running it again is harmless: mails and SMS are
+ * sent once, completed orders drop out.
+ *
+ * Status comes from the per-shipment query; if the API client is refused
+ * there (401/403) the run switches to the bulk "status changed" query.
  */
 export async function syncShippedOrders({
   env = process.env,
   batchSize = readPositiveInt(env.MNG_SYNC_BATCH_SIZE, 25),
-  timeBudgetMs = readPositiveInt(env.MNG_SYNC_TIME_BUDGET_MS, 60_000),
+  timeBudgetMs = readPositiveInt(env.MNG_SYNC_TIME_BUDGET_MS, 55_000),
+  callReserveMs = CALL_RESERVE_MS,
   clock = () => Date.now(),
   deps = {},
 } = {}) {
   const d = { ...defaultSyncDeps(), ...deps };
   const startedAt = clock();
+  const startDate = new Date(startedAt);
   const summary = {
     checked: 0,
     updated: 0,
@@ -318,29 +424,100 @@ export async function syncShippedOrders({
     trackingNumbers: 0,
     delivered: 0,
     completed: 0,
+    skipped: 0,
     errors: 0,
     remaining: 0,
+    mode: "single",
     aborted: null,
   };
+  const outOfTime = () => clock() - startedAt > Math.max(0, timeBudgetMs - callReserveMs);
 
-  const filter = { status: "shipped", "tracking.deliveredAt": null };
+  const lookbackStart = new Date(startedAt - SYNC_LOOKBACK_DAYS * DAY_MS);
+  const base = { status: "shipped", "tracking.deliveredAt": null };
+  const filter = {
+    ...base,
+    $or: [
+      { "tracking.shippedAt": { $gte: lookbackStart } },
+      { "tracking.shippedAt": null, createdAt: { $gte: lookbackStart } },
+    ],
+  };
   const orders = await d.Order.find(filter)
     .sort({ "tracking.lastSyncedAt": 1, createdAt: 1 })
     .limit(batchSize)
     .populate("user", "firstName lastName email phone");
 
+  if (isStaleCheckSlot(startDate) && d.Order.countDocuments) {
+    try {
+      const stale = await d.Order.countDocuments({
+        ...base,
+        $nor: filter.$or,
+      });
+      if (stale > 0) {
+        void d.notifyAlert({
+          level: "warning",
+          title: "Teslim bilgisi gelmeyen eski kargolar",
+          details: `${stale} sipariş ${SYNC_LOOKBACK_DAYS} günden uzun süredir "Kargoda" durumunda; MNG senkronu bunları artık sorgulamıyor. Sipariş durumlarını elle güncelleyin.`,
+          dedupeKey: "mng-sync:stale",
+        });
+      }
+    } catch (error) {
+      logger.warn({ err: error?.message }, "mng-sync: stale count failed");
+    }
+  }
+
+  // Bulk fallback: records by reference, loaded once per run when needed.
+  let bulkRecords = null;
+  const loadBulkRecords = async () => {
+    const oldest = orders.reduce((min, order) => {
+      const at = order.tracking?.shippedAt || order.createdAt;
+      const time = at ? new Date(at).getTime() : startedAt;
+      return Number.isFinite(time) && time < min ? time : min;
+    }, startedAt);
+    const since = new Date(Math.max(oldest, startedAt - BULK_LOOKBACK_DAYS * DAY_MS));
+    const records = new Map();
+    for (const window of statusChangedWindows(since, startDate)) {
+      if (outOfTime()) {
+        summary.aborted = "time_budget";
+        break;
+      }
+      const list = await d.fetchStatusChangedShipments(window, { env });
+      // Windows run oldest first, so a later change overwrites an earlier one.
+      for (const raw of list) {
+        const ref = normalizeShipmentRecord(raw).referenceId;
+        if (ref) records.set(ref.toUpperCase(), raw);
+      }
+    }
+    return records;
+  };
+
+  const lookup = async (referenceId) => {
+    if (summary.mode === "single") {
+      try {
+        return await d.fetchShipmentStatus(referenceId, { env });
+      } catch (error) {
+        if (!isMngAccessDenied(error)) throw error;
+        logger.warn(
+          { status: error.status },
+          "mng-sync: status query refused, switching to the bulk query"
+        );
+        summary.mode = "bulk";
+      }
+    }
+    if (!bulkRecords) bulkRecords = await loadBulkRecords();
+    return bulkRecords.get(referenceId) || null;
+  };
+
   let consecutiveErrors = 0;
   for (const order of orders) {
-    if (clock() - startedAt > timeBudgetMs) {
+    if (outOfTime() || summary.aborted === "time_budget") {
       summary.aborted = "time_budget";
       break;
     }
     summary.checked += 1;
-    const referenceId =
-      order.tracking?.referenceId || order.shipment?.referenceId || order.orderNumber;
+    const referenceId = syncReference(order);
 
     try {
-      const record = await d.fetchShipmentStatus(referenceId, { env });
+      const record = await lookup(referenceId);
       consecutiveErrors = 0;
       const now = new Date(clock());
 
@@ -354,8 +531,21 @@ export async function syncShippedOrders({
         now,
         env,
       });
-      order.markModified?.("tracking");
-      await order.save();
+      // Conditional write: an admin may have changed the order (e.g.
+      // cancelled it) while MNG was being asked.
+      const written = await d.Order.updateOne(
+        { _id: order._id, status: "shipped" },
+        {
+          $set: {
+            ...plainTracking(order),
+            ...(change.completedNow ? { status: "completed" } : {}),
+          },
+        }
+      );
+      if (!written?.matchedCount) {
+        summary.skipped += 1;
+        continue;
+      }
       summary.updated += 1;
 
       if (change.statusChanged && PROBLEM_STATUS_CODES.has(change.statusCode)) {
@@ -423,7 +613,8 @@ export async function syncShippedOrders({
         { _id: order._id },
         { $set: { "tracking.lastSyncedAt": new Date(clock()) } }
       ).catch(() => {});
-      if (consecutiveErrors >= MAX_CONSECUTIVE_SYNC_ERRORS) {
+      // In bulk mode the shared query failed: every other order would too.
+      if (consecutiveErrors >= MAX_CONSECUTIVE_SYNC_ERRORS || summary.mode === "bulk") {
         summary.aborted = "errors";
         break;
       }
