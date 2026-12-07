@@ -1,0 +1,15 @@
+[Unit]
+Description=Send the CepLife monthly report e-mail
+Wants=network-online.target
+After=network-online.target
+OnFailure=ceplife-monitor-failure@%n.service
+# Up to 4 tries, 30 minutes apart, before the failure mail.
+StartLimitIntervalSec=4h
+StartLimitBurst=4
+
+[Service]
+Type=oneshot
+ExecStart=/opt/ceplife-ops/monitor/ceplife-monthly-report.sh
+Restart=on-failure
+RestartSec=30min
+TimeoutStartSec=5min

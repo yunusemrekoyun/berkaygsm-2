@@ -1,0 +1,6 @@
+[Unit]
+Description=Mail an alert when %i fails
+
+[Service]
+Type=oneshot
+ExecStart=/opt/ceplife-ops/monitor/notify-failure.sh %i

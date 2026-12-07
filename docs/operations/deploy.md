@@ -55,6 +55,58 @@ npm run deploy -- --status
 - Media (`/srv/ceplife/media`) and tmp are bind mounts. The container runs as
   the host `ceplife` user (999:988), so files keep their owner. nginx serves
   `media.ceplife.com` straight from disk, except `/private/`.
+- Alerts, reports and cron (all optional; nothing breaks when unset):
+  - `ALERT_EMAIL`: developer address (comma separated list allowed) for
+    operational alerts from the app and from the host monitor. Unset: no
+    alert mails.
+  - `ALERT_MAX_PER_HOUR` (default 20): cap on app alerts per hour; the same
+    alert is sent at most once per 10 minutes.
+  - `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID`: optional second alert channel.
+  - `APP_ENV_NAME`: optional tag in alert subjects (for example `staging`).
+  - `REPORT_EMAIL_CC`: copy of the monthly report (it goes to
+    `MAIL_ADMIN_INBOX`).
+  - `CRON_SECRET`: bearer token for `/api/cron/*`; falls back to
+    `MNG_CRON_SECRET`. Unset: the monthly report endpoint refuses every call.
+  - Host monitor thresholds: `MONITOR_DISK_PERCENT` (85),
+    `MONITOR_MIN_AVAILABLE_MB` (300), `MONITOR_BACKUP_MAX_AGE_HOURS` (30),
+    `MONITOR_TLS_MIN_DAYS` (14).
+  - `SENTRY_DSN` is no longer read.
+
+## Monitoring
+
+Three layers, all mailing `ALERT_EMAIL`:
+
+1. **App alerts** (`src/server/services/alertService.js`): unhandled server
+   errors and 5xx responses (including failed payment starts), payments parked
+   for manual review and orphan payments, database connect failures and
+   repeated disconnects (3 in 10 minutes), a failed monthly report. Code that
+   calls outside services reports failures with `notifyIntegrationFailure`
+   (MNG, SMS). A broken SMTP account cannot mail about itself: `sendEmail`
+   logs `Mail send failed`, and the host monitor watches for that line.
+2. **Host monitor** (`ops/monitor`, install with `bash ops/monitor/install.sh`
+   as root): every 5 minutes checks `/api/health` (alert after 2 failed runs
+   in a row), the active container (stopped, or restarted without a deploy),
+   disk above 85 %, available memory below 300 MB, last backup older than
+   30 hours, TLS certificate expiring within 14 days, and 2 or more
+   `Mail send failed` lines since the last run. One mail per problem, again
+   every 6 hours while it lasts, and a "DÜZELDİ" mail when it is over. Its
+   mails go through the same Gmail account with curl, so when that account is
+   broken the mail-failure alert only reaches `journalctl -u ceplife-monitor`.
+   State: `/var/lib/ceplife-monitor`.
+   The same install adds `ceplife-monthly-report.timer` (1st of the month,
+   09:00 Europe/Istanbul), which calls `/api/cron/monthly-report`. The report
+   is sent once per month; `?force=1` sends it again, `?preview=1` returns the
+   HTML without sending, `?period=YYYY-MM` picks another month. By hand:
+   `/opt/ceplife-ops/monitor/ceplife-monthly-report.sh [force]`.
+3. **Outside check (recommended, set up by hand):** the host monitor cannot
+   report a server that is down. Add a free external uptime check (for
+   example UptimeRobot, 5-minute keyword monitor) on
+   `https://www.ceplife.com/api/health` looking for `"ok":true`, alerting the
+   same address.
+
+nginx access logs use the `ceplife_timed` format
+(`ops/nginx/ceplife-log-format.conf`, installed in `/etc/nginx/conf.d/`):
+host, total time (`rt=`) and time spent in the app (`urt=`).
 
 ## One-time server setup
 

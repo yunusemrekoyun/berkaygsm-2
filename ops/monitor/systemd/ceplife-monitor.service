@@ -1,0 +1,10 @@
+[Unit]
+Description=CepLife host monitor (health, container, disk, memory, backup, TLS, mail)
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/ceplife-ops/monitor/ceplife-monitor.sh
+TimeoutStartSec=4min
+Nice=5
