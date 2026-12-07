@@ -9,6 +9,7 @@ import {
 } from "../../config/siteContact.js";
 import { logger } from "../utils/logger.js";
 import { buildOrderLegalAttachments } from "./mail/orderContract.js";
+import { buildTrackingBlock } from "./mail/orderStatus.js";
 
 let cachedTransporter = null;
 
@@ -579,7 +580,13 @@ export async function sendOrderCustomerEmail({ order, user }) {
   });
 }
 
-export async function sendOrderShippedEmail({ order, user }) {
+export async function sendOrderShippedEmail({
+  order,
+  user,
+  barcode = null,
+  trackingUrl = null,
+  manual = false,
+}) {
   const customerEmail = getOrderCustomerEmail(order, user);
   if (!customerEmail) return { ok: false, skipped: true };
 
@@ -587,6 +594,15 @@ export async function sendOrderShippedEmail({ order, user }) {
   const orderAddress = getOrderAddress(order);
   const orderStatus = getOrderStatusLabel(order);
   const subject = `Siparişiniz kargoya verildi: ${order?.orderNumber || "CepLife"}`;
+  const tracking = buildTrackingBlock({
+    barcode: barcode || order?.tracking?.barcode,
+    trackingUrl: trackingUrl || order?.tracking?.trackingUrl,
+  });
+  // A manually registered parcel is not tracked by the sync, so no
+  // follow-up tracking mail is promised.
+  const trackingNote = tracking.html || manual
+    ? ""
+    : "Kargo takip numaranız, MNG Kargo gönderiyi teslim aldığında ayrıca e-postayla iletilecektir.";
 
   const bodyHtml = `
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:22px">
@@ -619,7 +635,9 @@ export async function sendOrderShippedEmail({ order, user }) {
           <div style="padding:22px;border:1px solid ${BRAND_BORDER};border-radius:20px;background:#ffffff">
             <div style="padding:16px 18px;border-radius:18px;background:${BRAND_SURFACE};border:1px solid ${BRAND_BORDER};font-size:14px;line-height:1.8;color:#334155">
               Siparişiniz kargoya verildi. Teslimat sürecinde olası sorularınız için bize ulaşabilirsiniz.
+              ${trackingNote ? `<div style="margin-top:8px">${escapeHtml(trackingNote)}</div>` : ""}
             </div>
+            ${tracking.html}
 
             <h2 style="margin:20px 0 14px;font-size:18px;color:${BRAND_COLOR}">Sipariş özeti</h2>
             <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #e0f2fe;border-radius:16px;overflow:hidden">
@@ -696,6 +714,8 @@ export async function sendOrderShippedEmail({ order, user }) {
     `${order?.orderNumber || ""} numaralı siparişiniz kargoya verildi.`,
     `Durum: ${orderStatus}`,
     `Sipariş tarihi: ${formatDate(order?.createdAt || new Date())}`,
+    "",
+    tracking.text || trackingNote,
     "",
     "Ürünler:",
     formatOrderItemsText(order?.items),

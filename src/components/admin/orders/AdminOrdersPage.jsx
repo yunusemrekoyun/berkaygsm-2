@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { orderApi } from "../../../api/orders";
 import AlertBanner from "../../ui/AlertBanner.jsx";
 import LoadingOverlay from "../../ui/LoadingOverlay.jsx";
@@ -16,6 +17,8 @@ import {
 import OrderDetailsModal from "../../orders/OrderDetailsModal";
 import OrderInvoiceModal from "../../orders/OrderInvoiceModal";
 import CustomerReceiptDesigner from "./CustomerReceiptDesigner.jsx";
+import { useOrderStatusChange } from "./useOrderStatusChange.jsx";
+import { getAllowedNextStatuses } from "../../../utils/orderStatusTransitions.js";
 
 const STATUS_OPTIONS = [
   { value: "", label: "Tümü" },
@@ -97,7 +100,11 @@ function parseOrderError(error, fallback) {
 export default function AdminOrdersPage() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [filters, setFilters] = useState({ status: "", q: "" });
+  const [searchParams] = useSearchParams();
+  // ?q= opens the list filtered (e.g. from a "kargo oluşturulamadı" notification).
+  const urlQuery = searchParams.get("q") || "";
+  const lastUrlQuery = useRef(urlQuery);
+  const [filters, setFilters] = useState({ status: "", q: urlQuery });
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState({ total: 0, pages: 1 });
   const [selectedOrderId, setSelectedOrderId] = useState(null);
@@ -108,6 +115,18 @@ export default function AdminOrdersPage() {
   const [banner, setBanner] = useState(null);
   const [showCustomerReceiptDesigner, setShowCustomerReceiptDesigner] = useState(false);
   const invoiceInputRef = useRef(null);
+  const changeOrderStatus = useOrderStatusChange();
+
+  const applyUpdatedOrder = (updated) => {
+    if (!updated) return;
+    setOrders((prev) =>
+      prev.map((order) =>
+        order.id === updated.id || order.orderNumber === updated.orderNumber
+          ? mergeOrderForList(order, updated)
+          : order
+      )
+    );
+  };
 
   const fetchOrders = async (nextPage = page, nextFilters = filters) => {
     setLoading(true);
@@ -136,6 +155,15 @@ export default function AdminOrdersPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters.status]);
 
+  useEffect(() => {
+    if (urlQuery === lastUrlQuery.current) return;
+    lastUrlQuery.current = urlQuery;
+    const next = { status: "", q: urlQuery };
+    setFilters(next);
+    fetchOrders(1, next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [urlQuery]);
+
   const onSubmitSearch = (e) => {
     e.preventDefault();
     fetchOrders(1, filters);
@@ -145,26 +173,18 @@ export default function AdminOrdersPage() {
     fetchOrders(page, filters);
   };
 
-  const onStatusChange = async (orderId, nextStatus) => {
-    if (!nextStatus) return;
-    setBusyOrderId(orderId);
+  const onStatusChange = async (order, nextStatus) => {
+    if (!order?.id || !nextStatus || busyOrderId) return;
+    setBusyOrderId(order.id);
     try {
-      const updated = await orderApi.adminUpdateStatus(orderId, {
-        status: nextStatus,
-      });
-      setOrders((prev) =>
-        prev.map((order) =>
-          order.id === updated.id || order.orderNumber === updated.orderNumber
-            ? mergeOrderForList(order, updated)
-            : order
-        )
+      const result = await changeOrderStatus(order, nextStatus);
+      if (!result) return;
+      applyUpdatedOrder(result.order);
+      setBanner(
+        result.error
+          ? { variant: "danger", message: result.error }
+          : { variant: "success", message: "Sipariş durumu güncellendi" }
       );
-      setBanner({ variant: "success", message: "Sipariş durumu güncellendi" });
-    } catch (error) {
-      setBanner({
-        variant: "danger",
-        message: error?.message || "Durum güncellenemedi",
-      });
     } finally {
       setBusyOrderId(null);
     }
@@ -444,17 +464,36 @@ export default function AdminOrdersPage() {
                       <td className="px-4 py-3 align-top" data-label="Durum">
                         <div className="flex flex-col gap-2">
                           <StatusBadge status={order.status} />
+                          {order.shipment?.status === "failed" ? (
+                            <button
+                              type="button"
+                              onClick={() => setSelectedOrderId(order.id)}
+                              className="text-left text-xs font-semibold text-rose-600 hover:underline"
+                              title={order.shipment.lastError || ""}
+                            >
+                              Kargo kaydı oluşturulamadı
+                            </button>
+                          ) : null}
                           <select
                             className="rounded-full border border-[var(--color-border-admin)] bg-[var(--color-bg-admin)] px-2 py-1 text-xs"
                             value={order.status}
                             disabled={busyOrderId === order.id}
                             onChange={(e) =>
-                              onStatusChange(order.id, e.target.value)
+                              onStatusChange(order, e.target.value)
                             }
                           >
                             {STATUS_OPTIONS.filter((opt) => opt.value).map(
                               (opt) => (
-                                <option key={opt.value} value={opt.value}>
+                                <option
+                                  key={opt.value}
+                                  value={opt.value}
+                                  disabled={
+                                    opt.value !== order.status &&
+                                    !getAllowedNextStatuses(order.status).includes(
+                                      opt.value
+                                    )
+                                  }
+                                >
                                   {opt.label}
                                 </option>
                               )
@@ -527,6 +566,7 @@ export default function AdminOrdersPage() {
         <OrderDetailsModal
           orderId={selectedOrderId}
           onClose={() => setSelectedOrderId(null)}
+          onOrderUpdated={applyUpdatedOrder}
           admin
         />
       )}

@@ -1,0 +1,10 @@
+[Unit]
+Description=CepLife MNG shipment status sync every 30 minutes
+
+[Timer]
+OnCalendar=*-*-* *:00/30:00
+RandomizedDelaySec=120
+Persistent=false
+
+[Install]
+WantedBy=timers.target

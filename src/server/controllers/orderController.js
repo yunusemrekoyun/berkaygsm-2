@@ -43,7 +43,14 @@ import { maybeCreateLowStockNotification } from "../services/adminNotificationSe
 import {
   sendOrderShippedEmail,
 } from "../services/emailService.js";
-import { createShipment } from "../services/mngKargoService.js";
+import { sendOrderCancelledEmail } from "../services/mail/orderStatus.js";
+import {
+  ensureShipmentCreated,
+  markShipmentManual,
+  sendOnce,
+} from "../services/orderShipmentService.js";
+import { getTransitionError } from "../../utils/orderStatusTransitions.js";
+import { logger } from "../utils/logger.js";
 import {
   buildOrderCouponContext,
   buildOrderStockUsageEntries,
@@ -320,6 +327,20 @@ function shapeOrder(doc, printJob = null) {
           lastSyncedAt: doc.tracking.lastSyncedAt || null,
         }
       : null,
+    // Admin only (removed in shapeCustomerOrder): MNG creation state.
+    shipment: doc.shipment?.status
+      ? {
+          status: doc.shipment.status,
+          provider: doc.shipment.provider || "mng",
+          manual: doc.shipment.manual === true,
+          referenceId: doc.shipment.referenceId || null,
+          shipmentId: doc.shipment.shipmentId || null,
+          lastError: doc.shipment.lastError || "",
+          attempts: Number(doc.shipment.attempts || 0),
+          createdAt: doc.shipment.createdAt || null,
+          updatedAt: doc.shipment.updatedAt || null,
+        }
+      : null,
     printJob: shapePrintJob(printJob || doc.printJob || null),
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
@@ -331,6 +352,7 @@ function shapeCustomerOrder(doc) {
   if (!shaped) return shaped;
   delete shaped.printJob;
   delete shaped.invoicePdf;
+  delete shaped.shipment;
   return shaped;
 }
 
@@ -2447,10 +2469,116 @@ export async function openOrderInvoicePdf(req, res) {
   }
 }
 
+/**
+ * Throws unless `order` may move to `nextStatus`. `expectedStatus` is the
+ * status the admin saw; a mismatch means someone else changed it meanwhile.
+ */
+function assertStatusChange(order, nextStatus, expectedStatus) {
+  const current = String(order?.status || "").toLowerCase();
+  if (expectedStatus !== undefined && expectedStatus !== null && expectedStatus !== "") {
+    if (String(expectedStatus).toLowerCase() !== current) {
+      fail(409, "Sipariş durumu bu arada değişmiş. Listeyi yenileyip tekrar deneyin.", {
+        code: "STATUS_CHANGED",
+      });
+    }
+  }
+  const transitionError = getTransitionError(current, nextStatus);
+  if (transitionError) {
+    fail(409, transitionError, { code: "INVALID_TRANSITION" });
+  }
+}
+
+async function loadAdminOrderPayload(orderId) {
+  const order = await Order.findById(orderId).populate(
+    "user",
+    "firstName lastName email phone"
+  );
+  if (!order) return null;
+  const printJob = await findLatestPrintJobForOrder(order._id);
+  return shapeOrder(order, printJob);
+}
+
+/**
+ * Before an order becomes "shipped" it needs an MNG shipment (or the admin's
+ * explicit "shipped without MNG" choice). Returns an error payload when the
+ * shipment could not be created; the order status is then left unchanged.
+ */
+async function prepareShipmentForStatusChange(order, shipmentMode) {
+  const result =
+    shipmentMode === "manual"
+      ? await markShipmentManual(order)
+      : await ensureShipmentCreated(order);
+  if (result.ok) return null;
+  const pending = result.status === 409;
+  return {
+    status: pending ? 409 : 422,
+    body: {
+      message: pending
+        ? result.error
+        : `Kargo kaydı oluşturulamadı, sipariş durumu değiştirilmedi. ${result.error}`,
+      code: pending ? "SHIPMENT_PENDING" : "SHIPMENT_FAILED",
+      order: await loadAdminOrderPayload(order._id),
+    },
+  };
+}
+
+/** Customer e-mails after a committed status change; each is sent once. */
+async function sendStatusChangeNotifications(order, { previousStatus }) {
+  const status = String(order.status || "").toLowerCase();
+  if (status === previousStatus) return;
+  const user = order.user && typeof order.user === "object" ? order.user : null;
+
+  if (status === "shipped") {
+    if (!order.tracking?.shippedAt) {
+      await Order.updateOne(
+        { _id: order._id },
+        { $set: { "tracking.shippedAt": new Date() } }
+      );
+    }
+    await sendOnce(order, "shippedAt", () =>
+      sendOrderShippedEmail({
+        order,
+        user,
+        barcode: order.tracking?.barcode,
+        trackingUrl: order.tracking?.trackingUrl,
+        manual: order.shipment?.manual === true,
+      })
+    );
+  }
+
+  if (status === "cancelled") {
+    await sendOnce(order, "cancelledAt", () => sendOrderCancelledEmail({ order, user }));
+  }
+}
+
 /** Admin: PATCH /api/orders/:id/status */
 export async function updateOrderStatus(req, res) {
   try {
-    const { status, paymentMethod, paymentTxnId, markPaid } = req.body || {};
+    const {
+      status,
+      paymentMethod,
+      paymentTxnId,
+      markPaid,
+      fromStatus,
+      shipmentMode,
+    } = req.body || {};
+    const nextStatusRaw =
+      status !== undefined ? String(status).toLowerCase() : undefined;
+
+    if (nextStatusRaw !== undefined) {
+      const current = await findOrderByIdOrNumber(req.params.id);
+      if (!current) {
+        fail(404, "Sipariş bulunamadı");
+      }
+      assertStatusChange(current, nextStatusRaw, fromStatus);
+      if (nextStatusRaw === "shipped") {
+        const shipmentError = await prepareShipmentForStatusChange(current, shipmentMode);
+        if (shipmentError) {
+          return res.status(shipmentError.status).json(shipmentError.body);
+        }
+      }
+    }
+
     const updateResult = await runInMongoTransaction(async (session, tx) => {
       const order = await findOrderByIdOrNumber(req.params.id, session);
       if (!order) {
@@ -2460,13 +2588,14 @@ export async function updateOrderStatus(req, res) {
       const rollbackSteps = [];
       const accountingState = deriveOrderAccountingState(order);
       const previousStatus = String(order.status || "").toLowerCase();
-      const nextStatusRaw =
-        status !== undefined ? String(status).toLowerCase() : undefined;
 
       if (nextStatusRaw !== undefined) {
-        const allowed = ["pending", "paid", "shipped", "completed", "cancelled"];
-        if (!allowed.includes(nextStatusRaw)) {
-          fail(400, "Geçersiz durum");
+        // Re-checked on the fresh copy: a parallel request may have won.
+        assertStatusChange(order, nextStatusRaw, fromStatus);
+        if (nextStatusRaw === "shipped" && order.shipment?.status !== "created") {
+          fail(409, "Kargo kaydı bulunamadı. Lütfen tekrar deneyin.", {
+            code: "SHIPMENT_MISSING",
+          });
         }
         order.status = nextStatusRaw;
       }
@@ -2608,10 +2737,13 @@ export async function updateOrderStatus(req, res) {
             try {
               await rollbackSteps[index]();
             } catch (rollbackError) {
-              console.error("Failed to rollback order status side effects", {
-                orderId: order._id?.toString?.() || "",
-                error: rollbackError?.message || rollbackError,
-              });
+              logger.error(
+                {
+                  orderId: order._id?.toString?.() || "",
+                  err: rollbackError?.message || String(rollbackError),
+                },
+                "order status: rollback of side effects failed"
+              );
             }
           }
         }
@@ -2621,12 +2753,7 @@ export async function updateOrderStatus(req, res) {
       await syncOrderPrintJobsSafely(order, { session });
       return {
         orderId: order._id?.toString?.() || "",
-        shouldSendShippedEmail:
-          previousStatus !== "shipped" &&
-          String(order.status || "").toLowerCase() === "shipped",
-        shouldCreateMngShipment:
-          previousStatus !== "shipped" &&
-          String(order.status || "").toLowerCase() === "shipped",
+        previousStatus,
       };
     });
 
@@ -2636,53 +2763,28 @@ export async function updateOrderStatus(req, res) {
     );
     if (!order) return res.status(404).json({ message: "Sipariş bulunamadı" });
 
-    if (updateResult?.shouldCreateMngShipment) {
-      try {
-        const shipment = await createShipment(order);
-        order.tracking = {
-          provider: "mng",
-          barcode: shipment.barcode || null,
-          trackingUrl: shipment.trackingUrl || null,
-          shipmentId: shipment.shipmentId || null,
-          referenceId: shipment.referenceId || null,
-          statusCode: 1,
-          statusLabel: "Gönderi Hazırlandı",
-          estimatedDeliveryDate: shipment.estimatedDeliveryDate || null,
-          shippedAt: new Date(),
-          deliveredAt: null,
-          lastSyncedAt: new Date(),
-        };
-        await order.save();
-      } catch (mngError) {
-        // MNG hatası siparişi engellemez — sadece loglanır
-        console.error("MNG kargo oluşturma hatası:", {
-          orderId: order._id?.toString?.(),
-          orderNumber: order.orderNumber,
-          error: mngError?.message || mngError,
-        });
-      }
+    try {
+      await sendStatusChangeNotifications(order, {
+        previousStatus: updateResult.previousStatus,
+      });
+    } catch (notifyError) {
+      logger.error(
+        { orderId: order._id?.toString?.(), err: notifyError?.message },
+        "order status: customer notification failed"
+      );
     }
 
-    if (updateResult?.shouldSendShippedEmail) {
-      await Promise.allSettled([
-        sendOrderShippedEmail({
-          order,
-          user:
-            order.user && typeof order.user === "object" ? order.user : null,
-        }),
-      ]);
-    }
-
-    const printJob = await findLatestPrintJobForOrder(order._id);
-    res.json({ order: shapeOrder(order, printJob) });
+    res.json({ order: await loadAdminOrderPayload(order._id) });
   } catch (error) {
     if (error?.status) {
       const payload = { message: error.message || "Sipariş güncellenemedi" };
+      if (error.code) payload.code = error.code;
       if (error.extra || error.details) {
         payload.details = error.extra || error.details;
       }
       return res.status(error.status).json(payload);
     }
+    logger.error({ err: error?.message || String(error) }, "order status: update failed");
     res.status(500).json({ message: error.message || "Sipariş güncellenemedi" });
   }
 }

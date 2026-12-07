@@ -1,0 +1,10 @@
+[Unit]
+Description=CepLife MNG shipment status sync
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/ceplife-ops/cron/ceplife-mng-sync.sh
+TimeoutStartSec=5min
+StateDirectory=ceplife-ops

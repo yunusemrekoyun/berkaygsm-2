@@ -13,16 +13,26 @@ function digest(value) {
   return createHash("sha256").update(String(value)).digest();
 }
 
-/**
- * @param {string|null|undefined} authorizationHeader
- * @returns {boolean}
- */
-export function isCronAuthorized(authorizationHeader, env = process.env) {
-  const secret = getCronSecret(env);
-  if (!secret) return false;
-  const token = String(authorizationHeader || "")
+function bearerToken(authorizationHeader) {
+  return String(authorizationHeader || "")
     .replace(/^Bearer\s+/i, "")
     .trim();
-  if (!token) return false;
-  return timingSafeEqual(digest(token), digest(secret));
+}
+
+/**
+ * @returns {{ok: true} | {ok: false, status: number, reason: string}}
+ */
+export function authorizeCronRequest(authorizationHeader, env = process.env) {
+  const secret = getCronSecret(env);
+  if (!secret) return { ok: false, status: 503, reason: "not_configured" };
+  const token = bearerToken(authorizationHeader);
+  if (!token || !timingSafeEqual(digest(token), digest(secret))) {
+    return { ok: false, status: 401, reason: "unauthorized" };
+  }
+  return { ok: true };
+}
+
+/** Boolean form of authorizeCronRequest. */
+export function isCronAuthorized(authorizationHeader, env = process.env) {
+  return authorizeCronRequest(authorizationHeader, env).ok;
 }
