@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Loader2, MailWarning, Power, ShieldAlert } from "lucide-react";
 import { siteModeApi } from "../../../api/siteMode.js";
+import AdminModal from "../common/AdminModal.jsx";
 
 function formatDate(value) {
   if (!value) return "—";
@@ -19,6 +20,7 @@ export default function MaintenanceModeSettingsCard() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [confirmOpen, setConfirmOpen] = useState(false);
 
   useEffect(() => {
     let mounted = true;
@@ -40,17 +42,28 @@ export default function MaintenanceModeSettingsCard() {
 
   const enabled = !!siteMode?.maintenanceModeEnabled;
 
-  const handleToggle = async () => {
+  const recipientCount = siteMode?.announcementRecipientCount;
+  const recipientText =
+    typeof recipientCount === "number"
+      ? `${recipientCount} kayıtlı kullanıcıya`
+      : "Duyuru e-postalarını kapatmamış tüm kayıtlı kullanıcılara";
+
+  const handleToggle = async ({ notifyUsers }) => {
+    setConfirmOpen(false);
     setSaving(true);
     setError("");
     setMessage("");
     try {
-      const next = await siteModeApi.updateManage(!enabled);
-      setSiteMode(next);
+      const next = await siteModeApi.updateManage(!enabled, { notifyUsers });
+      setSiteMode((prev) => ({
+        ...next,
+        announcementRecipientCount: prev?.announcementRecipientCount ?? null,
+      }));
+      const stateText = !enabled ? "Tatil modu açıldı." : "Tatil modu kapatıldı.";
       setMessage(
-        !enabled
-          ? "Tatil modu açıldı. Duyuru mailleri sıraya alındı."
-          : "Tatil modu kapatıldı. Açılış mailleri sıraya alındı."
+        notifyUsers
+          ? `${stateText} Kullanıcılara bilgilendirme e-postası gönderildi.`
+          : `${stateText} Kullanıcılara e-posta gönderilmedi.`
       );
     } catch (err) {
       setError(err?.message || "Tatil modu güncellenemedi");
@@ -70,7 +83,7 @@ export default function MaintenanceModeSettingsCard() {
             Tatil Modu
           </h3>
           <p className="text-xs text-[var(--color-text-admin-muted)]">
-            Public mağazayı bakım ekranına alır ve abone kullanıcılara duyuru gönderir.
+            Mağazayı bakım ekranına alır; isterseniz kayıtlı kullanıcılara duyuru gönderir.
           </p>
         </div>
       </header>
@@ -145,7 +158,7 @@ export default function MaintenanceModeSettingsCard() {
         <footer className="mt-6 border-t border-[var(--color-border-admin)]/60 pt-3">
           <button
             type="button"
-            onClick={handleToggle}
+            onClick={() => setConfirmOpen(true)}
             disabled={loading || saving}
             className={[
               "inline-flex w-full items-center justify-center gap-2 rounded-full px-4 py-2 text-xs font-semibold",
@@ -160,6 +173,53 @@ export default function MaintenanceModeSettingsCard() {
           </button>
         </footer>
       </div>
+
+      <AdminModal
+        open={confirmOpen}
+        onClose={() => setConfirmOpen(false)}
+        widthClass="max-w-lg"
+        title={enabled ? "Tatil modunu kapat" : "Tatil modunu aç"}
+        description={
+          enabled
+            ? "Mağaza tekrar normal şekilde yayına alınacak."
+            : "Mağaza ziyaretçilere bakım ekranı gösterecek; sipariş alınamayacak."
+        }
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setConfirmOpen(false)}
+              className="rounded-full border border-[var(--color-border-admin)] px-4 py-2 text-xs font-semibold hover:bg-[var(--color-bg-hover)]"
+            >
+              Vazgeç
+            </button>
+            <button
+              type="button"
+              onClick={() => handleToggle({ notifyUsers: false })}
+              className="rounded-full border border-[var(--color-border-admin)] px-4 py-2 text-xs font-semibold hover:bg-[var(--color-bg-hover)]"
+            >
+              E-posta göndermeden {enabled ? "kapat" : "aç"}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleToggle({ notifyUsers: true })}
+              className="rounded-full bg-[var(--color-text-admin)] px-4 py-2 text-xs font-semibold text-[var(--color-bg-admin)] hover:opacity-90"
+            >
+              {enabled ? "Kapat" : "Aç"} ve e-posta gönder
+            </button>
+          </>
+        }
+      >
+        <p className="text-sm text-[var(--color-text-admin)]">
+          {recipientText}{" "}
+          {enabled
+            ? "mağazanın yeniden açıldığını bildiren bir e-posta gönderilecek."
+            : "mağazanın geçici olarak kapandığını bildiren bir e-posta gönderilecek."}
+        </p>
+        <p className="mt-2 text-xs text-[var(--color-text-admin-muted)]">
+          Kısa süreli bir kapatma veya deneme için &quot;E-posta göndermeden&quot; seçeneğini kullanın.
+        </p>
+      </AdminModal>
     </section>
   );
 }

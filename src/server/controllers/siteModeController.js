@@ -1,13 +1,11 @@
 import User from "../models/User.js";
 import {
-  dispatchMaintenanceAnnouncement,
+  countAnnouncementRecipients,
   getSiteModeConfig,
   shapeSiteModeConfig,
+  updateSiteMode,
 } from "../services/siteModeService.js";
-import {
-  assertMaintenanceAnnouncementSecretConfigured,
-  verifyMaintenanceAnnouncementUnsubscribeToken,
-} from "../utils/maintenanceAnnouncementTokens.js";
+import { verifyMaintenanceAnnouncementUnsubscribeToken } from "../utils/maintenanceAnnouncementTokens.js";
 
 function parseBooleanLike(value, fallback = false) {
   if (value === undefined || value === null) return fallback;
@@ -46,8 +44,16 @@ function htmlPage({ title, body }) {
 
 export async function getSiteModeManage(req, res) {
   try {
-    const config = await getSiteModeConfig();
-    res.json({ siteMode: shapeSiteModeConfig(config) });
+    const [config, announcementRecipientCount] = await Promise.all([
+      getSiteModeConfig(),
+      countAnnouncementRecipients().catch(() => null),
+    ]);
+    res.json({
+      siteMode: {
+        ...shapeSiteModeConfig(config),
+        announcementRecipientCount,
+      },
+    });
   } catch (error) {
     res
       .status(500)
@@ -58,32 +64,13 @@ export async function getSiteModeManage(req, res) {
 export async function updateSiteModeManage(req, res) {
   try {
     const enabled = parseBooleanLike(req.body?.maintenanceModeEnabled, false);
-    const config = await getSiteModeConfig();
-    const previous = !!config.maintenanceModeEnabled;
-    const changed = previous !== enabled;
-
-    if (changed) {
-      assertMaintenanceAnnouncementSecretConfigured();
-    }
-
-    config.maintenanceModeEnabled = enabled;
-    config.maintenanceModeUpdatedAt = new Date();
-    config.maintenanceModeUpdatedBy = req.userId || null;
-
-    if (changed) {
-      config.announcementDispatching = true;
-      config.lastAnnouncementQueuedAt = new Date();
-      config.lastAnnouncementError = "";
-      config.lastAnnouncementState = enabled ? "enabled" : "disabled";
-    }
-
-    await config.save();
-
-    const dispatch =
-      changed && config.announcementDispatching
-        ? await dispatchMaintenanceAnnouncement({ enabled })
-        : null;
-    const latestConfig = dispatch ? await getSiteModeConfig() : config;
+    // Defaults to true so older clients keep announcing the change.
+    const notifyUsers = parseBooleanLike(req.body?.notifyUsers, true);
+    const { config: latestConfig, changed, dispatch } = await updateSiteMode({
+      enabled,
+      notifyUsers,
+      userId: req.userId || null,
+    });
 
     res.json({
       siteMode: shapeSiteModeConfig(latestConfig),
@@ -100,7 +87,7 @@ export async function updateSiteModeManage(req, res) {
 export async function unsubscribeMaintenanceAnnouncements(req, res) {
   const token = String(req.query?.token || req.body?.token || "").trim();
   if (!token) {
-    res.status(status).setHeader("Content-Type", "text/html; charset=utf-8");
+    res.status(400).setHeader("Content-Type", "text/html; charset=utf-8");
     return res.end(
       htmlPage({
         title: "Geçersiz bağlantı",

@@ -8,11 +8,14 @@ export const siteModeApi = {
     });
     return data?.siteMode || null;
   },
-  async updateManage(maintenanceModeEnabled) {
+  async updateManage(maintenanceModeEnabled, { notifyUsers = true } = {}) {
     const data = await http("/site-mode/manage", {
       method: "PUT",
       auth: true,
-      body: { maintenanceModeEnabled: Boolean(maintenanceModeEnabled) },
+      body: {
+        maintenanceModeEnabled: Boolean(maintenanceModeEnabled),
+        notifyUsers: Boolean(notifyUsers),
+      },
     });
     return data?.siteMode || null;
   },
