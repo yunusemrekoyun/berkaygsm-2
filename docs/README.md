@@ -4,7 +4,7 @@
   connection checks, deployment and rollback considerations.
 - [Paynet connectivity, 2026-09-15](incidents/2026-09-15-paynet-connectivity.md):
   findings and the resulting application changes.
-- [VPS migration plan](vps-migration-phase-2.md): historical setup notes.
+- [Deploy](operations/deploy.md): release, rollback and server setup.
 
 ## Recording an incident
 

@@ -3,6 +3,10 @@ import Product from "../server/models/Product.js";
 import Set from "../server/models/Set.js";
 import Category from "../server/models/Category.js";
 
+// Built from the database on each request instead of at build time, so new
+// products show up and the build needs no database access.
+export const dynamic = "force-dynamic";
+
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://www.ceplife.com";
 
 const STATIC_ROUTES = [

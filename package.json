@@ -11,6 +11,8 @@
     "start": "next start",
     "lint": "eslint . --cache",
     "test": "vitest",
+    "gate": "bash ops/gate.sh",
+    "deploy": "bash ops/deploy/update.sh",
     "media:migrate": "node ops/media/migrate-assets.mjs",
     "media:backfill-orders": "node ops/media/backfill-order-images.mjs",
     "print:agent": "node printer-agent/index.mjs",

@@ -79,8 +79,8 @@ export function shouldTrustProxyIpHeaders(env = process.env, { directIp = "" } =
   // Direct peer is loopback: only the local reverse proxy can reach us.
   if (directIp && isLoopbackIp(directIp)) return true;
 
-  // The Node server is bound to a loopback interface (HOSTNAME=127.0.0.1 in
-  // ops/vps/ecosystem.config.cjs), so every request was relayed by nginx.
+  // The Node server is bound to a loopback interface (HOSTNAME=127.0.0.1),
+  // so every request was relayed by the local reverse proxy.
   const bindHost = String(env.HOSTNAME || "").trim();
   if (bindHost && isLoopbackIp(bindHost)) return true;
 
