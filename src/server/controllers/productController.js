@@ -24,11 +24,16 @@ import {
   composeResponseTranslations,
 } from "../utils/i18n.js";
 import { extractAssetList } from "../utils/uploadPayload.js";
+import { buildSearchCondition } from "../utils/searchPattern.js";
 import {
   isDeletableProductImageId,
   parseRemoveImageIds,
   planProductImageRemoval,
 } from "../utils/productImageRemoval.js";
+
+// Page size cap for GET /products. Callers that need the whole catalog
+// (shop search / sale mode) walk the pages, see productApi.listAll.
+const MAX_LIST_LIMIT = 100;
 
 const isId = (s) => typeof s === "string" && /^[0-9a-fA-F]{24}$/.test(s);
 
@@ -635,9 +640,12 @@ export async function createProduct(req, res) {
 export async function listProducts(req, res) {
   try {
     const lang = normalizeLang(req.query.lang || DEFAULT_LANG);
-    const page = Math.max(1, Number(req.query.page || 1));
-    const limit = Math.min(100, Math.max(1, Number(req.query.limit || 20)));
-    const search = req.query.search?.trim();
+    const page = Math.max(1, Math.floor(Number(req.query.page) || 1));
+    const limit = Math.min(
+      MAX_LIST_LIMIT,
+      Math.max(1, Math.floor(Number(req.query.limit) || 20))
+    );
+    const searchCondition = buildSearchCondition(req.query.search);
     const includeHidden = parseBool(req.query.includeHidden, false);
     const category = req.query.category;
     const view = String(req.query.view || "").trim().toLowerCase();
@@ -645,7 +653,7 @@ export async function listProducts(req, res) {
     const isAdmin = Boolean(req.user?.role === "admin");
 
     const filter = {};
-    if (search) filter.name = { $regex: search, $options: "i" };
+    if (searchCondition) filter.name = searchCondition;
     if (!includeHidden)
       Object.assign(filter, { isActive: true, listedInCatalog: true });
     if (category) {
@@ -655,7 +663,8 @@ export async function listProducts(req, res) {
 
     const [items, total] = await Promise.all([
       Product.find(filter)
-        .sort({ createdAt: -1 })
+        // _id breaks createdAt ties so pages never overlap or skip items.
+        .sort({ createdAt: -1, _id: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
         .populate({

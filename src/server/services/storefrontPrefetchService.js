@@ -440,6 +440,11 @@ const getCachedHomePageData = unstable_cache(
   },
 );
 
+// The shop screen filters, sorts and paginates the catalog in the browser, so
+// the server hands it the whole active catalog. This is a safety cap well above
+// the current size (~100), not a "newest N" cut.
+const SHOP_PAGE_MAX_PRODUCTS = 2000;
+
 const getCachedShopPageData = unstable_cache(
   async (lang = DEFAULT_LANG) => {
     const normalizedLang = normalizeLang(lang);
@@ -448,8 +453,8 @@ const getCachedShopPageData = unstable_cache(
     const [categoryTree, products, discounts] = await Promise.all([
       getCachedCategoryTree(normalizedLang),
       Product.find({ isActive: true, listedInCatalog: true })
-        .sort({ createdAt: -1 })
-        .limit(200)
+        .sort({ createdAt: -1, _id: -1 })
+        .limit(SHOP_PAGE_MAX_PRODUCTS)
         .populate({
           path: "category",
           select:
