@@ -16,16 +16,18 @@ setInterval(() => {
 const UNRESOLVED_IP_WARN_INTERVAL_MS = 10 * 60 * 1000;
 let lastUnresolvedIpWarnAt = 0;
 
-// When the client IP cannot be resolved (misconfigured proxy trust), a shared
-// "unknown" bucket would let a single client lock everyone out (e.g. 20
-// checkout attempts per minute site-wide). Skip limiting instead and make the
-// misconfiguration loud. See src/server/utils/clientIp.js.
+// When the client IP cannot be resolved (misconfigured proxy trust) every
+// request lands in one shared bucket. Its limit is multiplied so a single
+// client cannot lock everyone out, but limiting never switches off entirely
+// (login, checkout and SMS endpoints stay protected). The misconfiguration is
+// logged and alerted. See src/server/utils/clientIp.js.
+export const UNRESOLVED_IP_MAX_MULTIPLIER = 10;
 function warnUnresolvedIp(req) {
   const now = Date.now();
   if (now - lastUnresolvedIpWarnAt < UNRESOLVED_IP_WARN_INTERVAL_MS) return;
   lastUnresolvedIpWarnAt = now;
   const message =
-    "rate-limit: client IP could not be resolved; limiter skipped. Set TRUST_PROXY_IP_HEADERS=true behind a reverse proxy.";
+    "rate-limit: client IP could not be resolved; using the shared fallback bucket. Set TRUST_PROXY_IP_HEADERS=true behind a reverse proxy.";
   logger.warn({ method: req.method }, message);
   if (process.env.NODE_ENV === "production") {
     void notifyAlert({
@@ -42,7 +44,7 @@ export function resetUnresolvedIpWarning() {
 }
 
 function resolveKey(req) {
-  const ip = req.ip;
+  const ip = req.ip || "unresolved";
   const method = String(req.method || "GET").toUpperCase();
   let path = "";
   try {
@@ -100,10 +102,9 @@ export function rateLimit({
   persistentMethods = [],
 }) {
   return async (req, res, next) => {
-    if (!req.ip) {
-      warnUnresolvedIp(req);
-      return next();
-    }
+    const ipResolved = Boolean(req.ip);
+    if (!ipResolved) warnUnresolvedIp(req);
+    const effectiveMax = ipResolved ? max : max * UNRESOLVED_IP_MAX_MULTIPLIER;
     const now = Date.now();
     const baseKey = resolveKey(req);
     const method = String(req.method || "GET").toUpperCase();
@@ -120,7 +121,7 @@ export function rateLimit({
       count = incrementMemoryBucket(baseKey, windowMs, now);
     }
 
-    if (count > max) {
+    if (count > effectiveMax) {
       res.status(429).json(message || { message: "Çok fazla istek" });
       return;
     }

@@ -15,6 +15,9 @@ module.exports = {
         NODE_ENV: process.env.NODE_ENV || "production",
         PORT: process.env.PORT || "3000",
         HOSTNAME: process.env.HOSTNAME || "127.0.0.1",
+        // nginx sets X-Real-IP / X-Forwarded-For; without this every client
+        // shares one rate-limit bucket.
+        TRUST_PROXY_IP_HEADERS: process.env.TRUST_PROXY_IP_HEADERS || "true",
       },
     },
   ],

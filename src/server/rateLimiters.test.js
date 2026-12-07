@@ -7,7 +7,7 @@ const warn = vi.fn();
 vi.mock("./utils/logger.js", () => ({ logger: { warn, error: vi.fn(), info: vi.fn() } }));
 vi.mock("./services/alertService.js", () => ({ notifyAlert: vi.fn() }));
 
-const { rateLimit, resetUnresolvedIpWarning } = await import("./rateLimiters.js");
+const { rateLimit, resetUnresolvedIpWarning, UNRESOLVED_IP_MAX_MULTIPLIER } = await import("./rateLimiters.js");
 
 function makeRes() {
   return {
@@ -48,15 +48,20 @@ describe("rateLimit", () => {
     expect(other.next).toHaveBeenCalled();
   });
 
-  it("skips limiting (and warns once) when the ip is unresolved instead of sharing one bucket", async () => {
+  it("uses a shared fallback bucket with a multiplied limit when the ip is unresolved", async () => {
     const limiter = rateLimit({ windowMs: 60_000, max: 1 });
-    for (let i = 0; i < 5; i += 1) {
+    const allowed = UNRESOLVED_IP_MAX_MULTIPLIER;
+    for (let i = 0; i < allowed; i += 1) {
       const res = makeRes();
       const next = vi.fn();
-      await limiter({ ip: "", method: "POST", url: "http://x/api/payments" }, res, next);
+      await limiter({ ip: "", method: "POST", url: "http://x/api/fallback" }, res, next);
       expect(next).toHaveBeenCalled();
-      expect(res.statusCode).toBe(200);
     }
+    const res = makeRes();
+    const next = vi.fn();
+    await limiter({ ip: "", method: "POST", url: "http://x/api/fallback" }, res, next);
+    expect(next).not.toHaveBeenCalled();
+    expect(res.statusCode).toBe(429);
     expect(warn).toHaveBeenCalledTimes(1);
   });
 });

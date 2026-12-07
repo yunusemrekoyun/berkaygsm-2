@@ -91,6 +91,34 @@ describe("localProvider path safety", () => {
     },
   );
 
+  it.each(["avatars", "products", "media"])(
+    "never deletes a whole folder for single-segment id %j",
+    async (id) => {
+      const rmSpy = vi.spyOn(fs, "rm");
+      await expect(localProvider.deleteAsset(id)).rejects.toMatchObject({
+        code: "INVALID_MEDIA_PUBLIC_ID",
+      });
+      expect(rmSpy).not.toHaveBeenCalled();
+      await expect(
+        fs.stat(path.join(mediaRoot, "avatars", "abc", "meta.json")),
+      ).resolves.toBeTruthy();
+    },
+  );
+
+  it("does not delete a directory that is not an asset (no meta.json)", async () => {
+    await fs.mkdir(path.join(mediaRoot, "products", "group", "child"), {
+      recursive: true,
+    });
+    const rmSpy = vi.spyOn(fs, "rm");
+    await expect(localProvider.deleteAsset("products/group")).resolves.toEqual({
+      result: "not_found",
+    });
+    expect(rmSpy).not.toHaveBeenCalled();
+    await expect(
+      fs.stat(path.join(mediaRoot, "products", "group", "child")),
+    ).resolves.toBeTruthy();
+  });
+
   it("deletes a legit asset inside the media root", async () => {
     const rmSpy = vi.spyOn(fs, "rm");
     await expect(deleteFromCloudinary("avatars/abc")).resolves.toEqual({

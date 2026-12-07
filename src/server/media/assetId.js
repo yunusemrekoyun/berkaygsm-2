@@ -153,6 +153,11 @@ export function resolveInsideRoot(root, ...segments) {
 /** Filesystem directory of a validated publicId under root. */
 export function resolveAssetPath(root, publicId, ...rest) {
   assertSafePublicId(publicId);
+  // An asset always lives at "<folder>/<id>". A single segment would resolve
+  // to a whole folder (e.g. "avatars"), which a recursive delete would wipe.
+  if (publicId.split("/").length < 2) {
+    throw new MediaAssetIdError("Geçersiz medya kimliği", "single_segment");
+  }
   return resolveInsideRoot(root, ...publicId.split("/"), ...rest);
 }
 

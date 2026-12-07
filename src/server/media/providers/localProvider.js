@@ -467,6 +467,13 @@ async function deleteAsset(publicId) {
   if (!publicId) return { result: "not_found" };
   // Throws MediaAssetIdError for traversal/invalid ids before touching fs.
   const assetDir = buildAssetDirectory(publicId);
+  // Only a directory this provider created (it holds meta.json) is an asset.
+  // Anything else is a folder of assets and must never be removed recursively.
+  try {
+    await fs.access(path.join(assetDir, META_FILE));
+  } catch {
+    return { result: "not_found" };
+  }
   await fs.rm(assetDir, { recursive: true, force: true });
   return { result: "ok" };
 }

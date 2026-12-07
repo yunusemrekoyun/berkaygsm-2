@@ -344,6 +344,11 @@ function isDuplicateKeyError(error) {
   return Number(error?.code) === 11000;
 }
 
+// Only sessions that have not reached a terminal or money-taken state may be
+// marked failed. A manual_review session may hold a successful payment with no
+// order; an unauthenticated return URL must never flip it or release its stock.
+export const PAYNET_FAILABLE_STATUSES = ["pending", "callback_received"];
+
 async function markSessionFailed(sessionId, message, extra = {}) {
   const update = {
     status: extra.status || "failed",
@@ -355,18 +360,27 @@ async function markSessionFailed(sessionId, message, extra = {}) {
     },
   };
 
-  const sessionDoc = await PaynetSession.findByIdAndUpdate(
-    sessionId,
+  const sessionDoc = await PaynetSession.findOneAndUpdate(
+    { _id: sessionId, status: { $in: PAYNET_FAILABLE_STATUSES } },
     { $set: update },
     { new: true }
   );
 
-  if (extra.releaseReservation && sessionDoc) {
+  if (!sessionDoc) {
+    logger.warn(
+      { sessionId: String(sessionId), phase: extra.phase || "unknown", code: extra.code || "UNKNOWN" },
+      "paynet: failure ignored, session is not in a failable state"
+    );
+    return null;
+  }
+
+  if (extra.releaseReservation) {
     // Idempotent: rezervasyon atomik olarak talep edilir, stok en fazla bir kez döner.
     await runInMongoTransaction((mongoSession) =>
       releasePaynetSessionReservation(sessionId, { mongoSession })
     );
   }
+  return sessionDoc;
 }
 
 async function alertPaynetManualReview(sessionDoc, sessionId, message, extra = {}) {
