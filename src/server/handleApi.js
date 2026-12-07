@@ -7,6 +7,7 @@ import { serviceUnavailable } from "./errors.js";
 import { registerProcessHooks } from "./errorReporter.js";
 import { kickPaymentSessionMaintenance } from "./services/paymentSessionMaintenanceService.js";
 import { kickPaynetSessionMaintenance } from "./services/paynetSessionMaintenanceService.js";
+import { invalidateAfterApiWrite } from "./services/storefrontCache.js";
 
 registerProcessHooks();
 
@@ -42,7 +43,7 @@ export async function handleApi(request, context = {}) {
     void kickPaymentSessionMaintenance();
     void kickPaynetSessionMaintenance();
 
-    return await runHandlers(request, {
+    const response = await runHandlers(request, {
       params: match.params,
       preHandlers: [generalLimiter],
       handlers: match.handlers,
@@ -50,6 +51,12 @@ export async function handleApi(request, context = {}) {
       upload: match.options?.upload || null,
       route: routeLabel,
     });
+    invalidateAfterApiWrite({
+      method: request.method,
+      path: match.path,
+      status: response?.status,
+    });
+    return response;
   } catch (error) {
     // Last line of defence: anything escaping runHandlers.
     return errorResponse(error, buildContext(request, routeLabel));
