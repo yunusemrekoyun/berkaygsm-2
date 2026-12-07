@@ -1,4 +1,5 @@
 import crypto from "crypto";
+import { normaliseInvoiceIdentity, DEFAULT_INVOICE_IDENTITY } from "../../utils/tckn.js";
 import User from "../models/User.js";
 import PaynetSession from "../models/PaynetSession.js";
 import Order from "../models/Order.js";
@@ -56,9 +57,12 @@ function normalizePhone(value) {
   return "";
 }
 
+// Invoice identity for the order. Empty means "not given" (e-arşiv default);
+// anything else must be a valid T.C. kimlik no. Validated in initialize, so by
+// the time the order is built the value is already clean.
 function normalizeIdentityNumber(value) {
-  const digits = sanitizeDigits(value);
-  return digits.length === 11 ? digits : "11111111111";
+  const result = normaliseInvoiceIdentity(value);
+  return result.valid ? result.identityNumber : DEFAULT_INVOICE_IDENTITY;
 }
 
 function splitFullName(fullName) {
@@ -350,6 +354,10 @@ export async function initializePaynetPayment(req, res) {
       fail(400, LEGAL_CONSENT_REQUIRED_MESSAGE);
     }
     const identityNumber = String(req.body?.identityNumber || "").trim();
+    const identityCheck = normaliseInvoiceIdentity(identityNumber);
+    if (!identityCheck.valid) {
+      fail(400, identityCheck.message || "Geçerli bir T.C. kimlik numarası girin veya alanı boş bırakın.");
+    }
     const couponCode = normalizeCode(req.body?.couponCode || "");
     const note = String(req.body?.note || "").trim();
     const guestCustomer = normalizeCustomerSnapshot(req.body?.guestCustomer || null);

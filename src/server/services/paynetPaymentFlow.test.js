@@ -173,7 +173,7 @@ function setStock(qty) {
 
 const consent = { accepted: true, version: "2026-12-01" };
 
-async function initialize({ email = "ayse@example.com", legalConsent = consent } = {}) {
+async function initialize({ email = "ayse@example.com", legalConsent = consent, identityNumber } = {}) {
   const res = makeRes();
   await initializePaynetPayment(
     {
@@ -182,6 +182,7 @@ async function initialize({ email = "ayse@example.com", legalConsent = consent }
         addressSnapshot: { fullName: "Ayşe Yılmaz", phone: "05321234567", city: "Kütahya", addressLine: "Merkez" },
         guestCustomer: { fullName: "Ayşe Yılmaz", email, phone: "05321234567" },
         legalConsent,
+        identityNumber,
       },
       userId: null,
       ip: "203.0.113.7",
@@ -263,6 +264,16 @@ describe("initialize", () => {
     expect(session.legalConsent.acceptedAt).toBeInstanceOf(Date);
     expect(session.orderSnapshot.items[0]).toMatchObject({ name: "Şeffaf Kılıf", unitPrice: 100 });
     expect(stockQty()).toBe(4);
+  });
+
+  it("rejects an invalid T.C. kimlik number and keeps an empty one as the e-arşiv default", async () => {
+    const rejected = await initialize({ identityNumber: "12345678901" });
+    expect(rejected.statusCode).toBe(400);
+    expect(rejected.body.message).toBe("Geçerli bir T.C. kimlik numarası girin.");
+    expect(PaynetSession.all()).toHaveLength(0);
+
+    const res = await initialize({ identityNumber: "" });
+    expect(res.statusCode).toBe(200);
   });
 });
 
