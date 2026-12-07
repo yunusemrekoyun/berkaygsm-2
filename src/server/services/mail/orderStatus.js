@@ -1,6 +1,6 @@
 // Short customer e-mails for order status changes after the order is placed:
 // tracking number arrived, delivered, cancelled. (The "shipped" e-mail with the
-// full order summary is sendOrderShippedEmail in emailService.js.)
+// full order summary is sendOrderShippedEmail in orderShipped.js.)
 import {
   buildEmailShell,
   escapeHtml,
