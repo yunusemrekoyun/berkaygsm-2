@@ -24,6 +24,7 @@ export const userDetailsApi = {
     firstName,
     lastName,
     email,
+    currentPassword,
     phone,
     maintenanceAnnouncementsEnabled,
     gender,
@@ -33,6 +34,7 @@ export const userDetailsApi = {
     if (firstName !== undefined) payload.firstName = String(firstName).trim();
     if (lastName !== undefined) payload.lastName = String(lastName).trim();
     if (email !== undefined) payload.email = String(email).trim();
+    if (currentPassword) payload.currentPassword = String(currentPassword);
     if (phone !== undefined) payload.phone = String(phone).trim();
     if (maintenanceAnnouncementsEnabled !== undefined) {
       payload.maintenanceAnnouncementsEnabled = Boolean(

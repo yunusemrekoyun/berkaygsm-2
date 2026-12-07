@@ -11,6 +11,23 @@ const RefreshSessionSchema = new mongoose.Schema(
   { _id: false }
 );
 
+// KVKK consent records (see services/consentService.js).
+const ConsentSchema = new mongoose.Schema(
+  {
+    type: {
+      type: String,
+      enum: ["terms", "privacy_notice", "marketing"],
+      required: true,
+    },
+    version: { type: String, default: "" },
+    accepted: { type: Boolean, default: true },
+    acceptedAt: { type: Date, default: () => new Date() },
+    ip: { type: String, default: "" },
+    userAgent: { type: String, default: "" },
+  },
+  { _id: false }
+);
+
 const UserSchema = new mongoose.Schema(
   {
     firstName: { type: String, required: true, trim: true },
@@ -32,6 +49,10 @@ const UserSchema = new mongoose.Schema(
 
     refreshToken: { type: String, default: null },
     refreshSessions: { type: [RefreshSessionSchema], default: [] },
+    // Access tokens issued before this moment are rejected (logout everywhere).
+    sessionsRevokedAt: { type: Date, default: null },
+
+    consents: { type: [ConsentSchema], default: [] },
 
     // 🔽 Soft delete alanları
     isDeleted: { type: Boolean, default: false, index: true },

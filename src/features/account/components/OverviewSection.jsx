@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
-import { User as UserIcon, Mail, Phone, X } from "lucide-react";
+import { User as UserIcon, Mail, Phone, Lock, X } from "lucide-react";
 import { extractErrorMessage } from "../helpers.js";
 import Avatar from "../../../components/ui/Avatar.jsx";
+import PasswordChangeForm from "./PasswordChangeForm.jsx";
 import {
   formatTrPhoneForInput,
   formatTrPhoneForSubmit,
@@ -51,6 +52,7 @@ export default function OverviewSection({ user, profile, avatarSrc, onSave, copy
       user?.maintenanceAnnouncementsEnabled ??
       true,
   });
+  const [currentPassword, setCurrentPassword] = useState("");
   const [avatarFile, setAvatarFile] = useState(null);
   const [removeAvatar, setRemoveAvatar] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -73,6 +75,9 @@ export default function OverviewSection({ user, profile, avatarSrc, onSave, copy
   }, [profile, user]);
 
   const onChange = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
+  const savedEmail = String(profile?.email ?? user?.email ?? "").trim().toLowerCase();
+  const emailChanged =
+    Boolean(form.email.trim()) && form.email.trim().toLowerCase() !== savedEmail;
 
   const handleSubmit = async (event) => {
     event?.preventDefault?.();
@@ -82,9 +87,11 @@ export default function OverviewSection({ user, profile, avatarSrc, onSave, copy
       await onSave({
         ...form,
         phone: formatTrPhoneForSubmit(form.phone),
+        currentPassword: emailChanged ? currentPassword : undefined,
         avatarFile,
         removeAvatar,
       });
+      setCurrentPassword("");
       setAvatarFile(null);
       setRemoveAvatar(false);
       setMessage({ type: "success", text: copy.success || "Profil güncellendi" });
@@ -149,8 +156,20 @@ export default function OverviewSection({ user, profile, avatarSrc, onSave, copy
           value={form.email}
           onChange={(v) => onChange("email", v)}
           icon={<Mail className="h-4 w-4" />}
-          help={fieldsCopy.emailHelp || "E-posta değişikliği sonrasında doğrulama gerekebilir."}
+          help={fieldsCopy.emailHelp || "E-posta adresinizi değiştirmek için mevcut şifreniz istenir."}
         />
+
+        {emailChanged && (
+          <Field
+            label={fieldsCopy.currentPassword || "Mevcut şifre"}
+            value={currentPassword}
+            onChange={setCurrentPassword}
+            icon={<Lock className="h-4 w-4" />}
+            type="password"
+            autoComplete="current-password"
+            help="E-posta değişikliğini onaylamak için mevcut şifrenizi girin."
+          />
+        )}
 
         <Field
           label={fieldsCopy.phone || "Telefon"}
@@ -250,6 +269,8 @@ export default function OverviewSection({ user, profile, avatarSrc, onSave, copy
           </button>
         </div>
       </form>
+
+      <PasswordChangeForm />
     </div>
   );
 }

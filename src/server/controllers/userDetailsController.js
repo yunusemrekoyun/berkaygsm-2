@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import bcrypt from "bcryptjs";
 import User from "../models/User.js";
 import UserDetails from "../models/UserDetails.js";
 import Product from "../models/Product.js";
@@ -11,6 +12,17 @@ import { resolveMediaFolder } from "../media/config.js";
 import { extractSingleAsset } from "../utils/uploadPayload.js";
 import { isSafePublicId } from "../media/assetId.js";
 import { shapeUser } from "../utils/userPresenter.js";
+import {
+  isValidAccountEmail,
+  normalizeAccountEmail,
+} from "../utils/accountEmail.js";
+import {
+  ACCOUNT_PASSWORD_BLOCK_MESSAGE,
+  accountPasswordFailureLimiter,
+} from "../rateLimiters.js";
+import { invalidatePasswordResetTokens } from "../services/passwordResetService.js";
+import { sendEmailChangedEmail } from "../services/mail/passwordReset.js";
+import { logger } from "../utils/logger.js";
 import { shapeProduct } from "../utils/productHelpers.js";
 import {
   fetchActiveDiscounts,
@@ -152,6 +164,76 @@ export async function getMyDetails(req, res) {
 }
 
 // ------------------------------
+// E-posta değişikliği: mevcut şifre zorunlu, adres normalize edilir ve
+// başka bir hesapta kullanılmadığı doğrulanır.
+// ------------------------------
+const EMAIL_IN_USE_MESSAGE = "E-posta zaten kullanılıyor";
+
+export async function resolveEmailChange(user, { email, currentPassword } = {}) {
+  if (email === undefined || email === null) return {};
+  const nextEmail = normalizeAccountEmail(String(email));
+  if (!nextEmail || nextEmail === normalizeAccountEmail(user.email)) return {};
+
+  if (!isValidAccountEmail(nextEmail)) {
+    return { status: 400, error: { message: "Geçerli bir e-posta adresi girin." } };
+  }
+  if (!currentPassword) {
+    return {
+      status: 400,
+      error: {
+        message: "E-posta adresinizi değiştirmek için mevcut şifrenizi girin.",
+        code: "CURRENT_PASSWORD_REQUIRED",
+      },
+    };
+  }
+
+  const accountKey = normalizeAccountEmail(user.email);
+  if (await accountPasswordFailureLimiter.isBlocked(accountKey)) {
+    return { status: 429, error: { message: ACCOUNT_PASSWORD_BLOCK_MESSAGE } };
+  }
+  const ok = await bcrypt.compare(String(currentPassword), user.passwordHash || "");
+  if (!ok) {
+    await accountPasswordFailureLimiter.hit(accountKey);
+    return {
+      status: 400,
+      error: { message: "Mevcut şifreniz hatalı.", code: "WRONG_PASSWORD" },
+    };
+  }
+
+  const exists = await User.findOne({ email: nextEmail, _id: { $ne: user._id } })
+    .select("_id")
+    .lean();
+  if (exists) return { status: 409, error: { message: EMAIL_IN_USE_MESSAGE } };
+
+  return { email: nextEmail };
+}
+
+/**
+ * After a successful e-mail change: reset links that went to the old address
+ * stop working, and the old address is told about the change. Never throws
+ * and never delays the response.
+ */
+export function notifyEmailChanged(user, previousEmail) {
+  const run = async () => {
+    await invalidatePasswordResetTokens(user._id);
+    const result = await sendEmailChangedEmail({
+      user,
+      previousEmail,
+      newEmail: user.email,
+    });
+    if (result && result.ok === false && !result.skipped) {
+      logger.warn({ context: "email-change", error: result.error }, "Security e-mail not sent");
+    }
+  };
+  return run().catch((error) => {
+    logger.error(
+      { context: "email-change", err: error?.message || String(error) },
+      "Security e-mail failed"
+    );
+  });
+}
+
+// ------------------------------
 // PUT /api/user-details/me
 // (Kullanıcı temel bilgileri + demografik)
 // ------------------------------
@@ -171,14 +253,15 @@ export async function updateMyDetails(req, res) {
     const user = await User.findById(userId);
     if (!user) return res.status(404).json({ message: "Kullanıcı bulunamadı" });
 
-    // Email duplicate kontrolü
-    if (email && email !== user.email) {
-      const exists = await User.findOne({ email });
-      if (exists) {
-        return res.status(409).json({ message: "E-posta zaten kullanılıyor" });
-      }
-      user.email = String(email).trim().toLowerCase();
+    const emailChange = await resolveEmailChange(user, {
+      email,
+      currentPassword: req.body?.currentPassword,
+    });
+    if (emailChange.error) {
+      return res.status(emailChange.status).json(emailChange.error);
     }
+    const previousEmail = user.email;
+    if (emailChange.email) user.email = emailChange.email;
 
     if (firstName !== undefined) {
       const v = String(firstName).trim();
@@ -200,7 +283,15 @@ export async function updateMyDetails(req, res) {
       );
     }
 
-    await user.save();
+    try {
+      await user.save();
+    } catch (error) {
+      if (error?.code === 11000) {
+        return res.status(409).json({ message: EMAIL_IN_USE_MESSAGE });
+      }
+      throw error;
+    }
+    if (emailChange.email) notifyEmailChanged(user, previousEmail);
 
     const details = await ensureDetails(userId);
     if (gender !== undefined) {

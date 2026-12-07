@@ -234,6 +234,7 @@ export default function UserAccountPage({ onLogout }) {
                           firstName: payload.firstName,
                           lastName: payload.lastName,
                           email: payload.email,
+                          currentPassword: payload.currentPassword,
                           phone: payload.phone,
                           maintenanceAnnouncementsEnabled:
                             payload.maintenanceAnnouncementsEnabled,

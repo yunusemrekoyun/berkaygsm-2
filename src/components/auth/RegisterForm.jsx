@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import TurnstileWidget from "../ui/TurnstileWidget.jsx";
 import {
   formatTrPhoneForInput,
@@ -12,6 +13,9 @@ import {
 const TURNSTILE_SITE_KEY =
   process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || "";
 
+export const AGREEMENT_REQUIRED_MESSAGE =
+  "Devam etmek için Kullanım Koşulları’nı kabul etmeniz ve Aydınlatma Metni’ni okuduğunuzu onaylamanız gerekiyor.";
+
 export default function RegisterForm({ onSubmit, loadingText = "Yükleniyor..." }) {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -19,6 +23,8 @@ export default function RegisterForm({ onSubmit, loadingText = "Yükleniyor..." 
   const [confirmPass, setConfirmPass] = useState("");
   const [phone, setPhone] = useState("");
   const [agree, setAgree] = useState(false);
+  const [agreeError, setAgreeError] = useState("");
+  const [marketingConsent, setMarketingConsent] = useState(false);
   const [maintenanceAnnouncementsEnabled, setMaintenanceAnnouncementsEnabled] =
     useState(false);
   const [loading, setLoading] = useState(false);
@@ -31,7 +37,11 @@ export default function RegisterForm({ onSubmit, loadingText = "Yükleniyor..." 
 
   const submit = async (e) => {
     e.preventDefault();
-    if (!agree || !name || !email || !pass || !confirmPass) return;
+    if (!name || !email || !pass || !confirmPass) return;
+    if (!agree) {
+      setAgreeError(AGREEMENT_REQUIRED_MESSAGE);
+      return;
+    }
 
     if (pass !== confirmPass) {
       setConfirmError("Şifreler eşleşmiyor.");
@@ -56,6 +66,9 @@ export default function RegisterForm({ onSubmit, loadingText = "Yükleniyor..." 
         pass,
         phone: formatTrPhoneForSubmit(phone),
         maintenanceAnnouncementsEnabled,
+        termsAccepted: true,
+        privacyNoticeAcknowledged: true,
+        marketingConsent,
         turnstileToken: captchaToken,
       });
     } finally {
@@ -161,14 +174,53 @@ export default function RegisterForm({ onSubmit, loadingText = "Yükleniyor..." 
         ) : null}
       </div>
 
+      <div>
+        <label className="flex items-start gap-2 text-sm text-secondary">
+          <input
+            type="checkbox"
+            checked={agree}
+            onChange={(e) => {
+              setAgree(e.target.checked);
+              if (e.target.checked) setAgreeError("");
+            }}
+            className="mt-1"
+            aria-invalid={agreeError ? "true" : undefined}
+          />
+          <span>
+            <Link
+              to="/terms"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-accent underline hover:text-accent-hover"
+            >
+              Kullanım Koşulları
+            </Link>
+            ’nı kabul ediyorum ve{" "}
+            <Link
+              to="/privacy"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-accent underline hover:text-accent-hover"
+            >
+              Aydınlatma Metni
+            </Link>
+            ’ni okudum.
+          </span>
+        </label>
+        {agreeError ? (
+          <p className="mt-1 text-xs text-rose-600">{agreeError}</p>
+        ) : null}
+      </div>
+
       <label className="flex items-start gap-2 text-sm text-secondary">
         <input
           type="checkbox"
-          checked={agree}
-          onChange={(e) => setAgree(e.target.checked)}
+          checked={marketingConsent}
+          onChange={(e) => setMarketingConsent(e.target.checked)}
           className="mt-1"
         />
-        Kullanım Koşulları ve Gizlilik Politikası’nı kabul ediyorum.
+        Kampanya ve fırsatlardan e-posta ile haberdar olmak için ticari
+        elektronik ileti almayı kabul ediyorum. (İsteğe bağlı)
       </label>
 
       <label className="flex items-start gap-2 text-sm text-secondary">
@@ -204,7 +256,7 @@ export default function RegisterForm({ onSubmit, loadingText = "Yükleniyor..." 
 
       <button
         type="submit"
-        disabled={!agree || loading}
+        disabled={loading}
         className="mt-2 w-full rounded-full bg-accent px-5 py-3 text-sm font-semibold text-white hover:bg-accent-hover disabled:opacity-50"
       >
         {loading ? loadingText : "Hesap oluştur"}

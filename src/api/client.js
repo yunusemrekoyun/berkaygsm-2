@@ -266,9 +266,36 @@ export function getApiErrorMessage(error, fallback = GENERIC_ERROR_MESSAGE) {
   return raw;
 }
 
+// ─── Session refresh / auth loss ──────────────────────────────────────────────
+// refreshSession() tells apart a session that is really gone ("unauthorized")
+// from a refresh that could not be completed right now ("unavailable": network
+// error, timeout, rate limit or 5xx). Only the former logs the user out.
+
+export const REFRESH_OK = "ok";
+export const REFRESH_UNAUTHORIZED = "unauthorized";
+export const REFRESH_UNAVAILABLE = "unavailable";
+
+// Fired on window when the server rejects the session for good, so long-lived
+// screens (admin panel polling) can stop instead of retrying forever.
+export const AUTH_LOST_EVENT = "auth-lost";
+
+export function handleAuthLost() {
+  clearAuthState();
+  if (typeof window === "undefined") return;
+  try {
+    window.dispatchEvent(new CustomEvent(AUTH_LOST_EVENT));
+  } catch {
+    // ignore dispatch failures
+  }
+}
+
+function isTransientRefreshStatus(status) {
+  return status === 408 || status === 429 || status >= 500;
+}
+
 let refreshPromise = null;
 
-export function refreshAccessToken() {
+export function refreshSession() {
   if (!refreshPromise) {
     refreshPromise = (async () => {
       try {
@@ -276,21 +303,28 @@ export function refreshAccessToken() {
           method: "POST",
           ui: false,
         });
-        if (!response.ok) return false;
+        if (isTransientRefreshStatus(response.status)) {
+          return REFRESH_UNAVAILABLE;
+        }
+        if (!response.ok) return REFRESH_UNAUTHORIZED;
         const data = await response.json();
         if (data?.accessToken) {
           setAccessToken(data.accessToken);
-          return true;
+          return REFRESH_OK;
         }
-        return false;
+        return REFRESH_UNAUTHORIZED;
       } catch {
-        return false;
+        return REFRESH_UNAVAILABLE;
       } finally {
         refreshPromise = null;
       }
     })();
   }
   return refreshPromise;
+}
+
+export async function refreshAccessToken() {
+  return (await refreshSession()) === REFRESH_OK;
 }
 
 export async function http(
@@ -321,8 +355,8 @@ export async function http(
   }
 
   if (auth && response.status === 401 && retry) {
-    const ok = await refreshAccessToken();
-    if (ok) {
+    const outcome = await refreshSession();
+    if (outcome === REFRESH_OK) {
       return http(path, {
         method,
         body,
@@ -333,11 +367,13 @@ export async function http(
         cache,
       });
     }
-    clearAuthState();
+    // The refresh endpoint could not be reached: keep the session, the caller
+    // sees a transient error and can try again.
+    if (outcome === REFRESH_UNAVAILABLE) throw networkError();
   }
 
   if (auth && response.status === 401) {
-    clearAuthState();
+    handleAuthLost();
   }
 
   if (auth && response.status === 403 && path.startsWith("/auth/me")) {
