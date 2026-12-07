@@ -28,6 +28,7 @@ import {
 import { sendOrderAdminEmail, sendOrderCustomerEmail } from "./emailService.js";
 import { sendOrderReceivedSms } from "./smsService.js";
 import { sendOrderAttentionAdminEmail } from "./mail/paymentReview.js";
+import { createAdminNotification } from "./adminNotificationService.js";
 import { logger } from "../utils/logger.js";
 
 export const FINALIZE_LEASE_MS = PAYNET_FINALIZE_LEASE_MS;
@@ -431,6 +432,7 @@ export async function sendOrderCreatedNotifications(orderId, { flags = null } = 
       sendOrderAdminEmail({ order }),
       sendOrderCustomerEmail({ order }),
       sendOrderReceivedSms(order),
+      createAdminNotification("new_order", { order }),
     ];
     if (flags) jobs.push(sendOrderAttentionAdminEmail({ order }));
     const results = await Promise.allSettled(jobs);

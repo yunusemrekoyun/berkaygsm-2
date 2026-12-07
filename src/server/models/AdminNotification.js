@@ -1,22 +1,35 @@
 import mongoose from "mongoose";
 
+// Types that point at a catalogue entry (owner is required for them).
+export const CATALOG_NOTIFICATION_TYPES = ["low_stock", "review_pending"];
+export const ADMIN_NOTIFICATION_TYPES = [
+  ...CATALOG_NOTIFICATION_TYPES,
+  "new_order",
+  "payment_review",
+  "shipment_failed",
+  "contact_message",
+];
+
 const AdminNotificationSchema = new mongoose.Schema(
   {
     type: {
       type: String,
-      enum: ["low_stock", "review_pending"],
+      enum: ADMIN_NOTIFICATION_TYPES,
       required: true,
       index: true,
     },
     ownerModel: {
       type: String,
-      enum: ["Product", "Set"],
+      enum: ["Product", "Set", "Order", "PaynetSession", "ContactMessage"],
       default: "Product",
     },
     owner: {
       type: mongoose.Schema.Types.ObjectId,
       refPath: "ownerModel",
-      required: true,
+      required() {
+        return CATALOG_NOTIFICATION_TYPES.includes(this.type);
+      },
+      default: null,
       index: true,
     },
     stockItem: {
@@ -47,6 +60,16 @@ const AdminNotificationSchema = new mongoose.Schema(
       rating: { type: Number, default: 0 },
       reviewTitle: { type: String, default: "" },
       reviewBody: { type: String, default: "" },
+      orderId: { type: String, default: "" },
+      orderNumber: { type: String, default: "" },
+      customerName: { type: String, default: "" },
+      amount: { type: Number, default: 0 },
+      reason: { type: String, default: "" },
+      referenceNo: { type: String, default: "" },
+      messageId: { type: String, default: "" },
+      senderName: { type: String, default: "" },
+      senderEmail: { type: String, default: "" },
+      subject: { type: String, default: "" },
     },
     readAt: { type: Date, default: null, index: true },
   },

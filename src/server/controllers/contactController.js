@@ -16,6 +16,7 @@ import {
 import { resolveMediaFolder } from "../media/config.js";
 import { extractSingleAsset } from "../utils/uploadPayload.js";
 import { sendContactMessageAdminEmail } from "../services/emailService.js";
+import { createAdminNotification } from "../services/adminNotificationService.js";
 import {
   isTurnstileConfigured,
   verifyTurnstileToken,
@@ -423,7 +424,10 @@ export async function submitMessage(req, res) {
       userAgent: req.headers["user-agent"] || "",
     });
 
-    await Promise.allSettled([sendContactMessageAdminEmail({ message: doc })]);
+    await Promise.allSettled([
+      sendContactMessageAdminEmail({ message: doc }),
+      createAdminNotification("contact_message", { message: doc }),
+    ]);
 
     res.status(201).json({ ok: true, id: doc._id.toString() });
   } catch (err) {
@@ -452,7 +456,10 @@ export async function listMessages(req, res) {
     else if (status === "resolved") filter.status = "resolved";
 
     if (search) {
-      const regex = new RegExp(search, "i");
+      const regex = new RegExp(
+        search.slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
+        "i"
+      );
       filter.$or = [
         { name: regex },
         { email: regex },
@@ -462,13 +469,14 @@ export async function listMessages(req, res) {
     }
 
     const skip = (page - 1) * limit;
-    const [items, total] = await Promise.all([
+    const [items, total, unreadCount] = await Promise.all([
       ContactMessage.find(filter)
         .sort({ createdAt: -1 })
         .skip(skip)
         .limit(limit)
         .lean(),
       ContactMessage.countDocuments(filter),
+      ContactMessage.countDocuments({ status: "new" }),
     ]);
 
     res.json({
@@ -482,6 +490,7 @@ export async function listMessages(req, res) {
         status: m.status,
         createdAt: m.createdAt,
       })),
+      unreadCount,
       pagination: {
         page,
         limit,
