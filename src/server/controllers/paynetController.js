@@ -165,7 +165,7 @@ function redirectForResult(baseUrl, result, ref) {
     case RESULT_CODES.RESOLVED:
       return buildResultRedirectUrl(baseUrl, { status: "review", ref });
     case RESULT_CODES.NOT_SUCCEEDED:
-      return buildResultRedirectUrl(baseUrl, { status: "failed", reason: "failed" });
+      return buildResultRedirectUrl(baseUrl, { status: "failed", ref, reason: "failed" });
     case RESULT_CODES.SESSION_NOT_FOUND:
       return buildResultRedirectUrl(baseUrl, { status: "failed", reason: "not_found" });
     default:
@@ -986,7 +986,9 @@ export async function handlePaynetReturn(req, res) {
   if (isFailureSignal || isCancel) {
     const reason = isCancel || ["cancelled", "canceled"].includes(returnStatus) ? "cancelled" : "failed";
     logProcessingResult("return", referanceNo, { ok: false, code: RESULT_CODES.NOT_SUCCEEDED });
-    return sendRedirect(res, buildResultRedirectUrl(baseUrl, { status: "failed", reason }));
+    // The browser signal is unverified: keep the opaque ref so the result page
+    // can still pick up a payment the server callback confirms later.
+    return sendRedirect(res, buildResultRedirectUrl(baseUrl, { status: "failed", ref: referanceNo, reason }));
   }
 
   // Paynet may also put the result on the return URL (single-callback setups).

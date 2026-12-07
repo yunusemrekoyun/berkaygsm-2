@@ -11,11 +11,13 @@ export const paymentReviewApi = {
   async listSessions() {
     return http(`${BASE}/review-sessions`, { auth: true });
   },
-  async convertSession(id, note = "") {
+  // force: the admin confirmed the payment in the Paynet panel although
+  // Paynet could not confirm it right now.
+  async convertSession(id, { note = "", force = false } = {}) {
     return http(`${BASE}/review-sessions/${encodeURIComponent(id)}/convert`, {
       method: "POST",
       auth: true,
-      body: { note },
+      body: force ? { note, force: true } : { note },
     });
   },
   async resolveSession(id, note) {

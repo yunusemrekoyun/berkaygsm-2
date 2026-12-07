@@ -248,6 +248,23 @@ export const PAYNET_CLAIMABLE_STATUSES = Object.freeze([
   "failed",
 ]);
 
+/**
+ * Same length as the finalizer's lease (paynetOrderFinalizer.js imports this
+ * module, so the value lives here). While a request holds the lease nobody
+ * else may change the session's status.
+ */
+export const PAYNET_FINALIZE_LEASE_MS = 2 * 60 * 1000;
+
+/** Filter part: no finalize lease is held right now (or it has run out). */
+export function noActiveFinalizeLease(now = new Date()) {
+  return {
+    $or: [
+      { finalizingAt: null },
+      { finalizingAt: { $lte: new Date(now.getTime() - PAYNET_FINALIZE_LEASE_MS) } },
+    ],
+  };
+}
+
 function buildPendingNotification() {
   return { state: "pending", attemptCount: 0, lastAttemptAt: null, sentAt: null, lastError: "" };
 }
@@ -262,10 +279,15 @@ function buildPendingNotification() {
 export async function parkPaynetSessionForReview(sessionOrId, options = {}) {
   const sessionId = resolveSessionId(sessionOrId);
   if (!sessionId) return null;
-  const { code = "MANUAL_REVIEW", message = "", phase = "verify", set = {} } = options;
+  const { code = "MANUAL_REVIEW", message = "", phase = "verify", set = {}, now = new Date() } = options;
 
   return PaynetSession.findOneAndUpdate(
-    { _id: sessionId, order: null, status: { $in: [...PAYNET_CLAIMABLE_STATUSES] } },
+    {
+      _id: sessionId,
+      order: null,
+      status: { $in: [...PAYNET_CLAIMABLE_STATUSES] },
+      ...noActiveFinalizeLease(now),
+    },
     {
       $set: {
         ...set,
@@ -290,7 +312,12 @@ export async function closeUnconfirmedPaynetSession(sessionOrId, options = {}) {
   const sessionId = resolveSessionId(sessionOrId);
   if (!sessionId) return { closed: false, status: null, released: false };
   const now = options.now || new Date();
-  const guard = { _id: sessionId, order: null, status: "callback_received" };
+  const guard = {
+    _id: sessionId,
+    order: null,
+    status: "callback_received",
+    ...noActiveFinalizeLease(now),
+  };
 
   const reopened = await PaynetSession.findOneAndUpdate(
     { ...guard, expiresAt: { $gt: now } },
@@ -339,7 +366,7 @@ export async function resolvePaynetReviewSession(sessionOrId, options = {}) {
 
   return runInMongoTransaction(async (mongoSession) => {
     const resolved = await PaynetSession.findOneAndUpdate(
-      { _id: sessionId, order: null, status: "manual_review" },
+      { _id: sessionId, order: null, status: "manual_review", ...noActiveFinalizeLease(now) },
       { $set: { status: "resolved", fingerprintKey: null, finalizingAt: null, review } },
       withSession({ new: true }, mongoSession)
     ).lean();

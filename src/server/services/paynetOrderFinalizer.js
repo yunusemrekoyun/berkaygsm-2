@@ -20,19 +20,33 @@ import {
   roundCurrency,
 } from "../controllers/orderController.js";
 import { runInMongoTransaction } from "../db/transaction.js";
-import { PAYNET_CLAIMABLE_STATUSES } from "./paynetSessionLifecycle.js";
+import {
+  PAYNET_CLAIMABLE_STATUSES,
+  PAYNET_FINALIZE_LEASE_MS,
+  noActiveFinalizeLease,
+} from "./paynetSessionLifecycle.js";
 import { sendOrderAdminEmail, sendOrderCustomerEmail } from "./emailService.js";
 import { sendOrderReceivedSms } from "./smsService.js";
 import { sendOrderAttentionAdminEmail } from "./mail/paymentReview.js";
 import { logger } from "../utils/logger.js";
 
-export const FINALIZE_LEASE_MS = 2 * 60 * 1000;
+export const FINALIZE_LEASE_MS = PAYNET_FINALIZE_LEASE_MS;
 export const DUPLICATE_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 class SessionAlreadyFinalizedError extends Error {
   constructor() {
     super("Paynet session already has an order");
     this.code = "SESSION_ALREADY_FINALIZED";
+  }
+}
+
+// The session left the statuses this finalize run was allowed to close (for
+// example an admin resolved it, or it was parked) while the order was being
+// written. The order write is rolled back.
+class SessionStateChangedError extends Error {
+  constructor() {
+    super("Paynet session changed while the order was being written");
+    this.code = "SESSION_STATE_CHANGED";
   }
 }
 
@@ -240,25 +254,26 @@ async function claimFinalizeLease(sessionId, { now, statuses }) {
       _id: sessionId,
       order: null,
       status: { $in: statuses },
-      $or: [
-        { finalizingAt: null },
-        { finalizingAt: { $lte: new Date(now.getTime() - FINALIZE_LEASE_MS) } },
-      ],
+      ...noActiveFinalizeLease(now),
     },
     { $set: { finalizingAt: now } },
     { new: true }
   ).lean();
 }
 
-async function releaseFinalizeLease(sessionId) {
+async function releaseFinalizeLease(sessionId, leaseAt) {
   try {
-    await PaynetSession.updateOne({ _id: sessionId, order: null }, { $set: { finalizingAt: null } });
+    // Only our own lease; a newer holder keeps theirs.
+    await PaynetSession.updateOne(
+      { _id: sessionId, order: null, finalizingAt: leaseAt },
+      { $set: { finalizingAt: null } }
+    );
   } catch (error) {
     logger.error({ err: error?.message, sessionId: String(sessionId) }, "paynet: lease release failed");
   }
 }
 
-async function writeOrder({ sessionId, details, verified, now, mongoSession, withCoupon, review }) {
+async function writeOrder({ sessionId, details, verified, now, mongoSession, withCoupon, review, statuses }) {
   const current = await withSession(PaynetSession.findById(sessionId), mongoSession).lean();
   if (!current) throw Object.assign(new Error("Ödeme oturumu bulunamadı"), { status: 404 });
   if (current.order) return { alreadyDone: true, orderId: String(current.order) };
@@ -288,6 +303,7 @@ async function writeOrder({ sessionId, details, verified, now, mongoSession, wit
       mongoSession,
       withCoupon,
       review,
+      statuses,
       stockUsageEntries,
       shortfall,
       onOrderCreated: (orderId) => {
@@ -320,6 +336,7 @@ async function createOrderAndCloseSession({
   mongoSession,
   withCoupon,
   review,
+  statuses,
   stockUsageEntries,
   shortfall,
   onOrderCreated,
@@ -387,12 +404,17 @@ async function createOrderAndCloseSession({
   };
   if (review) update.review = review;
 
+  // Only close the session if it is still in a status this run claimed and
+  // still holds our lease; otherwise roll the order back.
   const updated = await PaynetSession.findOneAndUpdate(
-    { _id: sessionId, order: null },
+    { _id: sessionId, order: null, status: { $in: statuses }, finalizingAt: now },
     { $set: update },
     mongoSession ? { new: true, session: mongoSession } : { new: true }
   ).lean();
-  if (!updated) throw new SessionAlreadyFinalizedError();
+  if (!updated) {
+    const latest = await withSession(PaynetSession.findById(sessionId).select("order"), mongoSession).lean();
+    throw latest?.order ? new SessionAlreadyFinalizedError() : new SessionStateChangedError();
+  }
 
   return { alreadyDone: false, orderId: String(order._id), flags };
 }
@@ -459,7 +481,7 @@ export async function finalizePaidPaynetSession({
     for (const withCoupon of modes) {
       try {
         outcome = await runInMongoTransaction((mongoSession) =>
-          writeOrder({ sessionId: id, details, verified, now, mongoSession, withCoupon, review })
+          writeOrder({ sessionId: id, details, verified, now, mongoSession, withCoupon, review, statuses: [...statuses] })
         );
         if (!withCoupon && modes.length > 1) {
           logger.warn({ referanceNo: claimed.referanceNo }, "paynet: order created without consuming the coupon");
@@ -467,7 +489,7 @@ export async function finalizePaidPaynetSession({
         break;
       } catch (error) {
         lastError = error;
-        if (error instanceof SessionAlreadyFinalizedError) break;
+        if (error instanceof SessionAlreadyFinalizedError || error instanceof SessionStateChangedError) break;
         logger.error(
           { referanceNo: claimed.referanceNo, withCoupon, err: error?.message || String(error) },
           "paynet: order write failed"
@@ -479,14 +501,22 @@ export async function finalizePaidPaynetSession({
   }
 
   if (!outcome) {
-    const current = await PaynetSession.findById(id).select("order").lean();
+    const current = await PaynetSession.findById(id).select("order status").lean();
     if (current?.order) return { status: "already_done", orderId: String(current.order) };
-    await releaseFinalizeLease(id);
+    await releaseFinalizeLease(id, now);
+    if (lastError instanceof SessionStateChangedError) {
+      logger.warn(
+        { referanceNo: claimed.referanceNo, status: current?.status || null },
+        "paynet: session changed during finalize; order rolled back"
+      );
+      if (current?.status === "manual_review") return { status: "manual_review" };
+      return { status: "state_changed", sessionStatus: current?.status || null };
+    }
     return { status: "error", error: lastError };
   }
 
   if (outcome.alreadyDone) {
-    await releaseFinalizeLease(id);
+    await releaseFinalizeLease(id, now);
     return { status: "already_done", orderId: outcome.orderId };
   }
 

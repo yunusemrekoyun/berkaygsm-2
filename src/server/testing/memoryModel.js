@@ -39,11 +39,22 @@ function getPath(doc, path) {
   }, doc);
 }
 
-function setPath(doc, path, value) {
+// Like MongoDB: a missing parent is created, but a dotted write under a
+// parent that holds null (or another non-object) fails with PathNotViable.
+function setPath(doc, path, value, { strict = false } = {}) {
   const keys = path.split(".");
   let cursor = doc;
   keys.slice(0, -1).forEach((key) => {
-    if (cursor[key] == null || typeof cursor[key] !== "object") cursor[key] = {};
+    if (cursor[key] === undefined) cursor[key] = {};
+    else if (cursor[key] === null || typeof cursor[key] !== "object") {
+      if (strict) {
+        throw Object.assign(
+          new Error(`Cannot create field '${keys[keys.length - 1]}' in element {${key}: ${JSON.stringify(cursor[key])}}`),
+          { code: 28, codeName: "PathNotViable" }
+        );
+      }
+      cursor[key] = {};
+    }
     cursor = cursor[key];
   });
   cursor[keys[keys.length - 1]] = value;
@@ -112,12 +123,15 @@ function applyUpdate(doc, update = {}, { inserting = false } = {}) {
     Object.assign(doc, clone(update));
     return;
   }
-  for (const [path, value] of Object.entries(update.$set || {})) setPath(doc, path, clone(value));
+  const strict = { strict: true };
+  for (const [path, value] of Object.entries(update.$set || {})) setPath(doc, path, clone(value), strict);
   for (const [path, value] of Object.entries(update.$inc || {})) {
-    setPath(doc, path, Number(getPath(doc, path) || 0) + Number(value));
+    setPath(doc, path, Number(getPath(doc, path) || 0) + Number(value), strict);
   }
   if (inserting) {
-    for (const [path, value] of Object.entries(update.$setOnInsert || {})) setPath(doc, path, clone(value));
+    for (const [path, value] of Object.entries(update.$setOnInsert || {})) {
+      setPath(doc, path, clone(value), strict);
+    }
   }
 }
 
@@ -137,11 +151,25 @@ function project(doc, select) {
   return doc;
 }
 
-export function createMemoryModel({ name = "Model", defaults = () => ({}) } = {}) {
+/**
+ * @param {object} [options]
+ * @param {string} [options.name]
+ * @param {() => object} [options.defaults] - extra defaults for every insert
+ * @param {import("mongoose").Model} [options.schemaModel] - real Mongoose
+ *   model: inserted documents are cast through its schema, so they carry the
+ *   exact defaults (including null sub-documents) the database would store.
+ */
+export function createMemoryModel({ name = "Model", defaults = () => ({}), schemaModel = null } = {}) {
   const store = new Map();
 
+  function castThroughSchema(raw) {
+    if (!schemaModel) return clone(raw);
+    const cast = new schemaModel(raw).toObject({ depopulate: true });
+    return clone(cast);
+  }
+
   function insert(raw) {
-    const doc = { ...defaults(), ...clone(raw) };
+    const doc = { ...defaults(), ...castThroughSchema(raw) };
     if (!doc._id) doc._id = new mongoose.Types.ObjectId();
     const now = new Date();
     doc.createdAt = doc.createdAt || now;

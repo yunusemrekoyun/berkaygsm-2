@@ -7,28 +7,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import mongoose from "mongoose";
 
-vi.mock("../models/PaynetSession.js", async () => {
+vi.mock("../models/PaynetSession.js", async (importOriginal) => {
   const { createMemoryModel } = await import("../testing/memoryModel.js");
-  return {
-    default: createMemoryModel({
-      name: "PaynetSession",
-      defaults: () => ({
-        status: "pending",
-        order: null,
-        user: null,
-        fingerprintKey: null,
-        callbackAt: null,
-        finalizingAt: null,
-        verification: null,
-        manualReviewNotification: null,
-        providerXactId: null,
-        providerOrderId: null,
-        providerAuthorizationCode: null,
-        orphan: false,
-        stockReservation: { state: "none", entries: [] },
-      }),
-    }),
-  };
+  // Documents are cast through the real schema so they carry exactly the
+  // defaults MongoDB would store (dotted writes under a null parent fail).
+  const real = (await importOriginal()).default;
+  return { default: createMemoryModel({ name: "PaynetSession", schemaModel: real }) };
 });
 vi.mock("../models/Order.js", async () => {
   const { createMemoryModel } = await import("../testing/memoryModel.js");
@@ -99,10 +83,14 @@ const {
   getPaynetPaymentStatus,
 } = await import("../controllers/paynetController.js");
 const { expireDuePaynetSessions } = await import("./paynetSessionLifecycle.js");
-const { recheckStalePaynetSessions, convertReviewSessionToOrder } = await import(
-  "./paynetPaymentProcessor.js"
+const {
+  recheckStalePaynetSessions,
+  convertReviewSessionToOrder,
+  retryPendingReviewNotifications,
+} = await import("./paynetPaymentProcessor.js");
+const { resolvePaynetReviewSession, parkPaynetSessionForReview } = await import(
+  "./paynetSessionLifecycle.js"
 );
-const { resolvePaynetReviewSession } = await import("./paynetSessionLifecycle.js");
 
 // ─── fixtures ────────────────────────────────────────────────────────────────
 
@@ -510,7 +498,9 @@ describe("unverified signals", () => {
 
     const res = await browserReturn({ ref: referanceNo, status: "failed", paynet_error_message: "<b>raw</b>" });
 
-    expect(res.headers.Location).toBe("https://shop.test/checkout/success?status=failed&reason=failed");
+    expect(res.headers.Location).toBe(
+      `https://shop.test/checkout/success?status=failed&ref=${referanceNo}&reason=failed`
+    );
     expect(latestSession().status).toBe("pending");
     expect(stockQty()).toBe(4);
   });
@@ -612,5 +602,179 @@ describe("payment status endpoint", () => {
     expect(res.body.isGuest).toBe(true);
     expect(res.body.order.items).toEqual([{ name: "Şeffaf Kılıf", qty: 1, unitPrice: 100 }]);
     expect(JSON.stringify(res.body)).not.toMatch(/ayse@example\.com|Kütahya/);
+  });
+});
+
+describe("database realism", () => {
+  it("stores verification as an object, never null, on a new session", async () => {
+    await initialize();
+    expect(latestSession().verification).toMatchObject({ attempts: 0, paidAmount: null });
+  });
+
+  it("still finalizes an older session saved with verification: null", async () => {
+    await initialize();
+    const { referanceNo, _id } = latestSession();
+    PaynetSession.store.get(String(_id)).verification = null;
+    paynetSays(paidRow(referanceNo));
+
+    const res = await callback(referanceNo);
+
+    expect(res.body.code).toBe("ORDER_CREATED");
+    expect(latestSession().verification.attempts).toBe(1);
+  });
+
+  it("parks an older amount-mismatch session saved with verification: null", async () => {
+    await initialize();
+    const { referanceNo, _id } = latestSession();
+    PaynetSession.store.get(String(_id)).verification = null;
+    paynetSays(paidRow(referanceNo, { amount: 90 }));
+
+    await callback(referanceNo);
+
+    expect(latestSession()).toMatchObject({ status: "manual_review" });
+    expect(latestSession().verification.paidAmount).toBe(90);
+  });
+});
+
+describe("admin convert safety", () => {
+  async function parkedForUnverifiable() {
+    await initialize();
+    const { referanceNo, _id } = latestSession();
+    checkPaynetTransaction.mockRejectedValue(Object.assign(new Error("timeout"), { code: "PAYNET_TIMEOUT" }));
+    await callback(referanceNo);
+    const later = new Date(PaynetSession.get(_id).callbackAt.getTime() + 31 * 60 * 1000);
+    await recheckStalePaynetSessions({ now: later });
+    expect(latestSession().status).toBe("manual_review");
+    return latestSession();
+  }
+
+  it("refuses to convert when Paynet says the payment did not go through", async () => {
+    const session = await parkedForUnverifiable();
+    paynetSays({ reference_no: session.referanceNo, is_succeed: false });
+
+    const result = await convertReviewSessionToOrder(session._id, { force: true });
+
+    expect(result).toMatchObject({ ok: false, status: 409, code: "PAYNET_NOT_SUCCEEDED" });
+    expect(Order.all()).toHaveLength(0);
+    expect(latestSession().status).toBe("manual_review");
+  });
+
+  it("asks for confirmation when Paynet cannot be reached and converts with force", async () => {
+    const session = await parkedForUnverifiable();
+
+    const first = await convertReviewSessionToOrder(session._id);
+    expect(first).toMatchObject({ ok: false, status: 409, needsConfirmation: true });
+    expect(Order.all()).toHaveLength(0);
+
+    const forced = await convertReviewSessionToOrder(session._id, { force: true });
+    expect(forced).toMatchObject({ ok: true, alreadyDone: false });
+    expect(Order.all()[0].payment.amount).toBe(100);
+  });
+
+  it("uses the amount Paynet confirmed earlier when forcing a parked underpayment", async () => {
+    await initialize();
+    const { referanceNo, _id } = latestSession();
+    paynetSays(paidRow(referanceNo, { amount: 90 }));
+    await callback(referanceNo);
+    checkPaynetTransaction.mockRejectedValue(Object.assign(new Error("timeout"), { code: "PAYNET_TIMEOUT" }));
+
+    const forced = await convertReviewSessionToOrder(_id, { force: true });
+
+    expect(forced.ok).toBe(true);
+    expect(Order.all()[0].payment.amount).toBe(90);
+  });
+});
+
+describe("finalize lease", () => {
+  it("does not park or resolve a session while another request holds the lease", async () => {
+    await initialize();
+    const { referanceNo, _id } = latestSession();
+    checkPaynetTransaction.mockRejectedValue(Object.assign(new Error("timeout"), { code: "PAYNET_TIMEOUT" }));
+    await callback(referanceNo);
+    const doc = PaynetSession.store.get(String(_id));
+    doc.finalizingAt = new Date();
+
+    expect(await parkPaynetSessionForReview(_id, { code: "PAYNET_UNVERIFIABLE" })).toBeNull();
+    expect(latestSession().status).toBe("callback_received");
+
+    doc.status = "manual_review";
+    expect(await resolvePaynetReviewSession(_id, { note: "İade edildi" })).toBeNull();
+    expect(latestSession().status).toBe("manual_review");
+    expect(stockQty()).toBe(4);
+
+    doc.finalizingAt = new Date(Date.now() - 3 * 60 * 1000);
+    expect(await resolvePaynetReviewSession(_id, { note: "İade edildi" })).toMatchObject({ status: "resolved" });
+  });
+
+  it("rolls the order back when the session is closed while the order is written", async () => {
+    await initialize();
+    const { referanceNo, _id } = latestSession();
+    paynetSays(paidRow(referanceNo));
+    // Lease ran out and an admin resolved the session in the meantime.
+    buildOrderPreparation.mockImplementation(async () => {
+      const doc = PaynetSession.store.get(String(_id));
+      doc.status = "resolved";
+      return preparedFor();
+    });
+
+    const res = await callback(referanceNo);
+
+    expect(res.body.code).toBe("RESOLVED");
+    expect(Order.all()).toHaveLength(0);
+    expect(latestSession()).toMatchObject({ status: "resolved", order: null });
+    expect(sendOrderCustomerEmail).not.toHaveBeenCalled();
+  });
+});
+
+describe("retry windows", () => {
+  it("restarts the 30-minute window when a new success signal reopens verification", async () => {
+    await initialize();
+    const { referanceNo, _id } = latestSession();
+    const doc = PaynetSession.store.get(String(_id));
+    doc.callbackAt = new Date(Date.now() - 40 * 60 * 1000);
+    checkPaynetTransaction.mockRejectedValue(Object.assign(new Error("timeout"), { code: "PAYNET_TIMEOUT" }));
+
+    await callback(referanceNo);
+    const fresh = PaynetSession.get(_id).callbackAt.getTime();
+    expect(fresh).toBeGreaterThan(Date.now() - 60 * 1000);
+
+    await recheckStalePaynetSessions({ now: new Date(fresh + 3 * 60 * 1000) });
+    expect(latestSession().status).toBe("callback_received");
+    expect(sendPaymentReviewAdminEmail).not.toHaveBeenCalled();
+  });
+
+  it("retries an owner e-mail left in 'sending' by a crashed process", async () => {
+    await initialize();
+    const { referanceNo, _id } = latestSession();
+    paynetSays(paidRow(referanceNo, { amount: 90 }));
+    await callback(referanceNo);
+    const doc = PaynetSession.store.get(String(_id));
+    doc.manualReviewNotification.state = "sending";
+    doc.manualReviewNotification.lastAttemptAt = new Date(Date.now() - 10 * 60 * 1000);
+    sendPaymentReviewAdminEmail.mockClear();
+
+    await retryPendingReviewNotifications();
+
+    expect(sendPaymentReviewAdminEmail).toHaveBeenCalledTimes(1);
+    expect(sendPaymentReviewAdminEmail.mock.calls[0][0].paidAmount).toBe(90);
+    expect(latestSession().manualReviewNotification.state).toBe("sent");
+  });
+});
+
+describe("orphan details", () => {
+  it("keys an xact-only orphan by Paynet's reference and keeps the paid amount", async () => {
+    paynetSays({ reference_no: "pn_elsewhere", is_succeed: true, xact_id: "X9", amount: 250, currency: "TRY" });
+    const res = makeRes();
+    await handlePaynetCallback(
+      { method: "POST", body: { xact_id: "X9", is_succeed: "true" }, query: {}, headers: { accept: "application/json" } },
+      res
+    );
+
+    expect(res.body.code).toBe("MANUAL_REVIEW");
+    const [orphan] = PaynetSession.all();
+    expect(orphan).toMatchObject({ referanceNo: "pn_elsewhere", orphan: true });
+    expect(orphan.pricing.total).toBe(250);
+    expect(orphan.verification.paidAmount).toBe(250);
+    expect(sendPaymentReviewAdminEmail.mock.calls[0][0].paidAmount).toBe(250);
   });
 });

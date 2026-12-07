@@ -69,13 +69,22 @@ export function evaluatePaynetCheck({ row, referanceNo, requestedXactId = "" }) 
   const rowXact = String(row?.xact_id || "").trim();
   const wantedXact = String(requestedXactId || "").trim();
 
+  // What Paynet says was paid, kept on mismatches too so the owner can see the
+  // amount and match the payment to the right reference.
+  const paid = {
+    amount: roundCurrency(parseAmount(row?.amount)),
+    currency: normalizeCurrency(row?.currency),
+    txnId: rowXact || wantedXact || "",
+    rowReference: String(row?.reference_no || row?.agent_reference || row?.referenceNo || "").trim(),
+  };
+
   if (theirs && theirs !== ours) {
-    return { outcome: VERIFICATION_OUTCOMES.MISMATCH, reason: "reference", rowReference: theirs };
+    return { outcome: VERIFICATION_OUTCOMES.MISMATCH, reason: "reference", ...paid };
   }
   // A row we cannot tie to our reference must at least be the transaction
   // the notification named.
   if (!theirs && wantedXact && rowXact && rowXact !== wantedXact) {
-    return { outcome: VERIFICATION_OUTCOMES.MISMATCH, reason: "xact", rowXactId: rowXact };
+    return { outcome: VERIFICATION_OUTCOMES.MISMATCH, reason: "xact", rowXactId: rowXact, ...paid };
   }
 
   return {

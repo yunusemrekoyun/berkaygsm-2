@@ -133,7 +133,7 @@ describe("handlePaynetReturn", () => {
     state.session = sessionWith("pending");
     const cancelled = await returnWith({ reference_no: "pn_test" });
     expect(cancelled.headers.Location).toBe(
-      "https://shop.test/checkout/success?status=failed&reason=cancelled"
+      "https://shop.test/checkout/success?status=failed&ref=pn_test&reason=cancelled"
     );
     const missing = await returnWith({});
     expect(missing.headers.Location).toBe(

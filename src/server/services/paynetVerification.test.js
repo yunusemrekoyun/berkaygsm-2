@@ -33,6 +33,11 @@ describe("evaluatePaynetCheck", () => {
     expect(evaluatePaynetCheck({ row: base, referanceNo: "pn_b" })).toMatchObject({
       outcome: "mismatch",
       reason: "reference",
+      // kept so an orphan record shows what was paid and for which reference
+      rowReference: "pn_a",
+      amount: 149.9,
+      currency: "TRY",
+      txnId: "X1",
     });
   });
 

@@ -8,6 +8,7 @@ import {
   RECHECK_MIN_AGE_MS,
   convertReviewSessionToOrder,
 } from "../services/paynetPaymentProcessor.js";
+import { sendPaymentResolvedCustomerEmail } from "../services/mail/paymentReview.js";
 import { logger } from "../utils/logger.js";
 
 const NOTE_MAX = 1000;
@@ -86,9 +87,14 @@ export async function convertPaynetReviewSession(req, res) {
   const result = await convertReviewSessionToOrder(id, {
     adminId: req.userId || null,
     note: readNote(req),
+    force: req.body?.force === true,
   });
   if (!result.ok) {
-    return res.status(result.status || 500).json({ message: result.message || "İşlem başarısız." });
+    return res.status(result.status || 500).json({
+      message: result.message || "İşlem başarısız.",
+      code: result.code || null,
+      needsConfirmation: result.needsConfirmation === true,
+    });
   }
   return res.json({ ok: true, orderId: result.orderId, alreadyDone: Boolean(result.alreadyDone) });
 }
@@ -104,13 +110,31 @@ export async function resolvePaynetReviewSessionHandler(req, res) {
 
   const resolved = await resolvePaynetReviewSession(id, { note, adminId: req.userId || null });
   if (!resolved) {
-    return res.status(409).json({ message: "Bu kayıt artık incelemede değil." });
+    const current = await PaynetSession.findById(id).select("status order").lean();
+    const busy = current?.status === "manual_review" && !current?.order;
+    return res.status(409).json({
+      message: busy
+        ? "Bu kayıt şu anda işleniyor, birazdan tekrar deneyin."
+        : "Bu kayıt artık incelemede değil.",
+    });
   }
   logger.info(
     { referanceNo: resolved.referanceNo, adminId: req.userId || null },
     "paynet: review session marked resolved"
   );
-  return res.json({ ok: true });
+
+  // After the commit; a mail problem never changes the result.
+  let customerNotified = false;
+  try {
+    const mail = await sendPaymentResolvedCustomerEmail({ session: resolved });
+    customerNotified = mail?.ok === true;
+  } catch (error) {
+    logger.error(
+      { referanceNo: resolved.referanceNo, err: error?.message || String(error) },
+      "paynet: resolved-payment customer e-mail failed"
+    );
+  }
+  return res.json({ ok: true, customerNotified });
 }
 
 const FLAGGED_FILTER = {

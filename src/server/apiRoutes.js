@@ -248,6 +248,7 @@ import {
   mediaSignatureLimiter,
   contactMessageLimiter,
   callbackLimiter,
+  paymentStatusLimiter,
 } from "./rateLimiters.js";
 
 const uploadDefaultLimits = {
@@ -466,7 +467,7 @@ export const routes = [
   route("GET", ["payments", "paynet", "return"], [callbackLimiter, handlePaynetReturn]),
   route("POST", ["payments", "paynet", "return"], [callbackLimiter, handlePaynetReturn]),
   route("GET", ["payments", "paynet", "config-check"], [requireAuth, requireRole("admin"), handlePaynetConfigCheck]),
-  route("GET", ["payments", "paynet", "status"], [callbackLimiter, getPaynetPaymentStatus]),
+  route("GET", ["payments", "paynet", "status"], [paymentStatusLimiter, getPaynetPaymentStatus]),
   route("GET", ["payments", "paynet", "review-sessions"], [requireAuth, requireRole("admin"), listPaynetReviewSessions]),
   route("POST", ["payments", "paynet", "review-sessions", ":id", "convert"], [requireAuth, requireRole("admin"), convertPaynetReviewSession]),
   route("POST", ["payments", "paynet", "review-sessions", ":id", "resolve"], [requireAuth, requireRole("admin"), resolvePaynetReviewSessionHandler]),

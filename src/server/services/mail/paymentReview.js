@@ -161,3 +161,48 @@ export async function sendOrderAttentionAdminEmail({ order }) {
   if (!to || !order) return { ok: false, skipped: true };
   return sendEmail({ to, ...buildOrderAttentionEmail({ order }) });
 }
+
+/**
+ * Customer e-mail after the owner closed a parked payment without an order
+ * (usually after a refund). The result page promised the customer an e-mail.
+ */
+export function buildPaymentResolvedCustomerEmail({ session }) {
+  const customer = session?.customer || {};
+  const name = String(customer.fullName || session?.addressSnapshot?.fullName || "").trim();
+  const greeting = name ? `Merhaba ${name},` : "Merhaba,";
+  const amount = session?.verification?.paidAmount ?? session?.pricing?.total ?? null;
+  const rows = [
+    ["Ödeme referansı", session?.referanceNo || "-"],
+    ["Tutar", amount != null ? formatMoney(amount) : "-"],
+  ];
+  const paragraphs = [
+    "Kontrol ettiğimiz ödemenizle ilgili inceleme tamamlandı. Bu ödeme için sipariş oluşturulmadı.",
+    "Kartınızdan çekilen bir tutar varsa iadesi yapılmıştır; tutarın kartınıza yansıması bankanıza bağlı olarak birkaç iş günü sürebilir.",
+    `Sorularınız için ${OFFICIAL_SUPPORT_EMAIL} adresinden bize yazabilirsiniz.`,
+  ];
+
+  const bodyHtml = `
+    <div style="${BOX_STYLE}">
+      <div style="${ROW_STYLE}">${renderRows(rows)}</div>
+      ${paragraphs.map((line) => `<p style="margin:16px 0 0;${ROW_STYLE}">${escapeHtml(line)}</p>`).join("")}
+    </div>
+  `;
+
+  const heading = "Ödemenizin incelemesi tamamlandı";
+  const html = buildEmailShell({
+    preheader: "Ödemenizle ilgili inceleme tamamlandı.",
+    heading,
+    intro: greeting,
+    bodyHtml,
+    badgeLabel: "CepLife Ödeme Bildirimi",
+  });
+  const text = [greeting, ...paragraphs, ...rows.map(([label, value]) => `${label}: ${value || "-"}`)].join("\n");
+
+  return { subject: heading, html, text, replyTo: OFFICIAL_SUPPORT_EMAIL };
+}
+
+export async function sendPaymentResolvedCustomerEmail({ session }) {
+  const to = String(session?.customer?.email || "").trim();
+  if (!to || !session || session.orphan) return { ok: false, skipped: true };
+  return sendEmail({ to, ...buildPaymentResolvedCustomerEmail({ session }) });
+}

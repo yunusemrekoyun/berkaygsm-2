@@ -150,7 +150,24 @@ export default function AdminPaymentReview() {
     ) {
       return;
     }
-    run(session.id, () => paymentReviewApi.convertSession(session.id), "Ödeme siparişe çevrildi.");
+    run(
+      session.id,
+      async () => {
+        try {
+          await paymentReviewApi.convertSession(session.id);
+        } catch (error) {
+          // Paynet could not confirm the payment right now: convert only after
+          // the admin says they checked it in the Paynet panel.
+          if (error?.code !== "CONFIRMATION_REQUIRED") throw error;
+          const confirmed = window.confirm(
+            `${parseError(error, "Paynet ödemeyi şu anda doğrulayamadı.")}\n\nÖdemeyi Paynet panelinde gördünüz mü? Onaylarsanız sipariş oluşturulur.`
+          );
+          if (!confirmed) throw new Error("Siparişe çevirme iptal edildi.");
+          await paymentReviewApi.convertSession(session.id, { force: true });
+        }
+      },
+      "Ödeme siparişe çevrildi."
+    );
   };
 
   const onResolveSession = (session, note) => {
@@ -161,7 +178,9 @@ export default function AdminPaymentReview() {
     run(
       session.id,
       () => paymentReviewApi.resolveSession(session.id, note),
-      "Kayıt çözüldü olarak işaretlendi."
+      session.customer?.email
+        ? "Kayıt çözüldü olarak işaretlendi. Müşteriye bilgilendirme e-postası gönderildi."
+        : "Kayıt çözüldü olarak işaretlendi. Müşterinin e-postası olmadığı için kendisine ayrıca haber verin."
     );
   };
 

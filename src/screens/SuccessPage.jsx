@@ -20,6 +20,9 @@ import {
 
 const POLL_INTERVAL_MS = 4000;
 const POLL_MAX_ATTEMPTS = 15; // ~1 dakika
+// Tarayıcıdan gelen "başarısız" bilgisi doğrulanmamıştır; sunucu ödemeyi
+// sonradan onaylarsa sayfa birkaç sessiz kontrolle bunu yakalar.
+const FAILED_RECHECK_ATTEMPTS = 3;
 
 const KNOWN_STATES = new Set(["paid", "review", "pending", "failed"]);
 
@@ -59,6 +62,7 @@ export default function SuccessPage() {
   }, [hasSession, legacyOrderId, navigate, ref, statusParam]);
 
   // Ödeme durumunu referans ile sor; beklemedeyse bir süre tekrar dene.
+  const failedSignal = statusParam === "failed";
   useEffect(() => {
     if (!ref) return undefined;
     let cancelled = false;
@@ -73,10 +77,22 @@ export default function SuccessPage() {
         if (typeof data?.isGuest === "boolean") setIsGuest(data.isGuest);
         if (data?.order) setOrder(data.order);
         const next = KNOWN_STATES.has(data?.state) ? data.state : "pending";
-        setPaymentState(next);
-        if (next !== "pending") return;
+        if (failedSignal) {
+          // Yalnızca sunucu ödemeyi gördüyse "başarısız" ekranından çık.
+          if (next === "paid" || next === "review") {
+            setPaymentState(next);
+            return;
+          }
+        } else {
+          setPaymentState(next);
+          if (next !== "pending") return;
+        }
       } catch {
         if (cancelled) return;
+      }
+      if (failedSignal) {
+        if (attempts < FAILED_RECHECK_ATTEMPTS) timer = setTimeout(check, POLL_INTERVAL_MS);
+        return;
       }
       if (attempts >= POLL_MAX_ATTEMPTS) {
         setSlow(true);
@@ -90,7 +106,7 @@ export default function SuccessPage() {
       cancelled = true;
       if (timer) clearTimeout(timer);
     };
-  }, [ref]);
+  }, [failedSignal, ref]);
 
   useEffect(() => {
     let mounted = true;
@@ -225,7 +241,7 @@ export default function SuccessPage() {
               to={paymentFailed ? "/checkout" : "/"}
               className="glass-chip rounded-full border border-border px-4 py-2 text-sm text-primary hover:bg-surface-hover"
             >
-              {paymentFailed ? "Checkout sayfasına dön" : "Alışverişe devam et"}
+              {paymentFailed ? "Ödeme sayfasına dön" : "Alışverişe devam et"}
             </Link>
             <Link
               to={hasSession ? "/account?tab=Orders" : "/"}

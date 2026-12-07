@@ -230,7 +230,9 @@ const PaynetSessionSchema = new mongoose.Schema(
     legalConsent: { type: PaynetSessionLegalConsentSchema, default: null },
     // Short lease so only one request finalizes a session at a time.
     finalizingAt: { type: Date, default: null },
-    verification: { type: PaynetSessionVerificationSchema, default: null },
+    // Always an object (never null): the processor writes dotted paths like
+    // "verification.attempts", which MongoDB rejects under a null parent.
+    verification: { type: PaynetSessionVerificationSchema, default: () => ({}) },
     review: { type: PaynetSessionReviewSchema, default: null },
     // Successful payment reported for a reference we never created.
     orphan: { type: Boolean, default: false },

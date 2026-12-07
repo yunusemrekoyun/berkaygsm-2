@@ -216,3 +216,12 @@ export const callbackLimiter = rateLimit({
   max: callbackMax,
   message: { message: "İstek limiti aşıldı" },
 });
+
+// Public payment status polling from the result page (one request every few
+// seconds per tab). Its own bucket so polling never uses up the callback
+// limit and customers behind a shared mobile IP are not cut off.
+export const paymentStatusLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: Number(process.env.RATE_LIMIT_PAYMENT_STATUS_MAX || 60),
+  message: { message: "İstek limiti aşıldı" },
+});

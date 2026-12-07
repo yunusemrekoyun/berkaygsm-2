@@ -43,6 +43,34 @@ export const RECHECK_MIN_AGE_MS = 2 * 60 * 1000;
 export const RECHECK_INTERVAL_MS = 60 * 1000;
 export const UNVERIFIED_GIVE_UP_MS = 30 * 60 * 1000;
 const NOTIFICATION_MAX_ATTEMPTS = 5;
+// A claim left in "sending" this long (process died mid-send) is retried.
+export const NOTIFICATION_STALE_SENDING_MS = 5 * 60 * 1000;
+
+function notificationClaimableFilter(now) {
+  return {
+    "manualReviewNotification.attemptCount": { $lt: NOTIFICATION_MAX_ATTEMPTS },
+    $or: [
+      { "manualReviewNotification.state": "pending" },
+      {
+        "manualReviewNotification.state": "sending",
+        "manualReviewNotification.lastAttemptAt": {
+          $lte: new Date(now.getTime() - NOTIFICATION_STALE_SENDING_MS),
+        },
+      },
+    ],
+  };
+}
+
+/**
+ * Sessions written before verification defaulted to an object may hold
+ * verification: null; MongoDB refuses dotted writes under a null parent.
+ */
+async function ensureVerificationObject(sessionId) {
+  await PaynetSession.updateOne(
+    { _id: sessionId, verification: null },
+    { $set: { verification: { attempts: 0, lastAttemptAt: null, lastOutcome: "", lastError: "", paidAmount: null } } }
+  );
+}
 
 const REVIEW_MESSAGES = {
   AMOUNT_MISMATCH: "Paynet'in doğruladığı tutar sipariş tutarından düşük.",
@@ -65,19 +93,18 @@ function sessionResult(session, extra = {}) {
 
 // ─── owner notification for parked sessions ──────────────────────────────────
 
-export async function notifyPaynetReviewIfNeeded(sessionId, { paidAmount = null } = {}) {
+export async function notifyPaynetReviewIfNeeded(sessionId, { paidAmount = null, now = new Date() } = {}) {
   if (!sessionId) return { ok: false, skipped: true };
   const claimed = await PaynetSession.findOneAndUpdate(
     {
       _id: sessionId,
       status: "manual_review",
-      "manualReviewNotification.state": "pending",
-      "manualReviewNotification.attemptCount": { $lt: NOTIFICATION_MAX_ATTEMPTS },
+      ...notificationClaimableFilter(now),
     },
     {
       $set: {
         "manualReviewNotification.state": "sending",
-        "manualReviewNotification.lastAttemptAt": new Date(),
+        "manualReviewNotification.lastAttemptAt": now,
       },
       $inc: { "manualReviewNotification.attemptCount": 1 },
     },
@@ -93,7 +120,8 @@ export async function notifyPaynetReviewIfNeeded(sessionId, { paidAmount = null 
     const session = user && !claimed.customer?.email
       ? { ...claimed, customer: { ...claimed.customer, email: user.email } }
       : claimed;
-    result = await sendPaymentReviewAdminEmail({ session, paidAmount });
+    const amount = paidAmount ?? claimed.verification?.paidAmount ?? null;
+    result = await sendPaymentReviewAdminEmail({ session, paidAmount: amount });
   } catch (error) {
     result = { ok: false, error: error?.message || String(error) };
   }
@@ -116,12 +144,14 @@ export async function notifyPaynetReviewIfNeeded(sessionId, { paidAmount = null 
   return result;
 }
 
-async function park(session, code, { paidAmount = null, phase = "verify" } = {}) {
+async function park(session, code, { paidAmount = null, phase = "verify", now = new Date() } = {}) {
+  if (paidAmount != null) await ensureVerificationObject(session._id);
   const parked = await parkPaynetSessionForReview(session._id, {
     code,
     phase,
     message: REVIEW_MESSAGES[code] || "",
     set: paidAmount != null ? { "verification.paidAmount": paidAmount } : {},
+    now,
   });
   if (!parked) {
     const current = await PaynetSession.findById(session._id).lean();
@@ -147,6 +177,17 @@ async function handleOrphanSuccess({ referanceNo, xactId, rawData }) {
   // Only a payment Paynet itself confirms is recorded; forged callbacks must
   // not fill the owner's inbox.
   const verification = await verifyPaynetPayment({ referanceNo: reference, xactId: xact });
+
+  // The callback only named the transaction, and Paynet's row points at one
+  // of our sessions: process it as a normal payment for that session.
+  const rowRef = String(verification.rowReference || "").trim();
+  if (!reference && rowRef && verification.outcome === VERIFICATION_OUTCOMES.MISMATCH) {
+    const known = await PaynetSession.findOne({ referanceNo: rowRef }).lean();
+    if (known) {
+      return processPaynetNotification({ session: known, referanceNo: rowRef, isSucceed: true, xactId: xact, rawData });
+    }
+  }
+
   const confirmed =
     verification.outcome === VERIFICATION_OUTCOMES.VERIFIED ||
     (verification.outcome === VERIFICATION_OUTCOMES.MISMATCH && !reference);
@@ -158,7 +199,8 @@ async function handleOrphanSuccess({ referanceNo, xactId, rawData }) {
     return { ok: false, code: RESULT_CODES.SESSION_NOT_FOUND };
   }
 
-  const recordRef = reference || `orphan_${xact}`;
+  const recordRef = reference || rowRef || `orphan_${xact}`;
+  const paidAmount = Number.isFinite(Number(verification.amount)) ? Number(verification.amount) : null;
   const now = new Date();
   const orphan = await PaynetSession.findOneAndUpdate(
     { referanceNo: recordRef },
@@ -168,8 +210,15 @@ async function handleOrphanSuccess({ referanceNo, xactId, rawData }) {
         orphan: true,
         addressSnapshot: {},
         items: [],
-        pricing: { currency: "TRY", total: verification.amount || 0 },
+        pricing: { currency: verification.currency || "TRY", total: paidAmount || 0 },
         providerXactId: verification.txnId || xact || null,
+        verification: {
+          attempts: 1,
+          lastAttemptAt: now,
+          lastOutcome: verification.outcome,
+          lastError: "",
+          paidAmount,
+        },
         callbackData: rawData || null,
         callbackAt: now,
         lastError: { phase: "callback", code: "ORPHAN_PAYMENT", message: REVIEW_MESSAGES.ORPHAN_PAYMENT },
@@ -180,10 +229,10 @@ async function handleOrphanSuccess({ referanceNo, xactId, rawData }) {
   ).lean();
 
   logger.error(
-    { referanceNo: recordRef, amount: verification.amount ?? null },
+    { referanceNo: recordRef, amount: paidAmount },
     "paynet: verified payment for unknown reference recorded"
   );
-  await notifyPaynetReviewIfNeeded(orphan._id, { paidAmount: verification.amount ?? null }).catch((error) =>
+  await notifyPaynetReviewIfNeeded(orphan._id, { paidAmount }).catch((error) =>
     logger.error({ err: error?.message, referanceNo: recordRef }, "paynet: orphan notification failed")
   );
   return { ok: false, code: RESULT_CODES.MANUAL_REVIEW, reviewCode: "ORPHAN_PAYMENT" };
@@ -192,6 +241,7 @@ async function handleOrphanSuccess({ referanceNo, xactId, rawData }) {
 // ─── verification + finalize ─────────────────────────────────────────────────
 
 async function recordVerification(sessionId, verification, now) {
+  await ensureVerificationObject(sessionId);
   await PaynetSession.updateOne(
     { _id: sessionId },
     {
@@ -228,7 +278,7 @@ export async function verifyAndFinalizePaynetSession(session, { xactId = "", now
     return { ok: false, code: RESULT_CODES.PENDING, outcome: verification.outcome };
   }
   if (verification.outcome === VERIFICATION_OUTCOMES.MISMATCH) {
-    return park(session, "REFERENCE_MISMATCH");
+    return park(session, "REFERENCE_MISMATCH", { now });
   }
 
   const amountCheck = evaluatePaidAmount({
@@ -236,7 +286,7 @@ export async function verifyAndFinalizePaynetSession(session, { xactId = "", now
     expectedTotal: session.pricing?.total || 0,
   });
   if (!amountCheck.ok) {
-    return park(session, amountCheck.code, { paidAmount: verification.amount });
+    return park(session, amountCheck.code, { paidAmount: verification.amount, now });
   }
 
   const finalized = await finalizePaidPaynetSession({ sessionId: session._id, verified: verification, now });
@@ -247,6 +297,12 @@ export async function verifyAndFinalizePaynetSession(session, { xactId = "", now
       return { ok: true, code: RESULT_CODES.ALREADY_DONE, orderId: finalized.orderId, alreadyDone: true, outcome: verification.outcome };
     case "manual_review":
       return { ok: false, code: RESULT_CODES.MANUAL_REVIEW, outcome: verification.outcome };
+    case "state_changed": {
+      // An admin or another worker changed the session meanwhile; report
+      // whatever it is now.
+      const current = await PaynetSession.findById(session._id).lean();
+      return { ...(sessionResult(current) || { ok: false, code: RESULT_CODES.PENDING }), outcome: verification.outcome };
+    }
     default:
       if (finalized.status === "error") {
         logger.error(
@@ -284,7 +340,9 @@ async function recordSuccessSignal(session, { rawData, xactId, now }) {
     fingerprintKey: null,
     callbackData: rawData || null,
   };
-  if (!session.callbackAt) set.callbackAt = now;
+  // The 30-minute give-up window counts from the latest success signal that
+  // (re)opened verification, not from an older one.
+  if (!session.callbackAt || session.status !== "callback_received") set.callbackAt = now;
   for (const [key, value] of Object.entries(ids)) {
     if (value && !session[key]) set[key] = value;
   }
@@ -385,7 +443,7 @@ export async function recheckStalePaynetSessions({ now = new Date(), limit = 10 
         continue;
       }
       const code = result.finalizeFailed ? "FINALIZE_ERROR" : "PAYNET_UNVERIFIABLE";
-      const parked = await park(session, code, { phase: "maintenance" });
+      const parked = await park(session, code, { phase: "maintenance", now });
       if (parked.code === RESULT_CODES.MANUAL_REVIEW) stats.parked += 1;
     } catch (error) {
       stats.failed += 1;
@@ -399,17 +457,16 @@ export async function recheckStalePaynetSessions({ now = new Date(), limit = 10 
 }
 
 /** Retries owner e-mails for parked sessions whose first attempt failed. */
-export async function retryPendingReviewNotifications({ limit = 10 } = {}) {
+export async function retryPendingReviewNotifications({ limit = 10, now = new Date() } = {}) {
   const pending = await PaynetSession.find({
     status: "manual_review",
-    "manualReviewNotification.state": "pending",
-    "manualReviewNotification.attemptCount": { $lt: NOTIFICATION_MAX_ATTEMPTS },
+    ...notificationClaimableFilter(now),
   })
     .select("_id")
     .limit(limit)
     .lean();
   for (const doc of pending) {
-    await notifyPaynetReviewIfNeeded(doc._id).catch(() => null);
+    await notifyPaynetReviewIfNeeded(doc._id, { now }).catch(() => null);
   }
   return pending.length;
 }
@@ -418,10 +475,19 @@ export async function retryPendingReviewNotifications({ limit = 10 } = {}) {
 
 /**
  * "Siparişe çevir": the owner confirmed the payment. Idempotent; uses the
- * same snapshot finalizer. The paid amount comes from Paynet when it can be
- * confirmed, otherwise from the session total.
+ * same snapshot finalizer.
+ *
+ * Paynet is asked again first:
+ *   - it confirms the payment: the order records the amount Paynet reports;
+ *   - it says the payment did not go through: refused (409);
+ *   - it cannot be reached or the row does not match this session: only with
+ *     an explicit `force` from the admin, using the amount Paynet confirmed
+ *     earlier, or the session total when none was recorded.
  */
-export async function convertReviewSessionToOrder(sessionId, { adminId = null, note = "", now = new Date() } = {}) {
+export async function convertReviewSessionToOrder(
+  sessionId,
+  { adminId = null, note = "", force = false, now = new Date() } = {}
+) {
   const session = await PaynetSession.findById(sessionId).lean();
   if (!session) return { ok: false, status: 404, message: "Ödeme kaydı bulunamadı." };
   if (session.order) return { ok: true, orderId: String(session.order), alreadyDone: true };
@@ -436,13 +502,38 @@ export async function convertReviewSessionToOrder(sessionId, { adminId = null, n
     referanceNo: session.referanceNo,
     xactId: session.providerXactId || "",
   });
-  const verified =
-    verification.outcome === VERIFICATION_OUTCOMES.VERIFIED
-      ? verification
-      : {
-          txnId: session.providerXactId || session.referanceNo,
-          amount: Number(session.pricing?.total || 0),
-        };
+  if (verification.outcome === VERIFICATION_OUTCOMES.NOT_SUCCEEDED) {
+    return {
+      ok: false,
+      status: 409,
+      code: "PAYNET_NOT_SUCCEEDED",
+      message: "Paynet bu ödemeyi başarılı göstermiyor; siparişe çevrilemez.",
+    };
+  }
+  let verified = verification;
+  if (verification.outcome !== VERIFICATION_OUTCOMES.VERIFIED) {
+    if (!force) {
+      return {
+        ok: false,
+        status: 409,
+        code: "CONFIRMATION_REQUIRED",
+        needsConfirmation: true,
+        message:
+          verification.outcome === VERIFICATION_OUTCOMES.MISMATCH
+            ? "Paynet kaydı bu ödeme oturumuyla eşleşmiyor. Ödemeyi Paynet panelinden kontrol ettiyseniz onaylayarak siparişe çevirebilirsiniz."
+            : "Paynet'e şu anda ulaşılamıyor. Ödemeyi Paynet panelinden kontrol ettiyseniz onaylayarak siparişe çevirebilirsiniz.",
+      };
+    }
+    const recordedAmount = session.verification?.paidAmount;
+    verified = {
+      txnId: session.providerXactId || session.referanceNo,
+      amount: Number(recordedAmount ?? session.pricing?.total ?? 0),
+    };
+    logger.warn(
+      { referanceNo: session.referanceNo, outcome: verification.outcome, adminId: adminId ? String(adminId) : null },
+      "paynet: review session converted without a fresh Paynet confirmation"
+    );
+  }
 
   const finalized = await finalizePaidPaynetSession({
     sessionId: session._id,
@@ -464,7 +555,7 @@ export async function convertReviewSessionToOrder(sessionId, { adminId = null, n
     );
     return { ok: true, orderId: finalized.orderId, alreadyDone: finalized.status === "already_done" };
   }
-  if (finalized.status === "busy") {
+  if (finalized.status === "busy" || finalized.status === "state_changed") {
     return { ok: false, status: 409, message: "Bu kayıt şu anda işleniyor, birazdan tekrar deneyin." };
   }
   return {
