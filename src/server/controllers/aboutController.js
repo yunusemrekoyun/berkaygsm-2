@@ -370,9 +370,9 @@ export async function updateAbout(req, res) {
       if (deletions.length) await Promise.allSettled(deletions);
 
       const files = req.files || {};
-      const directHero = extractSingleAsset(req.body.heroImage);
-      const directLeft = extractSingleAsset(req.body.leftImage);
-      const directMaterials = extractSingleAsset(req.body.materialsImage);
+      const directHero = extractSingleAsset(req.body.heroImage, { folder: "about" });
+      const directLeft = extractSingleAsset(req.body.leftImage, { folder: "about" });
+      const directMaterials = extractSingleAsset(req.body.materialsImage, { folder: "about" });
 
       if (files.heroImage?.[0]?.buffer) {
         const up = await uploadBufferToCloudinary(files.heroImage[0].buffer, {

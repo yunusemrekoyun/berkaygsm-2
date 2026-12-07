@@ -541,7 +541,7 @@ export async function createProduct(req, res) {
 
     // Görseller → Cloudinary (direct upload destekli)
     const files = Array.isArray(req.files) ? req.files : [];
-    const directImages = extractAssetList(req.body.images);
+    const directImages = extractAssetList(req.body.images, { folder: "products" });
     const uploadedImages = files.length
       ? await uploadImages(files, "products")
       : [];
@@ -866,7 +866,7 @@ export async function updateProduct(req, res) {
 
     // Yeni görseller (buffer → Cloudinary) + direct upload payload
     const files = Array.isArray(req.files) ? req.files : [];
-    const directImages = extractAssetList(req.body.images);
+    const directImages = extractAssetList(req.body.images, { folder: "products" });
     const uploadedImages = files.length
       ? await uploadImages(files, "products")
       : [];

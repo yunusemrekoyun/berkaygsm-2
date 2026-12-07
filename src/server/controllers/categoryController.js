@@ -186,7 +186,7 @@ export async function createCategory(req, res) {
       });
       imagePayload = toImagePayload(uploadResult);
     } else {
-      const directImage = extractSingleAsset(req.body.image);
+      const directImage = extractSingleAsset(req.body.image, { folder: "categories" });
       if (directImage) {
         imagePayload = {
           url: directImage.url,
@@ -393,7 +393,7 @@ export async function updateCategory(req, res) {
       category.image = toImagePayload(uploadResult);
       category.markModified("image");
     } else {
-      const directImage = extractSingleAsset(req.body.image);
+      const directImage = extractSingleAsset(req.body.image, { folder: "categories" });
       if (directImage) {
         if (category.image?.publicId) {
           await deleteFromCloudinary(category.image.publicId).catch(() => {});

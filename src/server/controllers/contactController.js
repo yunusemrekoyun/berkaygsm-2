@@ -14,6 +14,7 @@ import {
   deleteFromCloudinary,
 } from "../utils/cloudinaryUpload.js";
 import { resolveMediaFolder } from "../media/config.js";
+import { extractSingleAsset } from "../utils/uploadPayload.js";
 import { sendContactMessageAdminEmail } from "../services/emailService.js";
 import {
   isTurnstileConfigured,
@@ -333,17 +334,17 @@ export async function updateContact(req, res) {
         format: up.format,
       };
     } else if (req.body.heroImage) {
-      const img =
-        typeof req.body.heroImage === "string"
-          ? JSON.parse(req.body.heroImage)
-          : req.body.heroImage;
-      cfg.heroImage = {
-        url: img?.url || cfg.heroImage?.url || "",
-        publicId: img?.publicId || cfg.heroImage?.publicId || "",
-        width: img?.width || cfg.heroImage?.width,
-        height: img?.height || cfg.heroImage?.height,
-        format: img?.format || cfg.heroImage?.format,
-      };
+      // Direct asset: validated centrally (publicId under contact/, own media origin).
+      const img = extractSingleAsset(req.body.heroImage, { folder: "contact" });
+      if (img) {
+        cfg.heroImage = {
+          url: img.url,
+          publicId: img.publicId,
+          width: img.width ?? cfg.heroImage?.width,
+          height: img.height ?? cfg.heroImage?.height,
+          format: img.format || cfg.heroImage?.format,
+        };
+      }
     }
 
     syncDocTranslations(

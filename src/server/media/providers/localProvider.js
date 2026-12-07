@@ -4,6 +4,7 @@ import { promises as fs } from "fs";
 import path from "path";
 import sharp from "sharp";
 import { IMAGE_VARIANTS } from "../constants.js";
+import { resolveAssetPath } from "../assetId.js";
 import {
   getMediaPublicBaseUrl,
   getMediaRootDir,
@@ -41,7 +42,8 @@ function normalizeFolder(folder = "media") {
     .replace(/\\/g, "/")
     .split("/")
     .map(sanitizeSegment)
-    .filter(Boolean);
+    // "." / ".." survive sanitizeSegment; never let them into a path.
+    .filter((segment) => segment && !/^\.+$/.test(segment));
   return segments.length ? segments.join("/") : "media";
 }
 
@@ -63,15 +65,15 @@ function resolveExtension({
   const fromMime = MIME_EXTENSION_MAP[String(mimeType || "").toLowerCase()];
   if (fromMime) return fromMime;
   const parsed = path.extname(String(originalName || "")).toLowerCase();
-  if (parsed) return parsed;
+  // originalName is client-controlled: only accept a plain short extension.
+  if (/^\.[a-z0-9]{1,8}$/.test(parsed)) return parsed;
   return resourceType === "video" ? ".mp4" : ".jpg";
 }
 
+// Every fs path derived from a publicId goes through resolveAssetPath, which
+// validates the id and guarantees the result stays strictly inside the root.
 function buildAssetDirectory(publicId) {
-  return path.join(
-    getMediaRootDir(),
-    ...String(publicId).split("/").filter(Boolean),
-  );
+  return resolveAssetPath(getMediaRootDir(), publicId);
 }
 
 function encodeSegments(value) {
@@ -100,7 +102,10 @@ function resolveAssetTarget(buffer, options = {}) {
     ? normalizeFolder(rawExplicitPublicId)
     : "";
 
-  if (explicitPublicId) {
+  // An explicit id must be "<folder>/<name>": a single segment (or one that
+  // collapsed to the "media" fallback) would make prepareAssetDirectory wipe
+  // a whole folder, so fall back to a generated id instead.
+  if (explicitPublicId && explicitPublicId.includes("/")) {
     return {
       publicId: explicitPublicId,
       folder: extractFolder(explicitPublicId) || "media",
@@ -460,6 +465,7 @@ async function uploadBuffer(buffer, options = {}) {
 
 async function deleteAsset(publicId) {
   if (!publicId) return { result: "not_found" };
+  // Throws MediaAssetIdError for traversal/invalid ids before touching fs.
   const assetDir = buildAssetDirectory(publicId);
   await fs.rm(assetDir, { recursive: true, force: true });
   return { result: "ok" };

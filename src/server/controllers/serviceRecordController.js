@@ -522,7 +522,7 @@ export async function createServiceRecord(req, res) {
       });
     }
 
-    const directImages = extractAssetList(req.body?.images);
+    const directImages = extractAssetList(req.body?.images, { folder: "service-records" });
     const uploadedImages = await uploadImages(Array.isArray(req.files) ? req.files : []);
     payload.images = [...directImages, ...uploadedImages].slice(0, 4);
 
@@ -575,7 +575,7 @@ export async function updateServiceRecord(req, res) {
       record.markModified("images");
     }
 
-    const directImages = extractAssetList(req.body?.images);
+    const directImages = extractAssetList(req.body?.images, { folder: "service-records" });
     if (directImages.length) {
       record.images.push(...directImages);
       record.markModified("images");

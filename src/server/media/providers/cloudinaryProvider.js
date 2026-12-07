@@ -1,5 +1,6 @@
 import streamifier from "streamifier";
 import cloudinary, { configureCloudinary } from "../../config/cloudinary.js";
+import { assertSafePublicId } from "../assetId.js";
 
 function extractFolder(publicId = "") {
   const segments = String(publicId).split("/").filter(Boolean);
@@ -56,6 +57,7 @@ async function uploadBuffer(buffer, options = {}) {
 
 async function deleteAsset(publicId, resourceType = "image") {
   if (!publicId) return { result: "not_found" };
+  assertSafePublicId(publicId);
   const instance = configureCloudinary();
   return instance.uploader.destroy(publicId, {
     resource_type: resourceType,
@@ -121,6 +123,7 @@ async function listResources({
 
 async function deleteResource(publicId, { resourceType = "image", invalidate = false } = {}) {
   if (!publicId) return { result: "not_found" };
+  assertSafePublicId(publicId);
   return cloudinary.uploader.destroy(publicId, {
     resource_type: resourceType,
     invalidate,

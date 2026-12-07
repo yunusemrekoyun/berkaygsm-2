@@ -132,7 +132,7 @@ async function uploadImage(file, bodyImage = null) {
       format: result.format,
     };
   }
-  const directImage = extractSingleAsset(bodyImage);
+  const directImage = extractSingleAsset(bodyImage, { folder: "campaigns" });
   if (directImage) {
     return {
       url: directImage.url,

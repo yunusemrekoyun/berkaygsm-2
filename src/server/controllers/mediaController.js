@@ -140,7 +140,7 @@ export async function deleteCloudinaryResource(req, res) {
 
     res.json({ result });
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    res.status(error?.status === 400 ? 400 : 500).json({ message: error.message });
   }
 }
 
