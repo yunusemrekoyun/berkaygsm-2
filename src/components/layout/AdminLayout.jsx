@@ -42,10 +42,16 @@ function getNotificationHref(item) {
   if (item?.type === "review_pending") {
     return "/admin/settings/reviews";
   }
+  if (item?.type === "shipment_failed") {
+    return "/admin/orders";
+  }
   return "/admin/stocks";
 }
 
 function getNotificationTitle(item) {
+  if (item?.type === "shipment_failed") {
+    return item?.title || "Kargo kaydı oluşturulamadı";
+  }
   if (item?.type === "review_pending") {
     return item?.data?.targetName || item?.title || "Yeni yorum";
   }
@@ -53,6 +59,9 @@ function getNotificationTitle(item) {
 }
 
 function getNotificationMeta(item) {
+  if (item?.type === "shipment_failed") {
+    return item?.data?.orderNumber || "Sipariş";
+  }
   if (item?.type === "review_pending") {
     return item?.data?.reviewerName || item?.data?.reviewerEmail || "Müşteri";
   }
@@ -60,6 +69,9 @@ function getNotificationMeta(item) {
 }
 
 function getNotificationBadge(item) {
+  if (item?.type === "shipment_failed") {
+    return { text: "MNG", Icon: AlertTriangle };
+  }
   if (item?.type === "review_pending") {
     return {
       text: item?.data?.rating ? String(item.data.rating) : "Yeni",

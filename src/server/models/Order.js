@@ -263,6 +263,38 @@ const OrderLegalConsentSchema = new mongoose.Schema(
   { _id: false }
 );
 
+// MNG shipment creation state. "pending" while a create call is in flight,
+// "failed" keeps the order out of "shipped" until the admin retries.
+const OrderShipmentSchema = new mongoose.Schema(
+  {
+    status: {
+      type: String,
+      enum: ["pending", "created", "failed"],
+      default: "pending",
+    },
+    provider: { type: String, default: "mng" },
+    manual: { type: Boolean, default: false },
+    referenceId: { type: String, default: null },
+    shipmentId: { type: String, default: null },
+    lastError: { type: String, default: "" },
+    attempts: { type: Number, default: 0 },
+    createdAt: { type: Date, default: null },
+    updatedAt: { type: Date, default: null },
+  },
+  { _id: false }
+);
+
+// When each status e-mail went to the customer, so none is sent twice.
+const OrderCustomerNotificationsSchema = new mongoose.Schema(
+  {
+    shippedAt: { type: Date, default: null },
+    trackingAt: { type: Date, default: null },
+    deliveredAt: { type: Date, default: null },
+    cancelledAt: { type: Date, default: null },
+  },
+  { _id: false }
+);
+
 const OrderSchema = new mongoose.Schema(
   {
     orderNumber: { type: String, unique: true, index: true },
@@ -327,6 +359,8 @@ const OrderSchema = new mongoose.Schema(
       deliveredAt: { type: Date, default: null },
       lastSyncedAt: { type: Date, default: null },
     },
+    shipment: { type: OrderShipmentSchema, default: undefined },
+    customerNotifications: { type: OrderCustomerNotificationsSchema, default: undefined },
 
     payment: { type: PaymentSchema, default: () => ({}) },
     pricing: { type: OrderPricingSchema, default: null },

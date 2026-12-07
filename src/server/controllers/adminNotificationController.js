@@ -40,6 +40,7 @@ function shapeNotification(doc) {
       rating: Number(plain.data?.rating || 0) || 0,
       reviewTitle: plain.data?.reviewTitle || "",
       reviewBody: plain.data?.reviewBody || "",
+      orderNumber: plain.data?.orderNumber || "",
     },
   };
 }

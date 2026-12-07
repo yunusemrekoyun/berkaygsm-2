@@ -4,13 +4,13 @@ const AdminNotificationSchema = new mongoose.Schema(
   {
     type: {
       type: String,
-      enum: ["low_stock", "review_pending"],
+      enum: ["low_stock", "review_pending", "shipment_failed"],
       required: true,
       index: true,
     },
     ownerModel: {
       type: String,
-      enum: ["Product", "Set"],
+      enum: ["Product", "Set", "Order"],
       default: "Product",
     },
     owner: {
@@ -47,6 +47,7 @@ const AdminNotificationSchema = new mongoose.Schema(
       rating: { type: Number, default: 0 },
       reviewTitle: { type: String, default: "" },
       reviewBody: { type: String, default: "" },
+      orderNumber: { type: String, default: "" },
     },
     readAt: { type: Date, default: null, index: true },
   },

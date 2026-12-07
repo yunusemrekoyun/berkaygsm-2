@@ -182,3 +182,26 @@ export async function createPendingReviewNotification({
   }
   return AdminNotification.create(payload);
 }
+
+// One unread notification per order: a repeated failure refreshes its text.
+// type/ownerModel/owner/readAt come from the filter on insert.
+export async function createShipmentFailedNotification({ orderId, orderNumber = "", error = "" }) {
+  const ownerId = String(orderId || "").trim();
+  if (!mongoose.Types.ObjectId.isValid(ownerId)) return null;
+
+  const safeOrderNumber = cleanText(orderNumber) || ownerId;
+  const reason = cleanText(error).slice(0, 300) || "Bilinmeyen hata";
+  const message = `${safeOrderNumber} için MNG kargo kaydı oluşturulamadı: ${reason}`;
+
+  return AdminNotification.findOneAndUpdate(
+    { type: "shipment_failed", ownerModel: "Order", owner: ownerId, readAt: null },
+    {
+      $set: {
+        title: "Kargo kaydı oluşturulamadı",
+        message,
+        "data.orderNumber": safeOrderNumber,
+      },
+    },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  );
+}

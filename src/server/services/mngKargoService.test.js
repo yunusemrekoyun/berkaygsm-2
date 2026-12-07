@@ -1,10 +1,148 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import {
+const notifyAlert = vi.fn(async () => true);
+vi.mock("./alertService.js", () => ({ notifyAlert }));
+
+const {
+  MNG_TEST_BASE_URL,
+  MngConfigError,
+  buildTrackingUrl,
+  createShipment,
+  fetchShipmentStatus,
+  getMngConfig,
   normalizeShipmentRecord,
   parseCreateOrderResponse,
+  resetMngTokenCache,
   resolveRecipientPhone,
-} from "./mngKargoService.js";
+  summarizeErrorText,
+} = await import("./mngKargoService.js");
+
+const CREDS = {
+  MNG_CLIENT_ID: "id",
+  MNG_CLIENT_SECRET: "secret",
+  MNG_CUSTOMER_NUMBER: "123",
+  MNG_PASSWORD: "pw",
+};
+
+function jsonResponse(status, body) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    json: async () => body,
+    text: async () => (typeof body === "string" ? body : JSON.stringify(body)),
+  };
+}
+
+describe("MNG configuration", () => {
+  it("uses the test API outside production when no base URL is set", () => {
+    const config = getMngConfig({ ...CREDS, NODE_ENV: "development" });
+    expect(config.configured).toBe(true);
+    expect(config.baseUrl).toBe(MNG_TEST_BASE_URL);
+  });
+
+  it("refuses the test API in production when the base URL is missing", () => {
+    const config = getMngConfig({ ...CREDS, NODE_ENV: "production" });
+    expect(config.configured).toBe(false);
+    expect(config.error).toContain("MNG_API_BASE_URL");
+  });
+
+  it("is configured in production with an explicit base URL", () => {
+    const config = getMngConfig({
+      ...CREDS,
+      NODE_ENV: "production",
+      MNG_API_BASE_URL: "https://apizone.mngkargo.com.tr/mngapi/api/",
+    });
+    expect(config.configured).toBe(true);
+    expect(config.baseUrl).toBe("https://apizone.mngkargo.com.tr/mngapi/api");
+  });
+
+  it("builds tracking links only from MNG's URL or a configured template", () => {
+    expect(buildTrackingUrl({ barcode: "X1", trackingUrl: "https://t/1" }, {})).toBe("https://t/1");
+    expect(buildTrackingUrl({ barcode: "X1" }, {})).toBeNull();
+    expect(
+      buildTrackingUrl({ barcode: "X 1" }, { MNG_TRACKING_URL_TEMPLATE: "https://t/?no={barcode}" })
+    ).toBe("https://t/?no=X%201");
+  });
+
+  it("shortens HTML error bodies", () => {
+    expect(summarizeErrorText("<html><body>  Hata\n oldu </body></html>")).toBe("Hata oldu");
+    expect(summarizeErrorText("x".repeat(1000))).toHaveLength(300);
+  });
+});
+
+describe("MNG API calls", () => {
+  const fetchMock = vi.fn();
+
+  beforeEach(() => {
+    resetMngTokenCache();
+    fetchMock.mockReset();
+    notifyAlert.mockClear();
+    vi.stubGlobal("fetch", fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("does not call MNG and raises an alert when production has no base URL", async () => {
+    await expect(
+      createShipment({ orderNumber: "AYY-1" }, { env: { ...CREDS, NODE_ENV: "production" } })
+    ).rejects.toBeInstanceOf(MngConfigError);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(notifyAlert).toHaveBeenCalledWith(
+      expect.objectContaining({ dedupeKey: "mng:config" })
+    );
+  });
+
+  it("creates a shipment without logging the raw response to the console", async () => {
+    const consoleLog = vi.spyOn(console, "log").mockImplementation(() => {});
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(200, { jwt: "tok" }))
+      .mockResolvedValueOnce(
+        jsonResponse(200, [{ orderInvoiceId: "175", referenceId: "AYY-1" }])
+      );
+
+    const result = await createShipment(
+      { orderNumber: "ayy-1", address: { fullName: "Ali", phone: "05321234567" } },
+      { env: { ...CREDS, MNG_API_BASE_URL: "https://mng.example/api" } }
+    );
+
+    expect(result).toMatchObject({ shipmentId: "175", referenceId: "AYY-1" });
+    expect(fetchMock.mock.calls[1][0]).toBe("https://mng.example/api/standardcmdapi/createOrder");
+    const body = JSON.parse(fetchMock.mock.calls[1][1].body);
+    expect(body.order.referenceId).toBe("AYY-1");
+    expect(body.recipient.mobilePhoneNumber).toBe("5321234567");
+    expect(consoleLog).not.toHaveBeenCalled();
+    consoleLog.mockRestore();
+  });
+
+  it("puts a short MNG error into the thrown message", async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(200, { jwt: "tok" }))
+      .mockResolvedValueOnce(jsonResponse(400, "<p>İlçe bulunamadı</p>"));
+    await expect(
+      createShipment({ orderNumber: "AYY-2" }, { env: { ...CREDS, NODE_ENV: "test" } })
+    ).rejects.toThrow("MNG kargo oluşturulamadı (400): İlçe bulunamadı");
+  });
+
+  it("queries one shipment by reference and returns null for unknown ones", async () => {
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse(200, { jwt: "tok" }))
+      .mockResolvedValueOnce(jsonResponse(200, [{ shipment: { referenceId: "AYY-3" } }]))
+      .mockResolvedValueOnce(jsonResponse(404, ""));
+    const env = { ...CREDS, NODE_ENV: "test" };
+
+    await expect(fetchShipmentStatus("ayy-3", { env })).resolves.toEqual({
+      shipment: { referenceId: "AYY-3" },
+    });
+    expect(fetchMock.mock.calls[1][0]).toBe(
+      `${MNG_TEST_BASE_URL}/standardqueryapi/getshipmentstatus/AYY-3`
+    );
+    await expect(fetchShipmentStatus("AYY-4", { env })).resolves.toBeNull();
+    // token reused
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+});
 
 describe("mngKargoService", () => {
   it("parses createOrder array responses and extracts shipmentId", () => {
@@ -78,6 +216,19 @@ describe("mngKargoService", () => {
       trackingUrl: "https://mng.example/track/123",
       statusCode: 5,
     });
+  });
+
+  it("ignores our own order number as a tracking number and reads isDelivered", () => {
+    const normalized = normalizeShipmentRecord({
+      referenceId: "AYY-1",
+      barcode: "ayy-1",
+      isDelivered: 1,
+      shipment: { shipmentNumber: "MNG999" },
+    });
+    expect(normalized.barcode).toBe("MNG999");
+    expect(normalized.isDelivered).toBe(true);
+
+    expect(normalizeShipmentRecord({ referenceId: "AYY-1", barcode: "AYY-1" }).barcode).toBeNull();
   });
 
   describe("resolveRecipientPhone", () => {
