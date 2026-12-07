@@ -270,6 +270,20 @@ async function runChain(chain, req, res) {
 }
 
 /**
+ * Splits a route's handler chain around body parsing. For upload routes every
+ * handler but the last is guard middleware that must not touch `req.body`;
+ * it runs first. Other routes keep the whole chain after the body (their body
+ * is capped at the small default limit anyway).
+ */
+export function splitHandlersForBody(handlers = [], upload = null) {
+  if (!upload || handlers.length < 2) return { beforeBody: [], afterBody: handlers };
+  return {
+    beforeBody: handlers.slice(0, -1),
+    afterBody: handlers.slice(-1),
+  };
+}
+
+/**
  * Central error boundary for the API. Every thrown error and every 5xx
  * response passes through here exactly once:
  * - 5xx: logged with route/method/status/userId/error, alerted (deduped),
@@ -309,10 +323,17 @@ export async function runHandlers(
     userId: resolveUserId(req),
   });
 
+  // Upload routes may carry several MB. Their guard middleware (auth, role,
+  // media freeze, upload limiter) only needs headers, so it runs before the
+  // multipart body is read: anonymous or unauthorised uploads are rejected
+  // without buffering anything. The final handler gets the parsed body.
+  const { beforeBody, afterBody } = splitHandlersForBody(handlers, upload);
+
   try {
     // Header-only middleware (rate limiting) runs before the body is read.
-    if (preHandlers.length) {
-      await runChain(preHandlers, req, res);
+    const headerOnly = [...preHandlers, ...beforeBody];
+    if (headerOnly.length) {
+      await runChain(headerOnly, req, res);
       if (res.sent) return finalizeResponse(res, reportContext);
     }
 
@@ -335,7 +356,7 @@ export async function runHandlers(
       applyUploadMode(req, filesByField, upload);
     }
 
-    await runChain(handlers, req, res);
+    await runChain(afterBody, req, res);
   } catch (error) {
     return errorResponse(error, reportContext());
   }

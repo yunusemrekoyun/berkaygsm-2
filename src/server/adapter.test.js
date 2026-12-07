@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const reportServerError = vi.fn();
 vi.mock("./errorReporter.js", () => ({ reportServerError }));
 
-const { runHandlers, resolveBodyLimit, parseBody } = await import("./adapter.js");
+const { runHandlers, resolveBodyLimit, parseBody, splitHandlersForBody } = await import("./adapter.js");
 const { AppError, GENERIC_SERVER_ERROR_MESSAGE } = await import("./errors.js");
 
 const MB = 1024 * 1024;
@@ -199,5 +199,84 @@ describe("adapter body limits", () => {
       }
     );
     expect(response.status).toBe(415);
+  });
+});
+
+describe("adapter upload routes", () => {
+  const upload = { type: "single", field: "image", limits: { maxFileSizeMb: 5 } };
+
+  function multipartRequest() {
+    const fd = new FormData();
+    fd.append("image", new Blob([new Uint8Array(10)], { type: "image/png" }), "a.png");
+    return new Request("http://localhost/api/test", { method: "POST", body: fd });
+  }
+
+  it("runs guard middleware before reading an upload body", async () => {
+    const controller = vi.fn();
+    const request = multipartRequest();
+    const response = await runHandlers(request, {
+      upload,
+      handlers: [(req, res) => res.status(401).json({ message: "Token bulunamadı" }), controller],
+    });
+    expect(response.status).toBe(401);
+    expect(controller).not.toHaveBeenCalled();
+    expect(request.bodyUsed).toBe(false);
+  });
+
+  it("rejects an oversize upload from an anonymous client with 401, not 413", async () => {
+    const request = new Request("http://localhost/api/test", {
+      method: "POST",
+      headers: {
+        "content-type": "multipart/form-data; boundary=x",
+        "content-length": String(500 * MB),
+      },
+      body: "--x--",
+    });
+    const response = await runHandlers(request, {
+      upload,
+      handlers: [(req, res) => res.status(401).json({ message: "Token bulunamadı" }), vi.fn()],
+    });
+    expect(response.status).toBe(401);
+  });
+
+  it("gives the controller the parsed upload once guards pass", async () => {
+    const seen = [];
+    const response = await runHandlers(multipartRequest(), {
+      upload,
+      handlers: [
+        (req, res, next) => {
+          seen.push(["guard", req.file]);
+          return next();
+        },
+        (req, res) => {
+          seen.push(["controller", req.file?.originalname]);
+          return res.status(200).json({ ok: true });
+        },
+      ],
+    });
+    expect(response.status).toBe(200);
+    expect(seen).toEqual([
+      ["guard", null],
+      ["controller", "a.png"],
+    ]);
+  });
+
+  it("splits only upload chains", () => {
+    const a = () => {};
+    const b = () => {};
+    expect(splitHandlersForBody([a, b], null)).toEqual({ beforeBody: [], afterBody: [a, b] });
+    expect(splitHandlersForBody([a, b], upload)).toEqual({ beforeBody: [a], afterBody: [b] });
+    expect(splitHandlersForBody([b], upload)).toEqual({ beforeBody: [], afterBody: [b] });
+  });
+
+  it("every upload route authenticates before its body is read", async () => {
+    const { routes } = await import("./apiRoutes.js");
+    const { requireAuth } = await import("./middleware/auth.js");
+    const uploadRoutes = routes.filter((entry) => entry.options?.upload);
+    expect(uploadRoutes.length).toBeGreaterThan(5);
+    for (const entry of uploadRoutes) {
+      expect(entry.handlers[0], entry.path.join("/")).toBe(requireAuth);
+      expect(entry.handlers.length, entry.path.join("/")).toBeGreaterThan(1);
+    }
   });
 });
