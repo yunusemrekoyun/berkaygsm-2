@@ -494,7 +494,7 @@ export default function AdminContactSettingsPageInner() {
                   label="Çalışma saatleri başlığı"
                   value={data.hoursBlock.title}
                   onChange={(value) => changeBlockTitle("hoursBlock", value)}
-                  placeholder="Çalışma saatleri (CET)"
+                  placeholder="Çalışma saatleri"
                   disabled={disabled}
                 />
                 <Repeater

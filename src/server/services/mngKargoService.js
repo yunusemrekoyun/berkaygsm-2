@@ -11,6 +11,7 @@
  *   MNG_DEFAULT_DESI      - Varsayılan desi (ör. 1)
  *   MNG_DEFAULT_KG        - Varsayılan kg  (ör. 0.5)
  */
+import { logger } from "../utils/logger.js";
 
 import { normalizeTrMobile, normalizeTrPhoneLocal } from "../../utils/phone.js";
 
@@ -271,15 +272,14 @@ export async function createShipment(order) {
 
   const parsed = parseCreateOrderResponse(data, referenceId);
 
-  console.log("MNG createOrder response:", JSON.stringify(data, null, 2));
-  console.log("MNG createOrder parsed:", {
+  logger.info({
     orderNumber: order.orderNumber,
     referenceId: parsed.referenceId,
     shipmentId: parsed.shipmentId,
     orderInvoiceId: parsed.orderInvoiceId,
     orderInvoiceDetailId: parsed.orderInvoiceDetailId,
     shipperBranchCode: parsed.shipperBranchCode,
-  });
+  }, "MNG createOrder parsed");
 
   if (!parsed.shipmentId) {
     console.warn("MNG createOrder response missing shipment id fields", {

@@ -9,6 +9,7 @@
  * Not:
  * 450 hatası devam ederse sorun büyük ihtimalle sender/headline tarafındadır.
  */
+import { logger } from "../utils/logger.js";
 
 import { toTrMobileWithCountryCode } from "../../utils/phone.js";
 
@@ -76,7 +77,7 @@ export async function sendSms(phone, text) {
 
   const normalized = toTrMobileWithCountryCode(phone);
   if (!normalized) {
-    console.warn("SMS: Geçersiz telefon numarası:", phone);
+    console.warn("SMS: Geçersiz telefon numarası");
     return { ok: false, error: "Geçersiz telefon" };
   }
 
@@ -102,14 +103,6 @@ export async function sendSms(phone, text) {
   };
 
   try {
-    console.log("SMS debug:", {
-      sender: JSON.stringify(SENDER),
-      senderLength: SENDER.length,
-      phone: normalized,
-      hasKey: Boolean(KEY),
-      hasHash: Boolean(HASH),
-    });
-
     const res = await fetch(API_URL, {
       method: "POST",
       headers: {
@@ -124,18 +117,14 @@ export async function sendSms(phone, text) {
     const { code, message, orderId } = extractStatus(data, res.status);
 
     if (code === 200) {
-      console.log("SMS gönderildi:", {
-        code,
-        orderId,
-        phone: normalized,
-      });
+      logger.info({ code, orderId }, "SMS sent");
       return { ok: true, orderId, code };
     }
 
     console.error("SMS gönderilemedi:", {
       code,
       message,
-      phone: normalized,
+      phone: `***${normalized.slice(-4)}`,
       sender: JSON.stringify(SENDER),
       senderLength: SENDER.length,
     });

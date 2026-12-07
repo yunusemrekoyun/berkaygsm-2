@@ -488,7 +488,7 @@ function SEOEditor({ seo, onChange }) {
           <Input
             value={seo.title}
             onChange={(e) => onChange({ ...seo, title: e.target.value })}
-            placeholder="Gizlilik Politikası — Berkay GSM"
+            placeholder="Gizlilik Politikası — CepLife"
           />
         </div>
         <div className="md:col-span-6">

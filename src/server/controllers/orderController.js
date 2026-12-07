@@ -875,7 +875,7 @@ async function applyOrderStockAccounting(order, options = {}) {
         fail(
           409,
           entry?.source === "set_selection"
-            ? "Set secimi için stok satiri bulunamadi"
+            ? "Set seçimi için stok satırı bulunamadı"
             : "Ürün için stok kaydı bulunamadı",
           {
             productId,
@@ -888,7 +888,7 @@ async function applyOrderStockAccounting(order, options = {}) {
 
     const previousRow = bucket.itemMap.get(variantKey) || null;
     if (!previousRow) {
-      fail(409, "Siparis varyanti için stok satiri bulunamadi", {
+      fail(409, "Sipariş varyantı için stok satırı bulunamadı", {
         productId,
         variant,
       });

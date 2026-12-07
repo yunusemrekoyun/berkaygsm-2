@@ -14,6 +14,10 @@ const REPLACEMENTS = [
   ["Kurfürstendamm 45, 10719 Berlin", OFFICIAL_ADDRESS],
   ["Bağdat Caddesi 45, Kadıköy / İstanbul", OFFICIAL_ADDRESS],
   ["Bağdat Caddesi 123, Kadıköy / İstanbul", OFFICIAL_ADDRESS],
+  // Old brand and the Berlin-era timezone label still stored in CMS text.
+  ["Berkay GSM", "CepLife"],
+  [" (CET)", ""],
+  ["(CET)", ""],
 ];
 
 export function replaceLegacyContactText(value) {

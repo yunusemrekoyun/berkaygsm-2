@@ -319,14 +319,14 @@ export default function AdminSettingsPageInner() {
 
           <SectionBlock
             title="Görünüm"
-            subtitle="Tema ve renk ayarları (yakında)."
+            subtitle="Tema ve renk ayarları."
           >
             <SettingsCard
               to="/admin/settings/theme"
               icon={Palette}
               mediaIcon={Palette}
               title="Tema & Renkler"
-              description="(yakında) Renk paletini düzenle"
+              description="Renk paletini düzenle"
             />
           </SectionBlock>
         </div>
