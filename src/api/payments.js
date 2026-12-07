@@ -9,6 +9,7 @@ export const paymentApi = {
     couponCode = null,
     note = null,
     identityNumber = null,
+    legalConsent = null,
     auth = true,
   }) {
     const body = { items };
@@ -18,6 +19,7 @@ export const paymentApi = {
     if (guestCustomer) body.guestCustomer = guestCustomer;
     if (note) body.note = note;
     if (identityNumber) body.identityNumber = identityNumber;
+    if (legalConsent) body.legalConsent = legalConsent;
     return http("/payments/paynet/initialize", {
       method: "POST",
       auth,

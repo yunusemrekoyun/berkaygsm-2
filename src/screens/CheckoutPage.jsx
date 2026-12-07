@@ -9,12 +9,22 @@ import AlertBanner from "../components/ui/AlertBanner.jsx";
 import LoadingOverlay from "../components/ui/LoadingOverlay.jsx";
 import { useCart } from "../hooks/useCart";
 import { userDetailsApi } from "../api/userDetails";
-import { getAccessToken, refreshAccessToken } from "../api/client";
+import { getAccessToken, getUser, refreshAccessToken } from "../api/client";
 import { paymentApi } from "../api/payments";
+import { formatTrPhoneForInput } from "../utils/phoneMask.js";
 import {
-  formatTrPhoneForInput,
-  formatTrPhoneForSubmit,
-} from "../utils/phoneMask.js";
+  normaliseGuestPhone,
+  validateGuestCheckoutForm,
+} from "../utils/guestCheckoutValidation.js";
+import { normaliseInvoiceIdentity } from "../utils/tckn.js";
+import LegalDocumentModal from "../components/legal/LegalDocumentModal.jsx";
+import {
+  LEGAL_DOCUMENT_KEYS,
+  LEGAL_DOCUMENT_VERSION,
+  buildLegalDocument,
+  formatAddressLine,
+  normaliseLegalContext,
+} from "../server/legal/documents.js";
 
 function parseError(error) {
   if (!error) return { message: "", status: null };
@@ -74,7 +84,7 @@ function emptyGuestCheckoutForm() {
 function buildGuestAddressSnapshot(form) {
   return {
     fullName: String(form?.fullName || "").trim(),
-    phone: formatTrPhoneForSubmit(form?.phone || ""),
+    phone: normaliseGuestPhone(form?.phone),
     country: String(form?.country || "").trim(),
     city: String(form?.city || "").trim(),
     district: String(form?.state || "").trim(),
@@ -92,21 +102,13 @@ function buildGuestCustomerSnapshot(form) {
   return {
     fullName: String(form?.fullName || "").trim(),
     email: String(form?.email || "").trim().toLowerCase(),
-    phone: formatTrPhoneForSubmit(form?.phone || ""),
+    phone: normaliseGuestPhone(form?.phone),
   };
 }
 
-function isGuestCheckoutReady(form) {
-  const address = buildGuestAddressSnapshot(form);
-  const customer = buildGuestCustomerSnapshot(form);
-  return Boolean(
-    customer.fullName &&
-      customer.email &&
-      customer.phone &&
-      address.country &&
-      address.city &&
-      address.addressLine
-  );
+function FieldError({ message }) {
+  if (!message) return null;
+  return <span className="mt-1 block text-xs text-rose-600">{message}</span>;
 }
 
 export default function CheckoutPage() {
@@ -247,6 +249,12 @@ export default function CheckoutPage() {
           name,
           qty,
           unitPrice,
+          variant: {
+            color: it.color ?? it.variant?.color ?? it.selectedColor ?? null,
+            size: it.size ?? it.variant?.size ?? null,
+            attribute:
+              it.attribute ?? it.variant?.attribute ?? it.attributeValue ?? null,
+          },
           lineTotal:
             Number(it?.pricing?.lineTotalBeforeCoupon) || unitPrice * qty,
         };
@@ -288,16 +296,99 @@ export default function CheckoutPage() {
   const [submitting, setSubmitting] = useState(false);
   const identityInfoRef = useRef(null);
   const [guestForm, setGuestForm] = useState(() => emptyGuestCheckoutForm());
+  const [guestTouched, setGuestTouched] = useState({});
+  const [identityTouched, setIdentityTouched] = useState(false);
+  const [legalAccepted, setLegalAccepted] = useState(false);
+  const [legalDoc, setLegalDoc] = useState(null);
+  const [payAttempted, setPayAttempted] = useState(false);
 
   const hasItems = checkoutItems.length > 0;
   const isAuthenticated = authState === "authenticated";
   const isGuestCheckout = authState === "guest";
+  const guestErrors = useMemo(
+    () => validateGuestCheckoutForm(guestForm),
+    [guestForm],
+  );
   const hasAddress = isAuthenticated
     ? Boolean(addressId)
-    : isGuestCheckoutReady(guestForm);
+    : isGuestCheckout && Object.keys(guestErrors).length === 0;
+  const identityCheck = useMemo(
+    () => normaliseInvoiceIdentity(identityNumber),
+    [identityNumber],
+  );
+  const identityError =
+    !identityCheck.valid && (identityTouched || identityNumber.length >= 11)
+      ? identityCheck.message
+      : "";
+  const canPay =
+    hasItems &&
+    hasAddress &&
+    identityCheck.valid &&
+    legalAccepted &&
+    !submitting;
+
+  const guestFieldError = (key) => (guestTouched[key] ? guestErrors[key] : "");
+  const touchGuestField = (key) => () =>
+    setGuestTouched((prev) => (prev[key] ? prev : { ...prev, [key]: true }));
+
+  function buildCheckoutLegalContext() {
+    let buyer = null;
+    if (isAuthenticated) {
+      const selected = addresses.find((a) => a.id === addressId);
+      if (selected) {
+        buyer = {
+          fullName: selected.fullName,
+          phone: selected.phone,
+          email: getUser()?.email,
+          address: formatAddressLine({
+            ...selected,
+            addressLine:
+              selected.addressLine ||
+              `${selected.addressLine1 || ""} ${selected.addressLine2 || ""}`.trim(),
+          }),
+        };
+      }
+    } else if (isGuestCheckout) {
+      buyer = {
+        ...buildGuestCustomerSnapshot(guestForm),
+        address: formatAddressLine(buildGuestAddressSnapshot(guestForm)),
+      };
+    }
+
+    return normaliseLegalContext({
+      buyer,
+      items: lines,
+      subtotal: Number(baseSubtotal || subtotal) || 0,
+      discountTotal:
+        standardDiscountAmount +
+        stackedDiscountAmount +
+        (coupon && couponApplicable ? normalizedCouponDiscount : 0),
+      shippingFee,
+      shippingName,
+      total: totalDue,
+      date: new Date(),
+    });
+  }
+
+  function openLegalDocument(key) {
+    setLegalDoc(buildLegalDocument(key, buildCheckoutLegalContext()));
+  }
 
   async function handleCheckout() {
-    if (!hasItems || !hasAddress || submitting) return;
+    if (!canPay) {
+      if (!submitting) {
+        setPayAttempted(true);
+        setIdentityTouched(true);
+        if (isGuestCheckout) {
+          setGuestTouched(
+            Object.fromEntries(
+              Object.keys(emptyGuestCheckoutForm()).map((key) => [key, true]),
+            ),
+          );
+        }
+      }
+      return;
+    }
     try {
       setSubmitting(true);
       setBanner(null);
@@ -311,7 +402,8 @@ export default function CheckoutPage() {
           : null,
         items: checkoutItems,
         couponCode: isAuthenticated ? coupon?.code || null : null,
-        identityNumber: identityNumber.trim() || null,
+        identityNumber: identityCheck.identityNumber,
+        legalConsent: { accepted: true, version: LEGAL_DOCUMENT_VERSION },
         auth: isAuthenticated,
       });
 
@@ -521,9 +613,12 @@ export default function CheckoutPage() {
                             fullName: event.target.value,
                           }))
                         }
+                        onBlur={touchGuestField("fullName")}
+                        aria-invalid={Boolean(guestFieldError("fullName"))}
                         className="w-full rounded-lg border border-border bg-contact-bg px-3 py-2.5 text-sm text-primary outline-none"
                         required
                       />
+                      <FieldError message={guestFieldError("fullName")} />
                     </label>
 
                     <label className="block">
@@ -539,9 +634,12 @@ export default function CheckoutPage() {
                             email: event.target.value,
                           }))
                         }
+                        onBlur={touchGuestField("email")}
+                        aria-invalid={Boolean(guestFieldError("email"))}
                         className="w-full rounded-lg border border-border bg-contact-bg px-3 py-2.5 text-sm text-primary outline-none"
                         required
                       />
+                      <FieldError message={guestFieldError("email")} />
                     </label>
 
                     <label className="block">
@@ -556,11 +654,14 @@ export default function CheckoutPage() {
                             phone: formatTrPhoneForInput(event.target.value),
                           }))
                         }
+                        onBlur={touchGuestField("phone")}
+                        aria-invalid={Boolean(guestFieldError("phone"))}
                         className="w-full rounded-lg border border-border bg-contact-bg px-3 py-2.5 text-sm text-primary outline-none"
                         inputMode="numeric"
                         autoComplete="tel"
                         required
                       />
+                      <FieldError message={guestFieldError("phone")} />
                     </label>
 
                     <label className="block">
@@ -575,9 +676,12 @@ export default function CheckoutPage() {
                             country: event.target.value,
                           }))
                         }
+                        onBlur={touchGuestField("country")}
+                        aria-invalid={Boolean(guestFieldError("country"))}
                         className="w-full rounded-lg border border-border bg-contact-bg px-3 py-2.5 text-sm text-primary outline-none"
                         required
                       />
+                      <FieldError message={guestFieldError("country")} />
                     </label>
 
                     <label className="sm:col-span-2 block">
@@ -592,9 +696,12 @@ export default function CheckoutPage() {
                             addressLine1: event.target.value,
                           }))
                         }
+                        onBlur={touchGuestField("addressLine1")}
+                        aria-invalid={Boolean(guestFieldError("addressLine1"))}
                         className="w-full rounded-lg border border-border bg-contact-bg px-3 py-2.5 text-sm text-primary outline-none"
                         required
                       />
+                      <FieldError message={guestFieldError("addressLine1")} />
                     </label>
 
                     <label className="sm:col-span-2 block">
@@ -615,7 +722,7 @@ export default function CheckoutPage() {
 
                     <label className="block">
                       <span className="mb-1 block text-sm font-medium text-primary">
-                        Şehir
+                        İl
                       </span>
                       <input
                         value={guestForm.city}
@@ -625,14 +732,17 @@ export default function CheckoutPage() {
                             city: event.target.value,
                           }))
                         }
+                        onBlur={touchGuestField("city")}
+                        aria-invalid={Boolean(guestFieldError("city"))}
                         className="w-full rounded-lg border border-border bg-contact-bg px-3 py-2.5 text-sm text-primary outline-none"
                         required
                       />
+                      <FieldError message={guestFieldError("city")} />
                     </label>
 
                     <label className="block">
                       <span className="mb-1 block text-sm font-medium text-primary">
-                        İl / İlçe
+                        İlçe
                       </span>
                       <input
                         value={guestForm.state}
@@ -642,8 +752,12 @@ export default function CheckoutPage() {
                             state: event.target.value,
                           }))
                         }
+                        onBlur={touchGuestField("state")}
+                        aria-invalid={Boolean(guestFieldError("state"))}
                         className="w-full rounded-lg border border-border bg-contact-bg px-3 py-2.5 text-sm text-primary outline-none"
+                        required
                       />
+                      <FieldError message={guestFieldError("state")} />
                     </label>
 
                     <label className="block">
@@ -720,6 +834,12 @@ export default function CheckoutPage() {
           </div>
 
           <div className="glass-surface rounded-[28px] border border-border bg-white p-5 sm:p-6">
+            <label
+              htmlFor="checkout-identity-number"
+              className="mb-2 block text-sm font-medium text-primary"
+            >
+              Fatura için T.C. Kimlik No / Vergi No (isteğe bağlı)
+            </label>
             <div className="relative" ref={identityInfoRef}>
               <input
                 id="checkout-identity-number"
@@ -735,6 +855,9 @@ export default function CheckoutPage() {
                       .slice(0, 11),
                   )
                 }
+                onBlur={() => setIdentityTouched(true)}
+                aria-invalid={Boolean(identityError)}
+                aria-describedby="checkout-identity-help"
                 className="w-full rounded-2xl border border-border bg-white px-4 py-3.5 pr-14 text-sm text-primary outline-none transition placeholder:text-secondary/70 focus:border-accent/60 focus:ring-2 focus:ring-accent/15"
               />
               <button
@@ -755,12 +878,23 @@ export default function CheckoutPage() {
                   className="absolute right-0 top-[calc(100%+12px)] z-20 w-[min(320px,calc(100vw-4rem))] rounded-2xl border border-border bg-white p-4 text-sm leading-6 text-secondary shadow-xl sm:w-80"
                 >
                   <div className="absolute right-5 top-0 h-3 w-3 -translate-y-1/2 rotate-45 border-l border-t border-border bg-white" />
-                  Kimlik numaranızı ödeme akışı için kullanacağız. Dilerseniz
-                  boş bırakabilirsiniz, bu durumda <code>11111111111</code>{" "}
-                  olarak gönderilecektir. Kimlik bilgilerinizi kaydetmiyoruz.
+                  Kimlik numaranız yalnızca faturanızın düzenlenmesi için
+                  kullanılır ve fatura bilgisi olarak siparişinizle birlikte
+                  saklanır. Boş bırakırsanız faturanız bireysel olarak{" "}
+                  <code>11111111111</code> ile düzenlenir. Şirket adına fatura
+                  için 10 haneli vergi numaranızı girebilirsiniz.
                 </div>
               )}
             </div>
+            {identityError ? (
+              <p className="mt-2 text-xs text-rose-600">{identityError}</p>
+            ) : null}
+            <p
+              id="checkout-identity-help"
+              className="mt-2 text-xs leading-5 text-secondary"
+            >
+              Yalnızca fatura için kullanılır, boş bırakabilirsiniz.
+            </p>
           </div>
         </div>
 
@@ -849,13 +983,54 @@ export default function CheckoutPage() {
               </div>
             )}
 
+            <div>
+              <label className="flex items-start gap-3 text-sm leading-6 text-secondary">
+                <input
+                  id="checkout-legal-consent"
+                  type="checkbox"
+                  checked={legalAccepted}
+                  onChange={(event) => setLegalAccepted(event.target.checked)}
+                  aria-invalid={payAttempted && !legalAccepted}
+                  className="mt-1"
+                />
+                <span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openLegalDocument(LEGAL_DOCUMENT_KEYS.preInformation)
+                    }
+                    className="text-accent underline"
+                  >
+                    Ön Bilgilendirme Formu
+                  </button>
+                  {"'nu ve "}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openLegalDocument(LEGAL_DOCUMENT_KEYS.distanceSales)
+                    }
+                    className="text-accent underline"
+                  >
+                    Mesafeli Satış Sözleşmesi
+                  </button>
+                  {"'ni okudum, onaylıyorum."}
+                </span>
+              </label>
+              {payAttempted && !legalAccepted ? (
+                <p className="mt-1 pl-7 text-xs text-rose-600">
+                  Ödemeye geçmek için bu onay gereklidir.
+                </p>
+              ) : null}
+            </div>
+
             <div className="relative">
               <LoadingOverlay show={submitting} />
               <button
                 type="button"
                 onClick={handleCheckout}
-                disabled={!hasItems || !hasAddress || submitting}
-                className="mt-1 w-full rounded-full bg-accent px-5 py-3 text-sm font-semibold text-white shadow-[0_12px_30px_rgba(14,165,233,0.22)] transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none"
+                disabled={!hasItems || submitting}
+                aria-disabled={!canPay}
+                className="mt-1 w-full rounded-full bg-accent px-5 py-3 text-sm font-semibold text-white shadow-[0_12px_30px_rgba(14,165,233,0.22)] transition hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:shadow-none"
               >
                 {submitting
                   ? "Ödeme sayfasına yönlendiriliyor..."
@@ -880,10 +1055,11 @@ export default function CheckoutPage() {
             <button
               type="button"
               onClick={handleCheckout}
-              disabled={!hasItems || !hasAddress || submitting}
-              className="shrink-0 rounded-full bg-accent px-4 py-2.5 text-sm font-semibold text-white shadow-[0_10px_24px_rgba(14,165,233,0.22)] disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none"
+              disabled={!hasItems || submitting}
+              aria-disabled={!canPay}
+              className="shrink-0 rounded-full bg-accent px-4 py-2.5 text-sm font-semibold text-white shadow-[0_10px_24px_rgba(14,165,233,0.22)] disabled:cursor-not-allowed disabled:opacity-60 disabled:shadow-none aria-disabled:cursor-not-allowed aria-disabled:opacity-60 aria-disabled:shadow-none"
             >
-              {submitting ? "Yonlendiriliyor..." : "Güvenli Ödeme"}
+              {submitting ? "Yönlendiriliyor..." : "Güvenli Ödeme"}
             </button>
           </div>
           {!hasAddress && (
@@ -895,8 +1071,17 @@ export default function CheckoutPage() {
                   : "Sipariş işlemi için teslimat ve iletişim bilgilerini tamamlayın."}
             </p>
           )}
+          {hasAddress && (!identityCheck.valid || !legalAccepted) && (
+            <p className="mt-2 text-xs text-amber-700">
+              {!identityCheck.valid
+                ? "Kimlik numarasını kontrol edin veya boş bırakın."
+                : "Ödeme için sözleşme onayını işaretleyin."}
+            </p>
+          )}
         </div>
       </div>
+
+      <LegalDocumentModal document={legalDoc} onClose={() => setLegalDoc(null)} />
     </section>
   );
 }
