@@ -1,36 +1,67 @@
 import { NextResponse } from "next/server";
 import { findRoute } from "./apiRoutes.js";
-import { runHandlers } from "./adapter.js";
+import { errorResponse, runHandlers } from "./adapter.js";
 import { generalLimiter } from "./rateLimiters.js";
 import { connectDB } from "./config/db.js";
+import { serviceUnavailable } from "./errors.js";
+import { registerProcessHooks } from "./errorReporter.js";
 import { kickPaymentSessionMaintenance } from "./services/paymentSessionMaintenanceService.js";
 import { kickPaynetSessionMaintenance } from "./services/paynetSessionMaintenanceService.js";
 
+registerProcessHooks();
+
 export async function handleApi(request, context = {}) {
-  const paramsSource = context?.params;
-  const resolvedParams =
-    paramsSource && typeof paramsSource.then === "function"
-      ? await paramsSource
-      : paramsSource;
-  const pathSegments = Array.isArray(resolvedParams?.path)
-    ? resolvedParams.path
-    : [];
+  let routeLabel = null;
+  try {
+    const paramsSource = context?.params;
+    const resolvedParams =
+      paramsSource && typeof paramsSource.then === "function"
+        ? await paramsSource
+        : paramsSource;
+    const pathSegments = Array.isArray(resolvedParams?.path)
+      ? resolvedParams.path
+      : [];
 
-  const match = findRoute(request.method, pathSegments);
-  if (!match) {
-    return NextResponse.json({ message: "Bulunamadı" }, { status: 404 });
+    const match = findRoute(request.method, pathSegments);
+    if (!match) {
+      return NextResponse.json({ message: "Bulunamadı" }, { status: 404 });
+    }
+    routeLabel = `/${match.path.join("/")}`;
+
+    try {
+      await connectDB();
+    } catch (error) {
+      const unavailable = serviceUnavailable(undefined, {
+        code: "DB_UNAVAILABLE",
+        cause: error,
+      });
+      unavailable.stack = error?.stack || unavailable.stack;
+      unavailable.message = `${error?.name || "Error"}: ${error?.message || "connectDB failed"}`;
+      return errorResponse(unavailable, buildContext(request, routeLabel));
+    }
+    void kickPaymentSessionMaintenance();
+    void kickPaynetSessionMaintenance();
+
+    return await runHandlers(request, {
+      params: match.params,
+      preHandlers: [generalLimiter],
+      handlers: match.handlers,
+      bodyType: match.options?.body || "auto",
+      upload: match.options?.upload || null,
+      route: routeLabel,
+    });
+  } catch (error) {
+    // Last line of defence: anything escaping runHandlers.
+    return errorResponse(error, buildContext(request, routeLabel));
   }
+}
 
-  await connectDB();
-  void kickPaymentSessionMaintenance();
-  void kickPaynetSessionMaintenance();
-
-  const handlers = [generalLimiter, ...match.handlers];
-
-  return runHandlers(request, {
-    params: match.params,
-    handlers,
-    bodyType: match.options?.body || "auto",
-    upload: match.options?.upload || null,
-  });
+function buildContext(request, routeLabel) {
+  let path = "";
+  try {
+    path = new URL(request.url).pathname;
+  } catch {
+    path = "";
+  }
+  return { method: request.method, route: routeLabel || path, path };
 }

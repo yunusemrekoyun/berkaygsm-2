@@ -176,6 +176,96 @@ async function request(
   }
 }
 
+// ─── API errors ───────────────────────────────────────────────────────────────
+// Single place where HTTP failures become user-facing messages.
+// - 4xx: the server's intentional message is shown.
+// - 5xx / network: a friendly generic message (+ the server's error id, if any).
+// For backward compatibility `error.message` stays a JSON string with a
+// `message` field, because many screens do JSON.parse(error.message).
+
+export const GENERIC_ERROR_MESSAGE =
+  "Beklenmeyen bir hata oluştu. Lütfen daha sonra tekrar deneyin.";
+export const NETWORK_ERROR_MESSAGE =
+  "Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.";
+
+const STATUS_FALLBACK_MESSAGES = {
+  401: "Oturumunuzun süresi doldu. Lütfen tekrar giriş yapın.",
+  403: "Bu işlem için yetkiniz yok.",
+  404: "İstenen kayıt bulunamadı.",
+  413: "İstek içeriği çok büyük.",
+  429: "Çok fazla istek. Lütfen daha sonra tekrar deneyin.",
+};
+
+export class ApiError extends Error {
+  constructor({ status = 0, message, code = null, errorId = null, data = null } = {}) {
+    const userMessage = message || GENERIC_ERROR_MESSAGE;
+    const payload =
+      data && typeof data === "object" && !Array.isArray(data) ? { ...data } : {};
+    payload.message = userMessage;
+    if (code) payload.code = code;
+    if (errorId) payload.errorId = errorId;
+    super(JSON.stringify(payload));
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+    this.errorId = errorId;
+    this.data = data;
+    this.userMessage = userMessage;
+  }
+}
+
+const withErrorId = (message, errorId) =>
+  errorId ? `${message} (Hata kodu: ${errorId})` : message;
+
+/** Builds an ApiError from a non-ok status and raw response text. */
+export function buildApiError(status, text = "") {
+  let data = null;
+  try {
+    const parsed = text ? JSON.parse(text) : null;
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) data = parsed;
+  } catch {
+    data = null;
+  }
+  const code = typeof data?.code === "string" ? data.code : null;
+  const errorId = typeof data?.errorId === "string" ? data.errorId : null;
+  const serverMessage =
+    typeof data?.message === "string" && data.message.trim() ? data.message : "";
+
+  if (status >= 500) {
+    // Only trust a 5xx message that our API sanitized (it carries an errorId);
+    // anything else (proxy HTML pages, raw driver errors) gets the generic text.
+    const base = errorId && serverMessage ? serverMessage : GENERIC_ERROR_MESSAGE;
+    return new ApiError({ status, message: withErrorId(base, errorId), code, errorId, data });
+  }
+
+  const message =
+    serverMessage ||
+    STATUS_FALLBACK_MESSAGES[status] ||
+    `İstek tamamlanamadı (HTTP ${status}).`;
+  return new ApiError({ status, message, code, errorId, data });
+}
+
+export function networkError(cause) {
+  const error = new ApiError({ status: 0, message: NETWORK_ERROR_MESSAGE, code: "NETWORK_ERROR" });
+  if (cause) error.cause = cause;
+  return error;
+}
+
+/** Human readable message for any error thrown by http(). */
+export function getApiErrorMessage(error, fallback = GENERIC_ERROR_MESSAGE) {
+  if (!error) return fallback;
+  if (error instanceof ApiError) return error.userMessage || fallback;
+  const raw = typeof error === "string" ? error : error?.message;
+  if (typeof raw !== "string" || !raw) return fallback;
+  try {
+    const parsed = JSON.parse(raw);
+    if (parsed && typeof parsed.message === "string" && parsed.message) return parsed.message;
+  } catch {
+    // not JSON
+  }
+  return raw;
+}
+
 let refreshPromise = null;
 
 export function refreshAccessToken() {
@@ -215,14 +305,20 @@ export async function http(
     cache,
   } = {}
 ) {
-  const response = await request(path, {
-    method,
-    body,
-    headers,
-    auth,
-    ui,
-    cache,
-  });
+  let response;
+  try {
+    response = await request(path, {
+      method,
+      body,
+      headers,
+      auth,
+      ui,
+      cache,
+    });
+  } catch (error) {
+    if (error?.name === "AbortError") throw error;
+    throw networkError(error);
+  }
 
   if (auth && response.status === 401 && retry) {
     const ok = await refreshAccessToken();
@@ -250,7 +346,7 @@ export async function http(
 
   if (!response.ok) {
     const text = await response.text().catch(() => "");
-    throw new Error(text || `HTTP ${response.status}`);
+    throw buildApiError(response.status, text);
   }
 
   if (response.status === 204 || response.status === 205) return null;

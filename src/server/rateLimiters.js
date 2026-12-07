@@ -1,4 +1,6 @@
 import RateLimitBucket from "./models/RateLimitBucket.js";
+import { logger } from "./utils/logger.js";
+import { notifyAlert } from "./services/alertService.js";
 
 const memoryBuckets = new Map();
 
@@ -11,8 +13,36 @@ setInterval(() => {
   }
 }, 5 * 60 * 1000).unref();
 
+const UNRESOLVED_IP_WARN_INTERVAL_MS = 10 * 60 * 1000;
+let lastUnresolvedIpWarnAt = 0;
+
+// When the client IP cannot be resolved (misconfigured proxy trust), a shared
+// "unknown" bucket would let a single client lock everyone out (e.g. 20
+// checkout attempts per minute site-wide). Skip limiting instead and make the
+// misconfiguration loud. See src/server/utils/clientIp.js.
+function warnUnresolvedIp(req) {
+  const now = Date.now();
+  if (now - lastUnresolvedIpWarnAt < UNRESOLVED_IP_WARN_INTERVAL_MS) return;
+  lastUnresolvedIpWarnAt = now;
+  const message =
+    "rate-limit: client IP could not be resolved; limiter skipped. Set TRUST_PROXY_IP_HEADERS=true behind a reverse proxy.";
+  logger.warn({ method: req.method }, message);
+  if (process.env.NODE_ENV === "production") {
+    void notifyAlert({
+      level: "warning",
+      title: "Rate limit: istemci IP çözülemiyor",
+      details: message,
+      dedupeKey: "rate-limit:unresolved-ip",
+    });
+  }
+}
+
+export function resetUnresolvedIpWarning() {
+  lastUnresolvedIpWarnAt = 0;
+}
+
 function resolveKey(req) {
-  const ip = req.ip || "unknown";
+  const ip = req.ip;
   const method = String(req.method || "GET").toUpperCase();
   let path = "";
   try {
@@ -62,7 +92,7 @@ async function incrementPersistentBucket(baseKey, windowMs, now = Date.now()) {
   return Number(bucket?.count || 0);
 }
 
-function rateLimit({
+export function rateLimit({
   windowMs,
   max,
   message,
@@ -70,6 +100,10 @@ function rateLimit({
   persistentMethods = [],
 }) {
   return async (req, res, next) => {
+    if (!req.ip) {
+      warnUnresolvedIp(req);
+      return next();
+    }
     const now = Date.now();
     const baseKey = resolveKey(req);
     const method = String(req.method || "GET").toUpperCase();
