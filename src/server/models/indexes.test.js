@@ -20,7 +20,7 @@ describe("hot query indexes", () => {
 
   it("products: storefront catalog listing", () => {
     expect(keys(Product)).toContain(
-      JSON.stringify({ isActive: 1, listedInCatalog: 1, createdAt: -1 })
+      JSON.stringify({ isActive: 1, listedInCatalog: 1, createdAt: -1, _id: -1 })
     );
   });
 });

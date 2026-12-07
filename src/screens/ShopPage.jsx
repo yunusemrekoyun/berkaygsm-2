@@ -365,7 +365,8 @@ export default function ShopPage({
           if (searchQuery) params.search = searchQuery;
           const { products: productList = [] } = await productApi.listAll(
             params,
-            lang
+            lang,
+            { shouldContinue: () => mounted }
           );
           if (!mounted) return;
           let resolvedProducts = isSaleMode

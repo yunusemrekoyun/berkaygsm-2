@@ -188,7 +188,7 @@ export default function AdminCoupons() {
     try {
       const [usersRes, productsRes, setsRes, categoryTree] = await Promise.all([
         userApi.list({ page: 1, limit: 100, role: "user", sort: "recent" }),
-        productApi.list({ page: 1, limit: 500, includeHidden: true }),
+        productApi.listAll({ includeHidden: true }),
         setApi.list({ includeHidden: true, limit: 500 }),
         categoryApi.tree(),
       ]);

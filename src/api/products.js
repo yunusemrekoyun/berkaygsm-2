@@ -111,12 +111,19 @@ export const productApi = {
 
   // Every matching product, fetched page by page (the API caps a page at
   // 100). Used where the screen filters/sorts the full result itself.
-  async listAll(params = {}, lang = DEFAULT_LANG, { maxPages = 20 } = {}) {
+  // shouldContinue lets a screen stop paging once its effect is cleaned up
+  // (e.g. the user kept typing); the partial result is then discarded.
+  async listAll(
+    params = {},
+    lang = DEFAULT_LANG,
+    { maxPages = 20, shouldContinue = () => true } = {}
+  ) {
     const pageSize = 100;
     const first = await productApi.list({ ...params, limit: pageSize, page: 1 }, lang);
     const products = Array.isArray(first?.products) ? [...first.products] : [];
     const pages = Math.min(maxPages, Number(first?.pagination?.pages) || 1);
     for (let page = 2; page <= pages; page += 1) {
+      if (!shouldContinue()) break;
       const next = await productApi.list({ ...params, limit: pageSize, page }, lang);
       const batch = Array.isArray(next?.products) ? next.products : [];
       products.push(...batch);

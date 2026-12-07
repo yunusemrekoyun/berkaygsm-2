@@ -143,7 +143,7 @@ export default function AdminCampaigns() {
     setLoadingOptions(true);
     try {
       const [productRes, setRes, categoryRes, discountRes] = await Promise.all([
-        productApi.list({ limit: 500, includeHidden: true }, BASE_LANG),
+        productApi.listAll({ includeHidden: true }, BASE_LANG),
         setApi.list({ includeHidden: true }, BASE_LANG),
         categoryApi.tree(BASE_LANG),
         discountApi.list(BASE_LANG),

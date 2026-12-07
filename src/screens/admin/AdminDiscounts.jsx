@@ -60,7 +60,7 @@ export default function AdminDiscounts() {
   const loadOptions = async () => {
     try {
       const [productRes, setRes, categoryRes] = await Promise.all([
-        productApi.list({ limit: 500, includeHidden: true }, adminLang),
+        productApi.listAll({ includeHidden: true }, adminLang),
         setApi.list({ includeHidden: true }, adminLang),
         categoryApi.tree(adminLang),
       ]);
