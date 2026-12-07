@@ -51,11 +51,21 @@ import {
   pickAccountingStockUsageSnapshot,
   shouldOrderHaveAccountingEffects,
 } from "../utils/orderAccounting.js";
-
-const PAYMENT_CURRENCY = (process.env.PAYMENT_CURRENCY || "TRY").toUpperCase();
-const DEFAULT_INVOICE_IDENTITY_NUMBER = "11111111111";
-const DEFAULT_INVOICE_TYPE = "Bireysel";
-const DEFAULT_INVOICE_TAX_OFFICE = "\u00c7inili";
+import {
+  DEFAULT_INVOICE_IDENTITY_NUMBER,
+  DEFAULT_INVOICE_TAX_OFFICE,
+  DEFAULT_INVOICE_TYPE,
+  PAYMENT_CURRENCY,
+  buildProductStockComboKey,
+  decodeVariantKey,
+  fail,
+  isObjectIdLike,
+  makeVariantKey,
+  normalizeCode,
+  roundCurrency,
+  sanitizeVariantValue,
+  variantKeyOf,
+} from "../services/order/orderCommon.js";
 
 function generateOrderNumber() {
   const now = new Date();
@@ -80,13 +90,6 @@ function toBoolean(value) {
   if (typeof value === "boolean") return value;
   if (typeof value === "string") return value.toLowerCase() === "true";
   return Boolean(value);
-}
-
-// normalize helpers
-function normalize(v) {
-  if (v === undefined || v === null) return null;
-  const s = String(v).trim();
-  return s ? s.toLowerCase() : null;
 }
 
 function normalizeInvoiceIdentityNumber(value) {
@@ -574,12 +577,6 @@ function summarizeOrderItems(orderItems = []) {
     unitPrice: item.unitPrice,
     qty: item.qty,
   }));
-}
-
-function buildProductStockComboKey(variant = {}) {
-  return `p|${normalize(variant.color) || ""}|${normalize(variant.size) || ""}|${
-    normalize(variant.attribute) || ""
-  }`;
 }
 
 function resolveExpectedSetSelections(setDoc) {
@@ -2036,32 +2033,6 @@ export async function createOrder(req, res) {
   }
 }
 
-
-function normalizeCode(code) {
-  return String(code || "")
-    .trim();
-}
-
-function roundCurrency(value) {
-  return Math.round(Number(value || 0) * 100) / 100;
-}
-
-function makeVariantKey(sel) {
-  return [
-    normalize(sel.color) || "",
-    normalize(sel.size) || "",
-    normalize(sel.attribute) || "",
-  ].join("||");
-}
-
-function variantKeyOf(row) {
-  return [
-    normalize(row?.color) || "",
-    normalize(row?.size) || "",
-    normalize(row?.attributeValue) || "",
-  ].join("||");
-}
-
 export {
   buildOrderPreparation,
   buildPreparedStockUsageEntries,
@@ -2081,22 +2052,6 @@ export {
   PAYMENT_CURRENCY,
   runInMongoTransaction,
 };
-
-function fail(status, message, extra = null) {
-  const error = new Error(message);
-  error.status = status;
-  if (extra && Object.keys(extra || {}).length) {
-    error.extra = extra;
-    if (extra.code) error.code = extra.code;
-  }
-  throw error;
-}
-
-function sanitizeVariantValue(value) {
-  if (value === undefined || value === null) return null;
-  const trimmed = String(value).trim();
-  return trimmed ? trimmed : null;
-}
 
 function normalizeVariantInput(raw) {
   const variant =
@@ -2204,17 +2159,6 @@ function resolveCatalogVariant(product, rawItem) {
   };
 }
 
-function decodeVariantKey(key) {
-  const [color = "", size = "", attribute = ""] = String(key || "")
-    .split("||")
-    .map((part) => part || "");
-  return {
-    color: color || null,
-    size: size || null,
-    attribute: attribute || null,
-  };
-}
-
 async function ensureProductLoaded(map, id) {
   const key = String(id || "").trim();
   if (!key) return null;
@@ -2237,7 +2181,6 @@ async function ensureProductLoaded(map, id) {
   }
   return product;
 }
-
 
 /** GET /api/orders/mine  */
 export async function myOrders(req, res) {
@@ -2288,10 +2231,6 @@ export async function trackOrder(req, res) {
   } catch (err) {
     res.status(500).json({ message: err.message || "Siparişler alınamadı" });
   }
-}
-
-function isObjectIdLike(value) {
-  return mongoose.Types.ObjectId.isValid(value);
 }
 
 async function findOrderByIdOrNumber(idOrNumber, session = null) {
