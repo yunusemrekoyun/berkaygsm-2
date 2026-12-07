@@ -234,7 +234,7 @@ export async function createSet(req, res) {
       return res.status(400).json({ message: "Fiyat geçerli bir sayı olmalı" });
 
     const files = Array.isArray(req.files) ? req.files : [];
-    const directImages = extractAssetList(req.body.images);
+    const directImages = extractAssetList(req.body.images, { folder: "sets" });
     const uploadedImages = await uploadImages(
       files.filter((f) => f.fieldname === "images")
     );
@@ -463,7 +463,7 @@ export async function updateSet(req, res) {
     }
 
     const files = Array.isArray(req.files) ? req.files : [];
-    const directImages = extractAssetList(req.body.images);
+    const directImages = extractAssetList(req.body.images, { folder: "sets" });
     if (directImages.length) {
       set.images.push(...directImages);
       set.markModified("images");

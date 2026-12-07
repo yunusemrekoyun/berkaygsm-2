@@ -1,3 +1,4 @@
+import { assertSafePublicId } from "./assetId.js";
 import { getMediaDriver } from "./config.js";
 import { cloudinaryProvider } from "./providers/cloudinaryProvider.js";
 import { localProvider } from "./providers/localProvider.js";
@@ -21,6 +22,8 @@ export async function uploadBufferToMedia(buffer, options = {}) {
 }
 
 export async function deleteMediaAsset(publicId, resourceType = "image") {
+  if (!publicId) return { result: "not_found" };
+  assertSafePublicId(publicId);
   return getMediaProvider().deleteAsset(publicId, resourceType);
 }
 
@@ -33,5 +36,7 @@ export async function listMediaResources(options = {}) {
 }
 
 export async function deleteMediaResource(publicId, options = {}) {
+  if (!publicId) return { result: "not_found" };
+  assertSafePublicId(publicId);
   return getMediaProvider().deleteResource(publicId, options);
 }

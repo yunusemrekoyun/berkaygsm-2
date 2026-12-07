@@ -125,7 +125,7 @@ async function uploadMedia(file) {
 }
 
 function normalizeDirectMedia(payload) {
-  const asset = extractSingleAsset(payload);
+  const asset = extractSingleAsset(payload, { folder: "heroes" });
   if (!asset) return { image: null, video: null };
   const isVideo =
     String(asset.resourceType || "").toLowerCase() === "video";

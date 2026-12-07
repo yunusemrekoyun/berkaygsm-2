@@ -9,6 +9,7 @@ import {
 } from "../utils/cloudinaryUpload.js";
 import { resolveMediaFolder } from "../media/config.js";
 import { extractSingleAsset } from "../utils/uploadPayload.js";
+import { isSafePublicId } from "../media/assetId.js";
 import { shapeUser } from "../utils/userPresenter.js";
 import { shapeProduct } from "../utils/productHelpers.js";
 import {
@@ -227,22 +228,33 @@ export async function updateMyDetails(req, res) {
 // PATCH /api/user-details/me/avatar
 // Field: avatar (file)
 // ------------------------------
+const AVATAR_FOLDER = "avatars";
+
+// The old avatar is only removed when its id is a valid avatars/ id and no
+// other user references it: a tampered direct payload must never delete
+// another user's file or anything outside the avatars folder.
+async function canDeletePreviousAvatar(publicId, ownerDetailsId) {
+  if (!isSafePublicId(publicId, { folder: AVATAR_FOLDER })) return false;
+  const sharedWithOthers = await UserDetails.exists({
+    _id: { $ne: ownerDetailsId },
+    "avatar.publicId": publicId,
+  });
+  return !sharedWithOthers;
+}
+
 export async function uploadAvatar(req, res) {
   try {
     const userId = req.userId;
     const details = await ensureDetails(userId);
 
-    const directAvatar = extractSingleAsset(req.body.avatar);
+    const directAvatar = req.file?.buffer
+      ? null
+      : extractSingleAsset(req.body?.avatar, { folder: AVATAR_FOLDER });
     if (!req.file?.buffer && !directAvatar) {
       return res.status(400).json({ message: "Dosya yüklenmedi" });
     }
 
-    // eski avatarı sil
-    if (details.avatar?.publicId) {
-      try {
-        await deleteFromCloudinary(details.avatar.publicId);
-      } catch {}
-    }
+    const previousPublicId = details.avatar?.publicId || "";
 
     if (directAvatar) {
       details.avatar = {
@@ -254,7 +266,7 @@ export async function uploadAvatar(req, res) {
       };
     } else {
       const result = await uploadBufferToCloudinary(req.file.buffer, {
-        folder: resolveMediaFolder("avatars"),
+        folder: resolveMediaFolder(AVATAR_FOLDER),
       });
       details.avatar = {
         url: result.secure_url,
@@ -266,6 +278,15 @@ export async function uploadAvatar(req, res) {
     }
 
     await details.save();
+
+    // Eski avatar yalnızca yeni avatar kaydedildikten sonra ve güvenliyse silinir.
+    if (previousPublicId && previousPublicId !== details.avatar?.publicId) {
+      try {
+        if (await canDeletePreviousAvatar(previousPublicId, details._id)) {
+          await deleteFromCloudinary(previousPublicId);
+        }
+      } catch {}
+    }
     res.json({ avatar: shapeAvatar(details.avatar) });
   } catch (error) {
     res
