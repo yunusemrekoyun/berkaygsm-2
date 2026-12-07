@@ -6,7 +6,7 @@ import Product from "../models/Product.js";
 import SetModel from "../models/Set.js";
 import { logger } from "../utils/logger.js";
 import { notifyAlert } from "./alertService.js";
-import { createShipmentFailedNotification } from "./adminNotificationService.js";
+import { createAdminNotification } from "./adminNotificationService.js";
 import { getPublicSiteUrl } from "./emailService.js";
 import {
   sendOrderDeliveredEmail,
@@ -56,11 +56,7 @@ async function reportShipmentFailure(order, message, deps) {
       details: { siparis: order?.orderNumber || orderId, hata: message },
       dedupeKey: `mng-create:${orderId}`,
     }),
-    deps.createShipmentFailedNotification({
-      orderId,
-      orderNumber: order?.orderNumber,
-      error: message,
-    }),
+    deps.createAdminNotification("shipment_failed", { order, error: message }),
   ]);
 }
 
@@ -70,7 +66,7 @@ const defaultShipmentDeps = () => ({
   createShipment,
   fetchShipmentStatus,
   notifyAlert,
-  createShipmentFailedNotification,
+  createAdminNotification,
 });
 
 /**

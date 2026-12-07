@@ -28,6 +28,7 @@ import {
 import { finalizePaidPaynetSession } from "./paynetOrderFinalizer.js";
 import { sendPaymentReviewAdminEmail } from "./mail/paymentReview.js";
 import { notifyAlert } from "./alertService.js";
+import { createAdminNotification } from "./adminNotificationService.js";
 import { logger } from "../utils/logger.js";
 
 export const RESULT_CODES = Object.freeze({
@@ -128,6 +129,8 @@ export async function notifyPaynetReviewIfNeeded(sessionId, { paidAmount = null,
       dedupeKey: `paynet:review:${claimed._id}`,
     });
   }
+  // Panel notice; deduplicated per session, so mail retries do not repeat it.
+  await createAdminNotification("payment_review", { session: claimed, paidAmount });
 
   let result;
   try {

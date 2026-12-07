@@ -62,6 +62,7 @@ vi.mock("./printJobService.js", async (importOriginal) => ({
 }));
 vi.mock("./adminNotificationService.js", () => ({
   maybeCreateLowStockNotification: vi.fn(async () => null),
+  createAdminNotification: vi.fn(async () => null),
 }));
 vi.mock("../controllers/orderController.js", async (importOriginal) => ({
   ...(await importOriginal()),

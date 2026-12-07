@@ -28,7 +28,7 @@ describe("ensureShipmentCreated", () => {
       createShipment: vi.fn(),
       fetchShipmentStatus: vi.fn(async () => null),
       notifyAlert: vi.fn(async () => true),
-      createShipmentFailedNotification: vi.fn(async () => null),
+      createAdminNotification: vi.fn(async () => null),
     };
   });
 
@@ -83,9 +83,8 @@ describe("ensureShipmentCreated", () => {
     expect(deps.notifyAlert).toHaveBeenCalledWith(
       expect.objectContaining({ title: "MNG kargo kaydı oluşturulamadı" })
     );
-    expect(deps.createShipmentFailedNotification).toHaveBeenCalledWith({
-      orderId: order._id,
-      orderNumber: "AYY-1",
+    expect(deps.createAdminNotification).toHaveBeenCalledWith("shipment_failed", {
+      order: expect.objectContaining({ _id: order._id, orderNumber: "AYY-1" }),
       error: "MNG kargo oluşturulamadı (400): İlçe yok",
     });
   });
@@ -123,7 +122,7 @@ describe("ensureShipmentCreated", () => {
     expect(result).toEqual({ ok: true, created: true });
     expect(deps.createShipment).toHaveBeenCalledTimes(1);
     expect(Order.updateOne.mock.calls[0][1].$set["shipment.status"]).toBe("created");
-    expect(deps.createShipmentFailedNotification).not.toHaveBeenCalled();
+    expect(deps.createAdminNotification).not.toHaveBeenCalled();
   });
 
   it("does not start a second create while one is in flight", async () => {

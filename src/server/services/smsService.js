@@ -11,6 +11,7 @@
  */
 
 import { toTrMobileWithCountryCode } from "../../utils/phone.js";
+import { logger } from "../utils/logger.js";
 
 const API_URL = "https://api.iletimerkezi.com/v1/send-sms/json";
 
@@ -18,6 +19,13 @@ const KEY = (process.env.ILETIMERKEZI_KEY || "").trim();
 const HASH = (process.env.ILETIMERKEZI_HASH || "").trim();
 const SENDER = (process.env.ILETIMERKEZI_SENDER || "").trim();
 const SUPPORT_PHONE = (process.env.SUPPORT_PHONE || "").trim();
+
+/** "+905321234567" -> "***4567"; logs never carry a full phone number. */
+export function maskPhone(phone) {
+  const digits = String(phone || "").replace(/\D/g, "");
+  if (!digits) return "";
+  return `***${digits.slice(-4)}`;
+}
 
 function isEnabled() {
   return (process.env.SMS_SYSTEM || "").trim().toLowerCase() === "active";
@@ -68,15 +76,13 @@ export async function sendSms(phone, text) {
   }
 
   if (!isConfigured()) {
-    console.warn(
-      "SMS: ILETIMERKEZI_KEY/HASH/SENDER tanımlanmamış, SMS atlanıyor.",
-    );
+    logger.warn("SMS: ILETIMERKEZI_KEY/HASH/SENDER tanımlanmamış, SMS atlanıyor");
     return { ok: false, error: "SMS yapılandırılmamış" };
   }
 
   const normalized = toTrMobileWithCountryCode(phone);
   if (!normalized) {
-    console.warn("SMS: Geçersiz telefon numarası:", phone);
+    logger.warn({ phone: maskPhone(phone) }, "SMS: geçersiz telefon numarası");
     return { ok: false, error: "Geçersiz telefon" };
   }
 
@@ -102,14 +108,6 @@ export async function sendSms(phone, text) {
   };
 
   try {
-    console.log("SMS debug:", {
-      sender: JSON.stringify(SENDER),
-      senderLength: SENDER.length,
-      phone: normalized,
-      hasKey: Boolean(KEY),
-      hasHash: Boolean(HASH),
-    });
-
     const res = await fetch(API_URL, {
       method: "POST",
       headers: {
@@ -124,25 +122,21 @@ export async function sendSms(phone, text) {
     const { code, message, orderId } = extractStatus(data, res.status);
 
     if (code === 200) {
-      console.log("SMS gönderildi:", {
-        code,
-        orderId,
-        phone: normalized,
-      });
+      logger.info({ code, orderId, phone: maskPhone(normalized) }, "SMS gönderildi");
       return { ok: true, orderId, code };
     }
 
-    console.error("SMS gönderilemedi:", {
-      code,
-      message,
-      phone: normalized,
-      sender: JSON.stringify(SENDER),
-      senderLength: SENDER.length,
-    });
+    logger.error(
+      { code, message, phone: maskPhone(normalized), sender: SENDER },
+      "SMS gönderilemedi"
+    );
 
     return { ok: false, error: message, code };
   } catch (err) {
-    console.error("SMS istek hatası:", err?.message || err);
+    logger.error(
+      { phone: maskPhone(normalized), err: err?.message || String(err) },
+      "SMS istek hatası"
+    );
     return {
       ok: false,
       error: err?.message || "Bilinmeyen istek hatası",

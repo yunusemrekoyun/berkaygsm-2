@@ -1,8 +1,19 @@
 import mongoose from "mongoose";
 import Product from "../models/Product.js";
 import AdminNotification from "../models/AdminNotification.js";
+import { logger } from "../utils/logger.js";
+import { formatPaymentReviewReason } from "../../utils/paymentReviewReasons.js";
 
-export const LOW_STOCK_THRESHOLD = 3;
+const DEFAULT_LOW_STOCK_THRESHOLD = 3;
+
+/** Stock level at or below which a low-stock notification is raised (env LOW_STOCK_THRESHOLD, default 3). */
+export function getLowStockThreshold() {
+  const raw = String(process.env.LOW_STOCK_THRESHOLD ?? "").trim();
+  if (!raw) return DEFAULT_LOW_STOCK_THRESHOLD;
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed < 0) return DEFAULT_LOW_STOCK_THRESHOLD;
+  return parsed;
+}
 
 function applySession(query, session) {
   if (session) query.session(session);
@@ -66,7 +77,7 @@ export async function maybeCreateLowStockNotification({
   productName = "",
   productSlug = "",
   image = "",
-  threshold = LOW_STOCK_THRESHOLD,
+  threshold = getLowStockThreshold(),
   session = null,
 }) {
   const previous = asNumber(previousQty, NaN);
@@ -183,25 +194,188 @@ export async function createPendingReviewNotification({
   return AdminNotification.create(payload);
 }
 
-// One unread notification per order: a repeated failure refreshes its text.
-// type/ownerModel/owner/readAt come from the filter on insert.
-export async function createShipmentFailedNotification({ orderId, orderNumber = "", error = "" }) {
-  const ownerId = String(orderId || "").trim();
-  if (!mongoose.Types.ObjectId.isValid(ownerId)) return null;
+// ─── operational notifications (orders, payments, cargo, contact form) ──────
 
-  const safeOrderNumber = cleanText(orderNumber) || ownerId;
-  const reason = cleanText(error).slice(0, 300) || "Bilinmeyen hata";
-  const message = `${safeOrderNumber} için MNG kargo kaydı oluşturulamadı: ${reason}`;
+function idString(value) {
+  const raw = value?._id ?? value;
+  return raw === undefined || raw === null ? "" : String(raw);
+}
 
-  return AdminNotification.findOneAndUpdate(
-    { type: "shipment_failed", ownerModel: "Order", owner: ownerId, readAt: null },
-    {
-      $set: {
-        title: "Kargo kaydı oluşturulamadı",
-        message,
-        "data.orderNumber": safeOrderNumber,
-      },
-    },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
+function validObjectIdOrNull(value) {
+  const id = idString(value);
+  return mongoose.Types.ObjectId.isValid(id) ? id : null;
+}
+
+function formatTry(value) {
+  const amount = asNumber(value, 0);
+  return `${amount.toLocaleString("tr-TR", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  })} TL`;
+}
+
+function orderCustomerName(order) {
+  return (
+    cleanText(order?.customer?.fullName) ||
+    cleanText(order?.address?.fullName) ||
+    [order?.user?.firstName, order?.user?.lastName].map(cleanText).filter(Boolean).join(" ") ||
+    "Müşteri"
   );
+}
+
+function truncate(value, max) {
+  const text = cleanText(value);
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+/**
+ * Builders turn a domain object into a notification document. `dedupeKey`
+ * keeps retries (payment notification retries, repeated cargo failures) from
+ * piling up; `dedupeUnreadOnly` allows a new notice once the old one was read;
+ * `refreshExisting` updates the text of the unread notice (latest error) in one
+ * atomic upsert instead of keeping the first one.
+ */
+const NOTIFICATION_BUILDERS = {
+  new_order({ order }) {
+    const orderId = validObjectIdOrNull(order);
+    if (!orderId) return null;
+    const orderNumber = cleanText(order?.orderNumber) || orderId;
+    const customerName = orderCustomerName(order);
+    return {
+      ownerModel: "Order",
+      owner: orderId,
+      dedupeKey: `order:${orderId}`,
+      title: "Yeni sipariş",
+      message: `${customerName}, ${formatTry(order?.total)} tutarında ${orderNumber} numaralı siparişi verdi.`,
+      data: {
+        orderId,
+        orderNumber,
+        customerName,
+        amount: asNumber(order?.total, 0),
+      },
+    };
+  },
+
+  payment_review({ session, paidAmount = null }) {
+    const sessionId = validObjectIdOrNull(session);
+    if (!sessionId) return null;
+    const referenceNo = cleanText(session?.referanceNo);
+    const reason = formatPaymentReviewReason(session?.lastError?.code);
+    const customerName =
+      cleanText(session?.customer?.fullName) ||
+      cleanText(session?.addressSnapshot?.fullName) ||
+      "Müşteri";
+    const amount = asNumber(paidAmount ?? session?.verification?.paidAmount ?? session?.pricing?.total, 0);
+    return {
+      ownerModel: "PaynetSession",
+      owner: sessionId,
+      dedupeKey: `payment-session:${sessionId}`,
+      title: "Ödeme kontrol bekliyor",
+      message: `${customerName} ödemesi otomatik siparişe çevrilmedi: ${reason}.`,
+      data: {
+        customerName,
+        amount,
+        reason,
+        referenceNo,
+      },
+    };
+  },
+
+  shipment_failed({ order, error = "" }) {
+    const orderId = validObjectIdOrNull(order);
+    if (!orderId) return null;
+    const orderNumber = cleanText(order?.orderNumber) || orderId;
+    const reason = truncate(error?.message || error, 300) || "Bilinmeyen hata";
+    return {
+      ownerModel: "Order",
+      owner: orderId,
+      dedupeKey: `shipment:${orderId}`,
+      dedupeUnreadOnly: true,
+      refreshExisting: true,
+      title: "Kargo kaydı oluşturulamadı",
+      message: `${orderNumber} numaralı sipariş için MNG kargo kaydı oluşturulamadı: ${reason}`,
+      data: {
+        orderId,
+        orderNumber,
+        customerName: orderCustomerName(order),
+        reason,
+      },
+    };
+  },
+
+  contact_message({ message }) {
+    const messageId = validObjectIdOrNull(message);
+    if (!messageId) return null;
+    const senderName = cleanText(message?.name) || cleanText(message?.email) || "Ziyaretçi";
+    const subject = truncate(message?.subject, 160);
+    return {
+      ownerModel: "ContactMessage",
+      owner: messageId,
+      dedupeKey: `contact:${messageId}`,
+      title: "Yeni iletişim mesajı",
+      message: subject ? `${senderName}: ${subject}` : `${senderName} iletişim formundan mesaj gönderdi.`,
+      data: {
+        messageId,
+        senderName,
+        senderEmail: cleanText(message?.email),
+        subject,
+      },
+    };
+  },
+};
+
+export const OPERATIONAL_NOTIFICATION_TYPES = Object.freeze(Object.keys(NOTIFICATION_BUILDERS));
+
+export function buildAdminNotification(type, payload = {}) {
+  const builder = NOTIFICATION_BUILDERS[type];
+  if (!builder) return null;
+  const built = builder(payload || {});
+  return built ? { type, ...built } : null;
+}
+
+/**
+ * Creates an owner notification for an operational event. Never throws: it is
+ * called after commits (order created, payment parked, contact form saved) and
+ * a notification problem must not affect the caller.
+ *
+ * @param {"new_order"|"payment_review"|"shipment_failed"|"contact_message"} type
+ * @param {object} payload - { order } | { session, paidAmount } | { order, error } | { message }
+ * @returns {Promise<object|null>} the stored (or already existing) notification
+ */
+export async function createAdminNotification(type, payload = {}) {
+  try {
+    const built = buildAdminNotification(type, payload);
+    if (!built) {
+      if (!NOTIFICATION_BUILDERS[type]) {
+        logger.warn({ type }, "admin notification: unknown type");
+      }
+      return null;
+    }
+
+    const { dedupeKey, dedupeUnreadOnly, refreshExisting, ...doc } = built;
+    if (refreshExisting) {
+      // type, comboKey and readAt come from the filter on insert.
+      const { type: _type, title, message, data, ...insertOnly } = doc;
+      return await AdminNotification.findOneAndUpdate(
+        { type, comboKey: dedupeKey, readAt: null },
+        { $set: { title, message, data }, $setOnInsert: insertOnly },
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+      );
+    }
+
+    const existing = await AdminNotification.findOne({
+      type,
+      comboKey: dedupeKey,
+      ...(dedupeUnreadOnly ? { readAt: null } : {}),
+    }).lean();
+    if (existing) return existing;
+
+    return await AdminNotification.create({ ...doc, comboKey: dedupeKey });
+  } catch (error) {
+    logger.error(
+      { type, err: error?.message || String(error) },
+      "admin notification: create failed"
+    );
+    return null;
+  }
 }

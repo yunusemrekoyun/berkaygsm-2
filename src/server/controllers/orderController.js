@@ -1,5 +1,4 @@
 import crypto from "crypto";
-import { promises as fs } from "fs";
 import mongoose from "mongoose";
 import Order from "../models/Order.js";
 import UserDetails from "../models/UserDetails.js";
@@ -29,16 +28,9 @@ import {
 } from "../utils/pricingLineHelpers.js";
 import {
   findLatestPrintJobForOrder,
-  getLatestPrintJobMap,
   shapePrintJob,
   syncPrintJobsForOrder,
 } from "../services/printJobService.js";
-import {
-  buildOrderInvoiceDownloadName,
-  removeStoredOrderInvoicePdf,
-  resolveOrderInvoicePdfPath,
-  saveOrderInvoicePdf,
-} from "../services/orderInvoicePdfService.js";
 import { maybeCreateLowStockNotification } from "../services/adminNotificationService.js";
 import {
   sendOrderShippedEmail,
@@ -351,8 +343,10 @@ function shapeCustomerOrder(doc) {
   const shaped = shapeOrder(doc, null);
   if (!shaped) return shaped;
   delete shaped.printJob;
-  delete shaped.invoicePdf;
   delete shaped.shipment;
+  // Customers only learn whether an invoice exists; they download it via
+  // GET /api/orders/:id/invoice-pdf (orderAdminController).
+  shaped.invoicePdf = { uploaded: shaped.invoicePdf?.uploaded === true };
   return shaped;
 }
 
@@ -401,6 +395,9 @@ function matchesPublicTrackingEmail(order, email) {
 function shapePublicOrder(doc) {
   const shaped = shapeCustomerOrder(doc);
   if (!shaped) return shaped;
+
+  // Fatura yalnızca giriş yapmış sipariş sahibine indirilir; misafirlere e-posta ile gider.
+  delete shaped.invoicePdf;
 
   if (shaped.customer) {
     const cust = shaped.customer?.toObject?.() ?? shaped.customer;
@@ -2069,6 +2066,8 @@ export {
   shapeOrder,
   summarizeOrderItems,
   matchesPublicTrackingEmail,
+  shapeCustomerOrder,
+  shapePublicOrder,
   normalizeCode,
   roundCurrency,
   PAYMENT_CURRENCY,
@@ -2283,60 +2282,6 @@ export async function trackOrder(req, res) {
   }
 }
 
-/** Admin: GET /api/orders */
-export async function listOrders(req, res) {
-  try {
-    const page = Math.max(1, Number(req.query.page || 1));
-    const limit = Math.min(100, Math.max(1, Number(req.query.limit || 20)));
-    const skip = (page - 1) * limit;
-
-    const filter = {};
-    if (req.query.status) {
-      filter.status = String(req.query.status).toLowerCase();
-    }
-    if (req.query.user && mongoose.Types.ObjectId.isValid(req.query.user)) {
-      filter.user = req.query.user;
-    }
-    if (req.query.q) {
-      const q = String(req.query.q).trim().slice(0, 50);
-      if (q) {
-        const sanitized = q.replace(/[^a-zA-Z0-9]/g, "");
-        const pattern = sanitized.split("").join("[-\\s]*");
-        filter.orderNumber = {
-          $regex: pattern || q,
-          $options: "i",
-        };
-      }
-    }
-
-    const [items, total] = await Promise.all([
-      Order.find(filter)
-        .sort({ createdAt: -1 })
-        .populate("user", "firstName lastName email phone")
-        .skip(skip)
-        .limit(limit),
-      Order.countDocuments(filter),
-    ]);
-    const printJobMap = await getLatestPrintJobMap(
-      items.map((order) => order._id?.toString?.())
-    );
-
-    res.json({
-      orders: items.map((order) =>
-        shapeOrder(order, printJobMap.get(order._id?.toString?.()))
-      ),
-      pagination: {
-        page,
-        limit,
-        total,
-        pages: Math.ceil(total / limit) || 1,
-      },
-    });
-  } catch (error) {
-    res.status(500).json({ message: error.message || "Siparişler listelenemedi" });
-  }
-}
-
 function isObjectIdLike(value) {
   return mongoose.Types.ObjectId.isValid(value);
 }
@@ -2398,74 +2343,6 @@ export async function adminGetOrder(req, res) {
     res.json({ order: shapeOrder(order, printJob) });
   } catch (error) {
     res.status(500).json({ message: error.message || "Sipariş alınamadı" });
-  }
-}
-
-export async function uploadOrderInvoicePdf(req, res) {
-  try {
-    if (!req.file?.buffer) {
-      return res.status(400).json({ message: "PDF dosyası gerekli" });
-    }
-
-    const order = await findOrderByIdOrNumber(req.params.id);
-    if (!order) return res.status(404).json({ message: "Sipariş bulunamadı" });
-
-    const previousInvoicePdf =
-      order.invoicePdf?.toObject?.() || order.invoicePdf || null;
-    const invoicePdf = await saveOrderInvoicePdf({
-      order,
-      file: req.file,
-      uploadedBy: req.userId || null,
-    });
-
-    order.invoicePdf = invoicePdf;
-    await order.save();
-
-    if (previousInvoicePdf?.storagePath) {
-      await removeStoredOrderInvoicePdf(previousInvoicePdf).catch(() => {});
-    }
-
-    await order.populate("user", "firstName lastName email phone");
-    const printJob = await findLatestPrintJobForOrder(order._id);
-    res.status(201).json({ order: shapeOrder(order, printJob) });
-  } catch (error) {
-    const status = error?.status || 500;
-    res.status(status).json({
-      message: error.message || "Fatura PDF'i yüklenemedi",
-    });
-  }
-}
-
-export async function openOrderInvoicePdf(req, res) {
-  try {
-    const order = await findOrderByIdOrNumber(req.params.id);
-    if (!order) return res.status(404).json({ message: "Sipariş bulunamadı" });
-    if (!order.invoicePdf?.storagePath) {
-      return res.status(404).json({ message: "Fatura PDF'i bulunamadı" });
-    }
-
-    const absolutePath = resolveOrderInvoicePdfPath(order.invoicePdf);
-    const pdf = await fs.readFile(absolutePath);
-    const filename = buildOrderInvoiceDownloadName(order);
-
-    res
-      .status(200)
-      .setHeader("Content-Type", "application/pdf")
-      .setHeader("Content-Length", String(pdf.length))
-      .setHeader(
-        "Content-Disposition",
-        `inline; filename="${filename}"; filename*=UTF-8''${encodeURIComponent(filename)}`
-      )
-      .setHeader("Cache-Control", "private, no-store")
-      .send(pdf);
-  } catch (error) {
-    if (error?.code === "ENOENT") {
-      return res.status(404).json({ message: "Fatura PDF'i bulunamadı" });
-    }
-    const status = error?.status || 500;
-    res.status(status).json({
-      message: error.message || "Fatura PDF'i açılamadı",
-    });
   }
 }
 

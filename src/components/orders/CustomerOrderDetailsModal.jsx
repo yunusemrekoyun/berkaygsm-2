@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   BadgeCheck,
   CreditCard,
+  Download,
   MapPin,
   Package2,
   ReceiptText,
@@ -152,11 +153,35 @@ export default function CustomerOrderDetailsModal({
   orderId,
   onClose,
   loadOrder = orderApi.get,
+  canDownloadInvoice = loadOrder === orderApi.get,
 }) {
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [legalDoc, setLegalDoc] = useState(null);
+  const [invoiceBusy, setInvoiceBusy] = useState(false);
+  const [invoiceError, setInvoiceError] = useState("");
+
+  const downloadInvoice = async () => {
+    if (!order?.id || invoiceBusy) return;
+    setInvoiceBusy(true);
+    setInvoiceError("");
+    try {
+      const blob = await orderApi.getInvoicePdfBlob(order.id);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${order.orderNumber || "siparis"}-fatura.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    } catch (err) {
+      setInvoiceError(err?.message || "Fatura indirilemedi.");
+    } finally {
+      setInvoiceBusy(false);
+    }
+  };
 
   const openLegalDocument = (key) => {
     if (!order) return;
@@ -424,6 +449,22 @@ export default function CustomerOrderDetailsModal({
                       <div className="border-t border-border/70 pt-3">
                         <SummaryItem label="Genel toplam" value={money(order?.total)} strong />
                       </div>
+                      {canDownloadInvoice && order?.invoicePdf?.uploaded ? (
+                        <div className="pt-1">
+                          <button
+                            type="button"
+                            onClick={downloadInvoice}
+                            disabled={invoiceBusy}
+                            className="inline-flex w-full items-center justify-center gap-2 rounded-full border border-border px-4 py-2 text-sm font-semibold text-primary transition hover:border-accent/35 hover:text-accent disabled:opacity-60"
+                          >
+                            <Download className="h-4 w-4" />
+                            {invoiceBusy ? "İndiriliyor..." : "Faturayı indir"}
+                          </button>
+                          {invoiceError ? (
+                            <p className="mt-2 text-xs text-rose-600">{invoiceError}</p>
+                          ) : null}
+                        </div>
+                      ) : null}
                     </div>
                   </section>
 

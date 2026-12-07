@@ -4,9 +4,22 @@ import {
   sendMaintenanceAnnouncementEmail,
 } from "./emailService.js";
 import { connectDB } from "../config/db.js";
+import { assertMaintenanceAnnouncementSecretConfigured } from "../utils/maintenanceAnnouncementTokens.js";
 import { logger } from "../utils/logger.js";
 
 let announcementDispatchPromise = null;
+
+// Registered customers who have not opted out of site-status e-mails.
+const ANNOUNCEMENT_RECIPIENT_FILTER = Object.freeze({
+  isDeleted: false,
+  role: "user",
+  email: { $exists: true, $ne: "" },
+  maintenanceAnnouncementsEnabled: { $ne: false },
+});
+
+export async function countAnnouncementRecipients() {
+  return User.countDocuments(ANNOUNCEMENT_RECIPIENT_FILTER);
+}
 
 export function shapeSiteModeConfig(config) {
   if (!config) return null;
@@ -44,12 +57,7 @@ export async function getSiteModeSnapshot() {
 async function sendMaintenanceAnnouncementBatch({ enabled }) {
   const config = await getSiteModeConfig();
   const state = enabled ? "enabled" : "disabled";
-  const users = await User.find({
-    isDeleted: false,
-    role: "user",
-    email: { $exists: true, $ne: "" },
-    maintenanceAnnouncementsEnabled: { $ne: false },
-  })
+  const users = await User.find(ANNOUNCEMENT_RECIPIENT_FILTER)
     .select("_id firstName lastName email maintenanceAnnouncementsEnabled")
     .lean();
 
@@ -81,7 +89,6 @@ async function sendMaintenanceAnnouncementBatch({ enabled }) {
         logger.warn(
           {
             enabled,
-            email: chunk[index]?.email || "",
             userId: chunk[index]?._id?.toString?.() || "",
             err: value?.error || "mail-send-failed",
           },
@@ -140,4 +147,47 @@ export function dispatchMaintenanceAnnouncement({ enabled }) {
   });
 
   return scheduledPromise;
+}
+
+/**
+ * Turns holiday (maintenance) mode on or off. Registered customers are
+ * e-mailed about the change only when `notifyUsers` is true.
+ * @returns {Promise<{ config: object, changed: boolean, dispatch: object|null }>}
+ */
+export async function updateSiteMode({ enabled, notifyUsers = true, userId = null }) {
+  const config = await getSiteModeConfig();
+  const nextEnabled = Boolean(enabled);
+  const changed = Boolean(config.maintenanceModeEnabled) !== nextEnabled;
+  const shouldAnnounce = changed && Boolean(notifyUsers);
+
+  if (shouldAnnounce) {
+    assertMaintenanceAnnouncementSecretConfigured();
+  }
+
+  config.maintenanceModeEnabled = nextEnabled;
+  config.maintenanceModeUpdatedAt = new Date();
+  config.maintenanceModeUpdatedBy = userId || null;
+
+  if (shouldAnnounce) {
+    config.announcementDispatching = true;
+    config.lastAnnouncementQueuedAt = new Date();
+    config.lastAnnouncementError = "";
+    config.lastAnnouncementState = nextEnabled ? "enabled" : "disabled";
+  }
+
+  await config.save();
+
+  if (changed) {
+    logger.info(
+      { enabled: nextEnabled, notifyUsers: shouldAnnounce, userId: userId ? String(userId) : null },
+      "Site mode changed"
+    );
+  }
+
+  const dispatch = shouldAnnounce
+    ? await dispatchMaintenanceAnnouncement({ enabled: nextEnabled })
+    : null;
+  const latestConfig = dispatch ? await getSiteModeConfig() : config;
+
+  return { config: latestConfig, changed, dispatch };
 }

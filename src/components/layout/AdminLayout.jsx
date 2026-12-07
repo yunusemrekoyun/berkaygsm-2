@@ -32,29 +32,69 @@ import {
   Sparkles,
   MessageSquare,
   Star,
+  Inbox,
+  ShoppingBag,
+  CreditCard,
+  Truck,
   // SlidersHorizontal,
 } from "lucide-react";
 import { authApi } from "../../api/auth";
 import { AUTH_LOST_EVENT, getUser as getUserCache } from "../../api/client";
 import { adminNotificationsApi } from "../../api/adminNotifications";
+import {
+  CONTACT_MESSAGES_CHANGED_EVENT,
+  contactMessageApi,
+} from "../../api/contact";
+
+// Per-type presentation of the operational notifications (orders, payments,
+// cargo, contact form). Catalogue types (stock, review) are handled below.
+// Opens the orders list filtered to the notification's order (?q=).
+function orderListHref(item) {
+  const orderNumber = item?.data?.orderNumber || "";
+  return orderNumber
+    ? `/admin/orders?q=${encodeURIComponent(orderNumber)}`
+    : "/admin/orders";
+}
+
+const OPERATIONAL_NOTIFICATIONS = {
+  new_order: {
+    href: orderListHref,
+    title: (item) => item?.data?.orderNumber || item?.title,
+    meta: (item) => item?.data?.customerName || "Müşteri",
+    badge: { text: "Sipariş", Icon: ShoppingBag },
+  },
+  payment_review: {
+    href: () => "/admin/payment-review",
+    title: (item) => item?.title,
+    meta: (item) => item?.data?.referenceNo || item?.data?.customerName || "",
+    badge: { text: "Ödeme", Icon: CreditCard },
+  },
+  shipment_failed: {
+    href: orderListHref,
+    title: (item) => item?.title,
+    meta: (item) => item?.data?.orderNumber || "",
+    badge: { text: "Kargo", Icon: Truck },
+  },
+  contact_message: {
+    href: () => "/admin/contact-messages",
+    title: (item) => item?.title,
+    meta: (item) => item?.data?.senderEmail || item?.data?.senderName || "",
+    badge: { text: "Mesaj", Icon: Inbox },
+  },
+};
 
 function getNotificationHref(item) {
+  const operational = OPERATIONAL_NOTIFICATIONS[item?.type];
+  if (operational) return operational.href(item);
   if (item?.type === "review_pending") {
     return "/admin/settings/reviews";
-  }
-  if (item?.type === "shipment_failed") {
-    const orderNumber = item?.data?.orderNumber || "";
-    return orderNumber
-      ? `/admin/orders?q=${encodeURIComponent(orderNumber)}`
-      : "/admin/orders";
   }
   return "/admin/stocks";
 }
 
 function getNotificationTitle(item) {
-  if (item?.type === "shipment_failed") {
-    return item?.title || "Kargo kaydı oluşturulamadı";
-  }
+  const operational = OPERATIONAL_NOTIFICATIONS[item?.type];
+  if (operational) return operational.title(item) || "Bildirim";
   if (item?.type === "review_pending") {
     return item?.data?.targetName || item?.title || "Yeni yorum";
   }
@@ -62,9 +102,8 @@ function getNotificationTitle(item) {
 }
 
 function getNotificationMeta(item) {
-  if (item?.type === "shipment_failed") {
-    return item?.data?.orderNumber || "Sipariş";
-  }
+  const operational = OPERATIONAL_NOTIFICATIONS[item?.type];
+  if (operational) return operational.meta(item);
   if (item?.type === "review_pending") {
     return item?.data?.reviewerName || item?.data?.reviewerEmail || "Müşteri";
   }
@@ -72,9 +111,8 @@ function getNotificationMeta(item) {
 }
 
 function getNotificationBadge(item) {
-  if (item?.type === "shipment_failed") {
-    return { text: "MNG", Icon: AlertTriangle };
-  }
+  const operational = OPERATIONAL_NOTIFICATIONS[item?.type];
+  if (operational) return operational.badge;
   if (item?.type === "review_pending") {
     return {
       text: item?.data?.rating ? String(item.data.rating) : "Yeni",
@@ -96,6 +134,7 @@ export default function AdminLayout({ children, title, subtitle, actions }) {
   const bodyOverflow = useRef(null);
   const navigate = useNavigate();
   const location = useLocation();
+  const contactUnreadCount = useContactUnreadCount();
 
   useEffect(() => {
     let mounted = true;
@@ -194,6 +233,12 @@ export default function AdminLayout({ children, title, subtitle, actions }) {
             Icon: AlertTriangle,
           },
           { to: "/admin/customers", label: "Müşteriler", Icon: Users },
+          {
+            to: "/admin/contact-messages",
+            label: "İletişim Mesajları",
+            Icon: Inbox,
+            badge: contactUnreadCount,
+          },
         ],
       },
       {
@@ -201,7 +246,7 @@ export default function AdminLayout({ children, title, subtitle, actions }) {
         items: [{ to: "/admin/settings", label: "Ayarlar", Icon: Settings }],
       },
     ],
-    [],
+    [contactUnreadCount],
   );
 
   async function handleLogout() {
@@ -421,7 +466,7 @@ function PageHeader({ title, subtitle, actions }) {
 } /* ---------------- Navigation item ---------------- */
 
 // eslint-disable-next-line no-unused-vars
-function NavItem({ to, label, Icon, collapsed, onNavigate }) {
+function NavItem({ to, label, Icon, badge = 0, collapsed, onNavigate }) {
   const location = useLocation();
   const linkRef = useRef(null);
 
@@ -458,6 +503,14 @@ function NavItem({ to, label, Icon, collapsed, onNavigate }) {
     >
       <Icon className="h-5 w-5 shrink-0" />
       {!collapsed && <span className="truncate">{label}</span>}
+      {badge > 0 ? (
+        <span
+          className={`${collapsed ? "absolute right-1 top-1" : "ml-auto"} inline-flex min-w-[1.1rem] items-center justify-center rounded-full bg-[var(--color-accent)] px-1 text-[10px] font-semibold leading-4 text-white`}
+          aria-label={`${badge} okunmamış`}
+        >
+          {badge > 99 ? "99+" : badge}
+        </span>
+      ) : null}
     </NavLink>
   );
 }
@@ -553,6 +606,39 @@ function MobileDrawer({ open, onClose, menu, me, onLogout }) {
       </div>
     </div>
   );
+}
+
+/* ---------------- Contact inbox badge ---------------- */
+
+function useContactUnreadCount() {
+  const [count, setCount] = useState(0);
+  const [stopped, setStopped] = useState(false);
+
+  useEffect(() => {
+    if (stopped) return undefined;
+    let active = true;
+    const refresh = async () => {
+      try {
+        const next = await contactMessageApi.adminUnreadCount();
+        if (active) setCount(next);
+      } catch (error) {
+        if (error?.status === 401 || error?.status === 403) setStopped(true);
+      }
+    };
+    refresh();
+    const intervalId = window.setInterval(refresh, 60000);
+    const stop = () => setStopped(true);
+    window.addEventListener(CONTACT_MESSAGES_CHANGED_EVENT, refresh);
+    window.addEventListener(AUTH_LOST_EVENT, stop);
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+      window.removeEventListener(CONTACT_MESSAGES_CHANGED_EVENT, refresh);
+      window.removeEventListener(AUTH_LOST_EVENT, stop);
+    };
+  }, [stopped]);
+
+  return count;
 }
 
 /* ---------------- User menu ---------------- */
@@ -782,7 +868,7 @@ function AdminNotificationMenu() {
                 Bildirimler
               </div>
               <div className="text-xs text-[var(--color-text-admin-muted)]">
-                Stok ve yorum bildirimleri burada listelenir.
+                Sipariş, ödeme, kargo, mesaj, stok ve yorum bildirimleri burada listelenir.
               </div>
             </div>
             {loading && (
