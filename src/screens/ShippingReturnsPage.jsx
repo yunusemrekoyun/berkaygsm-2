@@ -5,17 +5,31 @@ import { useEffect, useMemo, useState } from "react";
 import BreadCrumb from "../components/shop/BreadCrumb";
 import { shippingReturnsApi } from "../api/shippingReturns";
 import { useStorefrontLang } from "../context/LangContext.jsx";
+import { DEFAULT_LANG } from "../constants/lang.js";
 import { OFFICIAL_SUPPORT_EMAIL } from "../config/siteContact.js";
 import { replaceLegacyContactText } from "../utils/officialContactText.js";
 import { sanitizeRichHtml } from "../utils/sanitizeHtml.js";
 
-export default function ShippingReturnsPage() {
-  const [page, setPage] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [err, setErr] = useState(null);
+export default function ShippingReturnsPage({
+  initialData = undefined,
+  initialLang = DEFAULT_LANG,
+}) {
   const { lang } = useStorefrontLang();
+  // Server-rendered content; the browser fetch below is only a fallback.
+  const hasInitialData = initialData !== undefined && lang === initialLang;
+  const [page, setPage] = useState(() =>
+    hasInitialData ? normalize(initialData) : null
+  );
+  const [loading, setLoading] = useState(() => !hasInitialData);
+  const [err, setErr] = useState(null);
 
   useEffect(() => {
+    if (hasInitialData) {
+      setPage(normalize(initialData));
+      setErr(null);
+      setLoading(false);
+      return undefined;
+    }
     let mounted = true;
     setLoading(true);
     (async () => {
@@ -34,7 +48,7 @@ export default function ShippingReturnsPage() {
     return () => {
       mounted = false;
     };
-  }, [lang]);
+  }, [hasInitialData, initialData, lang]);
 
   const heroTitle = useMemo(
     () => page?.heroTitle || "Kargo & İade",

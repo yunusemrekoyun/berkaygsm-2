@@ -1,6 +1,13 @@
 "use client";
 
-import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { Search } from "lucide-react";
 import BreadCrumb from "../components/shop/BreadCrumb";
@@ -21,9 +28,12 @@ import {
   formatStaticText,
 } from "../i18n/staticContent.js";
 import { getColorInfo } from "../utils/colors.js";
+import { categoryParamValue } from "../lib/categoryUrl.js";
 
 const isObjectId = (v) => typeof v === "string" && /^[0-9a-fA-F]{24}$/.test(v);
 const DEFAULT_SORT = "newest";
+// Price slider: update the URL once the user stops dragging.
+const PRICE_URL_DEBOUNCE_MS = 300;
 const INITIAL_PRODUCT_BATCH = 24;
 const PRODUCT_BATCH_STEP = 24;
 const VALID_SORT_VALUES = new Set([
@@ -91,6 +101,8 @@ function normalizeInitialData(initialData) {
       ? initialData.categoryTree
       : [],
     products: Array.isArray(initialData?.products) ? initialData.products : [],
+    // Set when the server rendered a single category view (/shop?category=slug).
+    scopeCategoryId: initialData?.scope?.categoryId || null,
   };
 }
 
@@ -117,9 +129,20 @@ export default function ShopPage({
   const isStackedDiscountMode =
     stackedDiscountParam === "true" || stackedDiscountParam === "1";
   const shouldUseInitialCategoryTree = hasInitialCategoryTree && lang === initialLang;
+  const [selectedCategory, setSelectedCategory] = useState(
+    () => normalizedInitialData.scopeCategoryId || "all"
+  );
+  // A server-rendered category view only carries that category's products;
+  // any wider selection needs the full list from the API.
+  const initialProductsCoverSelection = isWithinCategory(
+    normalizedInitialData.categoryTree,
+    normalizedInitialData.scopeCategoryId,
+    selectedCategory
+  );
   const shouldUseInitialProducts =
     hasInitialProducts &&
     lang === initialLang &&
+    initialProductsCoverSelection &&
     !campaignId &&
     !searchQuery &&
     !isSaleMode &&
@@ -140,7 +163,6 @@ export default function ShopPage({
   const [loadingCategoryTree, setLoadingCategoryTree] = useState(
     () => !shouldUseInitialCategoryTree
   );
-  const [selectedCategory, setSelectedCategory] = useState("all");
 
   const [selectedColor, setSelectedColor] = useState("");
   const [selectedSize, setSelectedSize] = useState("");
@@ -469,6 +491,9 @@ export default function ShopPage({
         if (mounted) setSelectedCategory("all");
       } else if (isObjectId(categoryParam)) {
         if (mounted) setSelectedCategory(categoryParam);
+      } else if (findCategoryBySlug(categoryTree, categoryParam)) {
+        const node = findCategoryBySlug(categoryTree, categoryParam);
+        if (mounted) setSelectedCategory(node.id);
       } else {
         // slug -> id çöz
         try {
@@ -496,7 +521,7 @@ export default function ShopPage({
       mounted = false;
     };
     // priceRange.max değiştiğinde de başlangıç değeri ayarlansın
-  }, [lang, priceRange.max, searchParams]);
+  }, [categoryTree, lang, priceRange.max, searchParams]);
 
   // Renk/Model seçenekleri
   const availableColors = useMemo(() => {
@@ -741,21 +766,46 @@ export default function ShopPage({
     handleCloseFilters();
   };
 
-  // Filtre eventleri (URL senkron)
+  // Filtre eventleri (URL senkron).
+  // Filters work on the product list already in the browser, so they only
+  // rewrite the URL in place: no new history entry, no server round trip.
+  const priceUrlTimerRef = useRef(null);
+  useEffect(
+    () => () => {
+      if (priceUrlTimerRef.current) clearTimeout(priceUrlTimerRef.current);
+    },
+    []
+  );
+
+  const replaceFilterParams = useCallback((update) => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    update(params);
+    const query = params.toString();
+    const href = `${window.location.pathname}${query ? `?${query}` : ""}`;
+    window.history.replaceState(window.history.state, "", href);
+  }, []);
+
   const handleCategoryChange = (id) => {
-    setSelectedCategory(id);
-    const params = new URLSearchParams(searchParams);
-    if (!id || id === "all") params.delete("category");
-    else params.set("category", id);
-    setSearchParams(params);
+    setSelectedCategory(id || "all");
+    const node =
+      id && id !== "all" ? findCategoryById(categoryTree, id) : null;
+    replaceFilterParams((params) => {
+      if (!id || id === "all") params.delete("category");
+      else params.set("category", categoryParamValue(node) || id);
+    });
   };
 
   const handlePriceChange = (value) => {
     setSelectedPrice(value);
-    const params = new URLSearchParams(searchParams);
-    if (!value || value >= priceRange.max) params.delete("price");
-    else params.set("price", String(value));
-    setSearchParams(params);
+    if (priceUrlTimerRef.current) clearTimeout(priceUrlTimerRef.current);
+    priceUrlTimerRef.current = setTimeout(() => {
+      priceUrlTimerRef.current = null;
+      replaceFilterParams((params) => {
+        if (!value || value >= priceRange.max) params.delete("price");
+        else params.set("price", String(value));
+      });
+    }, PRICE_URL_DEBOUNCE_MS);
   };
 
   const handleReset = () => {
@@ -763,17 +813,21 @@ export default function ShopPage({
     setSelectedColor("");
     setSelectedSize("");
     setSelectedPrice(priceRange.max);
-    const params = new URLSearchParams(searchParams);
-    params.delete("category");
-    params.delete("price");
-    setSearchParams(params);
+    if (priceUrlTimerRef.current) {
+      clearTimeout(priceUrlTimerRef.current);
+      priceUrlTimerRef.current = null;
+    }
+    replaceFilterParams((params) => {
+      params.delete("category");
+      params.delete("price");
+    });
   };
 
   const handleSortChange = (value) => {
-    const params = new URLSearchParams(searchParams);
-    if (!value || value === DEFAULT_SORT) params.delete("sort");
-    else params.set("sort", value);
-    setSearchParams(params);
+    replaceFilterParams((params) => {
+      if (!value || value === DEFAULT_SORT) params.delete("sort");
+      else params.set("sort", value);
+    });
   };
 
   const handleSearchSubmit = (event) => {
@@ -1330,6 +1384,28 @@ function mapSetsToCards(
       discount,
     };
   });
+}
+
+function findCategoryBySlug(tree = [], slug) {
+  const target = String(slug || "").trim().toLowerCase();
+  if (!target || !tree?.length) return null;
+  const stack = [...tree];
+  while (stack.length) {
+    const node = stack.pop();
+    if (String(node.slug || "").toLowerCase() === target) return node;
+    if (node.children?.length) stack.push(...node.children);
+  }
+  return null;
+}
+
+// True when `selectedId` is `scopeId` itself or one of its sub-categories,
+// or when there is no scope (the initial list then holds every product).
+function isWithinCategory(tree = [], scopeId, selectedId) {
+  if (!scopeId) return true;
+  if (!selectedId || selectedId === "all") return false;
+  if (String(selectedId) === String(scopeId)) return true;
+  const scopeNode = findCategoryById(tree, scopeId);
+  return Boolean(scopeNode && findCategoryById([scopeNode], selectedId));
 }
 
 function findCategoryById(tree = [], targetId) {

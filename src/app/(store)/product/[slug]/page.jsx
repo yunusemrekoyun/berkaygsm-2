@@ -1,62 +1,102 @@
 import { Suspense } from "react";
+import { notFound, permanentRedirect } from "next/navigation";
 import ProductDetailPage from "../../../../screens/ProductDetailPage.jsx";
 import { DEFAULT_LANG } from "../../../../constants/lang.js";
-import { getProductPageData } from "../../../../server/services/storefrontPrefetchService.js";
+import {
+  findRenamedProductSlug,
+  getProductPageData,
+} from "../../../../server/services/storefrontPrefetchService.js";
+import { buildProductMetadata } from "../../../../server/seo/metadata.js";
+import {
+  buildBreadcrumbJsonLd,
+  buildProductJsonLd,
+  categoryTrail,
+  resolveAvailability,
+} from "../../../../server/seo/jsonLd.js";
+import JsonLd from "../../../../server/seo/JsonLd.jsx";
+import { categoryShopPath } from "../../../../lib/categoryUrl.js";
 
-const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://www.ceplife.com";
+/**
+ * Loads the product or ends the request: 308 to the new URL for a renamed
+ * product, 404 for a missing/hidden one. Returns null when the database is
+ * unreachable, so the page can still render and fetch in the browser.
+ */
+async function loadProduct(slug) {
+  if (!slug) notFound();
+  let data;
+  try {
+    data = await getProductPageData(slug, DEFAULT_LANG);
+  } catch {
+    return null;
+  }
+  if (data?.product) return data;
+
+  let renamedSlug = null;
+  try {
+    renamedSlug = await findRenamedProductSlug(slug);
+  } catch {
+    return null;
+  }
+  if (renamedSlug) permanentRedirect(`/product/${encodeURIComponent(renamedSlug)}`);
+  notFound();
+}
+
+async function resolveSlug(params) {
+  const resolvedParams = await params;
+  return String(resolvedParams?.slug || "");
+}
 
 export async function generateMetadata({ params }) {
-  const resolvedParams = await params;
-  const slug = resolvedParams?.slug || "";
-  const data = slug ? await getProductPageData(slug, DEFAULT_LANG) : null;
-  const product = data?.product;
-
-  if (!product) {
-    return { title: "Ürün Bulunamadı" };
-  }
-
-  const title = product.name;
-  const description =
-    product.description
-      ? String(product.description).replace(/<[^>]*>/g, "").trim().slice(0, 160)
-      : `${product.name} — CepLife'da uygun fiyatla satın al.`;
-  const image = product.images?.[0]?.url || product.image || null;
-  const url = `${SITE_URL}/product/${slug}`;
-
-  return {
-    title,
-    description,
-    alternates: { canonical: url },
-    openGraph: {
-      title,
-      description,
-      url,
-      type: "website",
-      ...(image ? { images: [{ url: image, width: 800, height: 800, alt: title }] } : {}),
-    },
-    twitter: {
-      card: image ? "summary_large_image" : "summary",
-      title,
-      description,
-      ...(image ? { images: [image] } : {}),
-    },
-  };
+  const data = await loadProduct(await resolveSlug(params));
+  if (!data?.product) return { title: "Ürün" };
+  return buildProductMetadata(data.product);
 }
 
 export default async function Page({ params }) {
-  const resolvedParams = await params;
-  const slug = resolvedParams?.slug || "";
-  const initialData = slug ? await getProductPageData(slug, DEFAULT_LANG) : null;
+  const slug = await resolveSlug(params);
+  const data = await loadProduct(slug);
+  const product = data?.product || null;
+  const category = product?.category?.name ? product.category : null;
 
   return (
-    <Suspense fallback={null}>
-      <ProductDetailPage
-        initialSlug={slug}
-        initialProduct={initialData?.product || null}
-        initialSimilar={initialData?.similar || []}
-        initialError={initialData?.product ? null : "Ürün bulunamadı"}
-        initialLang={DEFAULT_LANG}
-      />
-    </Suspense>
+    <>
+      {product ? (
+        <>
+          {/* Next's metadata API has no og:type "product"; React hoists these into <head>. */}
+          <meta property="og:type" content="product" />
+          <meta
+            property="product:price:amount"
+            content={Number(product.finalPrice ?? product.price ?? 0).toFixed(2)}
+          />
+          <meta property="product:price:currency" content="TRY" />
+          <meta
+            property="product:availability"
+            content={
+              resolveAvailability(product).endsWith("InStock")
+                ? "in stock"
+                : "out of stock"
+            }
+          />
+          <JsonLd
+            data={[
+              buildProductJsonLd(product),
+              buildBreadcrumbJsonLd([
+                ...categoryTrail(category, categoryShopPath),
+                { name: product.name, path: `/product/${product.slug}` },
+              ]),
+            ]}
+          />
+        </>
+      ) : null}
+      <Suspense fallback={null}>
+        <ProductDetailPage
+          initialSlug={slug}
+          initialProduct={product}
+          initialSimilar={data?.similar || []}
+          initialError={null}
+          initialLang={DEFAULT_LANG}
+        />
+      </Suspense>
+    </>
   );
 }
