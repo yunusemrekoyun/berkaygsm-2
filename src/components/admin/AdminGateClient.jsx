@@ -6,14 +6,19 @@ import AdminLayout from "../layout/AdminLayout.jsx";
 import LoginForm from "../auth/LoginForm.jsx";
 import { authApi } from "../../api/auth.js";
 import {
+  AUTH_LOST_EVENT,
   getUser as getUserCache,
   setUser as setUserCache,
   getAccessToken,
   hasAttemptedSessionRestore,
   markSessionRestoreAttempted,
-  refreshAccessToken,
   clearAuthState,
 } from "../../api/client.js";
+import {
+  SESSION_AUTHENTICATED,
+  SESSION_UNAVAILABLE,
+  restoreSession,
+} from "./adminSession.js";
 
 function parseErr(error) {
   try {
@@ -98,6 +103,8 @@ export default function AdminGateClient({
   const searchParams = useSearchParams();
   const [initializing, setInitializing] = useState(true);
   const [user, setUser] = useState(() => getUserCache());
+  const [connectionError, setConnectionError] = useState(false);
+  const [retryCounter, setRetryCounter] = useState(0);
   const paramsKey = useMemo(
     () => (searchParams ? searchParams.toString() : ""),
     [searchParams],
@@ -110,48 +117,34 @@ export default function AdminGateClient({
   useEffect(() => {
     let mounted = true;
 
-    const finish = (nextUser) => {
+    const finish = (nextUser, { unavailable = false } = {}) => {
       if (!mounted) return;
       setUser(nextUser || null);
+      setConnectionError(unavailable && !nextUser);
       setInitializing(false);
     };
 
     (async () => {
-      const cachedUser = getUserCache();
-      let token = getAccessToken();
-
-      if (!token && !cachedUser) {
-        if (hasAttemptedSessionRestore()) {
+      if (!getAccessToken() && !getUserCache()) {
+        // A manual retry after a connection error always tries again.
+        if (hasAttemptedSessionRestore() && retryCounter === 0) {
           finish(null);
           return;
         }
         markSessionRestoreAttempted();
-        const refreshed = await refreshAccessToken();
-        token = refreshed ? getAccessToken() : null;
-        if (!token) {
-          clearAuthState();
-          finish(null);
-          return;
-        }
       }
 
-      if (!token) {
-        const refreshed = await refreshAccessToken();
-        if (!refreshed) {
-          clearAuthState();
-          finish(null);
-          return;
-        }
-        token = getAccessToken();
+      const session = await restoreSession();
+      if (session.status === SESSION_AUTHENTICATED) {
+        setUserCache(session.user);
+        finish(session.user);
+        return;
       }
-
-      if (token) {
-        const me = await authApi.me().catch(() => null);
-        if (me) {
-          setUserCache(me);
-          finish(me);
-          return;
-        }
+      if (session.status === SESSION_UNAVAILABLE) {
+        // Server unreachable: keep the session (and the cached admin, if any)
+        // instead of logging out.
+        finish(session.user, { unavailable: true });
+        return;
       }
 
       clearAuthState();
@@ -161,10 +154,19 @@ export default function AdminGateClient({
     return () => {
       mounted = false;
     };
-  }, [pathname, paramsKey]);
+  }, [pathname, paramsKey, retryCounter]);
+
+  // The API client fires this when the session is rejected for good; dropping
+  // the user unmounts the admin layout, which stops all admin polling.
+  useEffect(() => {
+    const handleAuthLost = () => setUser(null);
+    window.addEventListener(AUTH_LOST_EVENT, handleAuthLost);
+    return () => window.removeEventListener(AUTH_LOST_EVENT, handleAuthLost);
+  }, []);
 
   useEffect(() => {
     if (initializing) return;
+    if (connectionError) return;
     if (!user) {
       if (!maintenanceModeEnabled) {
         router.replace(
@@ -178,9 +180,32 @@ export default function AdminGateClient({
     if (role !== "admin") {
       router.replace(resolveFallbackPath());
     }
-  }, [currentHref, initializing, maintenanceModeEnabled, router, user]);
+  }, [connectionError, currentHref, initializing, maintenanceModeEnabled, router, user]);
 
   if (initializing) return null;
+
+  if (connectionError) {
+    return (
+      <section className="flex min-h-screen items-center justify-center px-4">
+        <div className="max-w-sm text-center">
+          <p className="text-sm text-slate-700">
+            Sunucuya şu anda ulaşılamıyor. Oturumunuz açık; bağlantı düzelince tekrar deneyin.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setInitializing(true);
+              setConnectionError(false);
+              setRetryCounter((value) => value + 1);
+            }}
+            className="mt-4 rounded-full border border-sky-200 bg-white px-4 py-2 text-sm font-semibold text-sky-800 hover:bg-sky-50"
+          >
+            Tekrar dene
+          </button>
+        </div>
+      </section>
+    );
+  }
 
   if (!user) {
     if (!maintenanceModeEnabled) return null;

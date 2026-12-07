@@ -35,7 +35,7 @@ import {
   // SlidersHorizontal,
 } from "lucide-react";
 import { authApi } from "../../api/auth";
-import { getUser as getUserCache } from "../../api/client";
+import { AUTH_LOST_EVENT, getUser as getUserCache } from "../../api/client";
 import { adminNotificationsApi } from "../../api/adminNotifications";
 
 function getNotificationHref(item) {
@@ -606,6 +606,7 @@ function AdminNotificationMenu() {
     }
     return Notification.permission;
   });
+  const [authLost, setAuthLost] = useState(false);
   const rootRef = useRef(null);
   const seededUnreadRef = useRef(false);
   const notifiedIdsRef = useRef(new Set());
@@ -669,8 +670,10 @@ function AdminNotificationMenu() {
 
         setItems(nextItems);
         setUnreadCount(nextUnreadCount);
-      } catch {
-        // sessiz gec
+      } catch (error) {
+        // Oturum gerçekten bittiyse (401/403) yoklamayı durdur; geçici
+        // hatalarda sessizce bir sonraki turu bekle.
+        if (error?.status === 401 || error?.status === 403) setAuthLost(true);
       } finally {
         if (showLoader) setLoading(false);
       }
@@ -679,12 +682,19 @@ function AdminNotificationMenu() {
   );
 
   useEffect(() => {
+    const handleAuthLost = () => setAuthLost(true);
+    window.addEventListener(AUTH_LOST_EVENT, handleAuthLost);
+    return () => window.removeEventListener(AUTH_LOST_EVENT, handleAuthLost);
+  }, []);
+
+  useEffect(() => {
+    if (authLost) return undefined;
     fetchNotifications();
     const intervalId = window.setInterval(() => {
       fetchNotifications({ markRead: open, suppressBrowserAlert: open });
     }, 20000);
     return () => window.clearInterval(intervalId);
-  }, [fetchNotifications, open]);
+  }, [authLost, fetchNotifications, open]);
 
   useEffect(() => {
     const handleOutsideClick = (event) => {
