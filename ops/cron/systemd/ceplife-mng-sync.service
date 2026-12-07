@@ -7,3 +7,4 @@ After=network-online.target
 Type=oneshot
 ExecStart=/opt/ceplife-ops/cron/ceplife-mng-sync.sh
 TimeoutStartSec=5min
+StateDirectory=ceplife-ops
