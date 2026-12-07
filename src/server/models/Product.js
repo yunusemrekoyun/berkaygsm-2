@@ -1,5 +1,9 @@
 import mongoose from "mongoose";
 import slugify from "slugify";
+import {
+  assignSlugWithHistory,
+  previousSlugsField,
+} from "../utils/slugHistory.js";
 
 function toSlug(text) {
   const tr = String(text || "")
@@ -55,6 +59,7 @@ const ProductSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true, maxlength: 160 },
     slug: { type: String, required: true, unique: true, lowercase: true },
+    previousSlugs: previousSlugsField,
 
     // opsiyonel ürün SKU
     sku: {
@@ -115,7 +120,7 @@ ProductSchema.pre("validate", async function (next) {
     ) {
       s = `${base}-${k++}`;
     }
-    this.slug = s;
+    assignSlugWithHistory(this, s);
   }
   next();
 });

@@ -1,5 +1,9 @@
 import mongoose from "mongoose";
 import slugify from "slugify";
+import {
+  assignSlugWithHistory,
+  previousSlugsField,
+} from "../utils/slugHistory.js";
 
 function toSlug(text) {
   const tr = String(text || "")
@@ -47,6 +51,7 @@ const SetSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true, maxlength: 160 },
     slug: { type: String, required: true, unique: true, lowercase: true },
+    previousSlugs: previousSlugsField,
     description: { type: String, default: "" },
     price: { type: Number, required: true, min: 0 },
     images: { type: [SetImageSchema], default: [] },
@@ -101,7 +106,7 @@ SetSchema.pre("validate", async function (next) {
     ) {
       s = `${base}-${k++}`;
     }
-    this.slug = s;
+    assignSlugWithHistory(this, s);
   }
   if (this.sku) {
     this.sku = this.sku.trim().toUpperCase() || undefined;
