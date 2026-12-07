@@ -1,28 +1,86 @@
 import mongoose from "mongoose";
 import { logger } from "../utils/logger.js";
 
+/**
+ * Single source of truth for the process-wide MongoDB connection.
+ *
+ * Invariants (audit data-01 / logs-01):
+ * - mongoose.connect() succeeds at most once per process. Once a MongoClient
+ *   has connected, the driver owns reconnection (topology monitoring +
+ *   retryable reads/writes). We NEVER call mongoose.connect() again on
+ *   "disconnected": doing so replaces mongoose.connection.client with a new
+ *   MongoClient while other code still holds sessions from the old one, which
+ *   surfaces as "ClientSession must be from the same MongoClient" until the
+ *   process restarts.
+ * - Only an initial connect that failed before ever succeeding is retried
+ *   (on the next connectDB() call).
+ */
+
+export const MONGO_CONNECT_OPTIONS = Object.freeze({
+  appName: "ceplife-web",
+  serverSelectionTimeoutMS: 10_000,
+  connectTimeoutMS: 10_000,
+  socketTimeoutMS: 45_000,
+  maxPoolSize: 20,
+  retryWrites: true,
+  retryReads: true,
+});
+
+const HEALTH_PING_TIMEOUT_MS = 3_000;
+
+const READY_STATE_NAMES = {
+  0: "disconnected",
+  1: "connected",
+  2: "connecting",
+  3: "disconnecting",
+};
+
 const globalMongoState =
   globalThis.__ceplifeMongoState ||
   (globalThis.__ceplifeMongoState = {
     promise: null,
     eventsAttached: false,
+    everConnected: false,
   });
+
+function readyStateName(state) {
+  return READY_STATE_NAMES[state] || "unknown";
+}
+
+function errorMessage(error) {
+  return error?.message || String(error);
+}
 
 function attachConnectionEventHandlers() {
   if (globalMongoState.eventsAttached) return;
   globalMongoState.eventsAttached = true;
 
-  mongoose.connection.on("disconnected", () => {
-    globalMongoState.promise = null;
-    logger.warn("Mongo disconnected; connection promise reset");
+  const conn = mongoose.connection;
+
+  conn.on("connected", () => {
+    logger.info({ event: "mongo.connected" }, "Mongo connected");
   });
 
-  mongoose.connection.on("error", (error) => {
-    if (mongoose.connection.readyState !== 1) {
-      globalMongoState.promise = null;
-    }
+  conn.on("disconnected", () => {
+    // Intentionally no reconnect / promise reset here: the driver reconnects
+    // the existing MongoClient by itself.
+    logger.warn(
+      { event: "mongo.disconnected" },
+      "Mongo disconnected; driver will reconnect automatically"
+    );
+  });
+
+  conn.on("reconnected", () => {
+    logger.info({ event: "mongo.reconnected" }, "Mongo reconnected");
+  });
+
+  conn.on("error", (error) => {
     logger.error(
-      { err: error?.message || String(error) },
+      {
+        event: "mongo.error",
+        err: errorMessage(error),
+        readyState: readyStateName(conn.readyState),
+      },
       "Mongo connection emitted an error"
     );
   });
@@ -31,29 +89,43 @@ function attachConnectionEventHandlers() {
 export async function connectDB() {
   const uri = process.env.MONGODB_URI;
   if (!uri) {
-    console.warn("⚠️  MONGODB_URI bulunamadı. DB bağlantısı atlanıyor.");
+    logger.warn(
+      { event: "mongo.missing_uri" },
+      "MONGODB_URI bulunamadı. DB bağlantısı atlanıyor."
+    );
     return;
   }
 
   attachConnectionEventHandlers();
 
-  if (mongoose.connection.readyState === 1) return;
-
-  if (mongoose.connection.readyState !== 2) {
-    globalMongoState.promise = null;
+  // Once a client has connected (even if it is currently reconnecting), keep
+  // using it. Never open a second MongoClient.
+  if (globalMongoState.everConnected) return;
+  if (mongoose.connection.readyState === 1) {
+    globalMongoState.everConnected = true;
+    return;
   }
 
   if (!globalMongoState.promise) {
     mongoose.set("strictQuery", true);
     globalMongoState.promise = mongoose
-      .connect(uri)
+      .connect(uri, MONGO_CONNECT_OPTIONS)
       .then(() => {
-        logger.info("✅ Mongo connected");
+        globalMongoState.everConnected = true;
+        logger.info(
+          {
+            event: "mongo.initial_connect",
+            appName: MONGO_CONNECT_OPTIONS.appName,
+          },
+          "✅ Mongo connected"
+        );
       })
       .catch((error) => {
+        // The initial connect never succeeded, so no session can exist on
+        // this client: it is safe to let the next connectDB() call retry.
         globalMongoState.promise = null;
         logger.error(
-          { err: error?.message || String(error) },
+          { event: "mongo.initial_connect_failed", err: errorMessage(error) },
           "Mongo connection failed"
         );
         throw error;
@@ -61,4 +133,36 @@ export async function connectDB() {
   }
 
   await globalMongoState.promise;
+}
+
+function withTimeout(promise, ms) {
+  let timer = null;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error("ping timeout")), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * Lightweight DB health probe: readyState + admin ping.
+ * Returns a small, non-sensitive object (no URI, host or error details).
+ */
+export async function checkDbHealth({ timeoutMs = HEALTH_PING_TIMEOUT_MS } = {}) {
+  const conn = mongoose.connection;
+  const readyState = readyStateName(conn.readyState);
+  if (conn.readyState !== 1 || !conn.db) {
+    return { ok: false, readyState };
+  }
+
+  const startedAt = Date.now();
+  try {
+    await withTimeout(conn.db.admin().ping(), timeoutMs);
+    return { ok: true, readyState, latencyMs: Date.now() - startedAt };
+  } catch (error) {
+    logger.warn(
+      { event: "mongo.health_ping_failed", err: errorMessage(error) },
+      "Mongo health ping failed"
+    );
+    return { ok: false, readyState };
+  }
 }

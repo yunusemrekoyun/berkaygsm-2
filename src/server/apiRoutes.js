@@ -219,6 +219,7 @@ import { requireMediaWritesEnabled } from "./middleware/mediaFreeze.js";
 import { requirePrintAgent } from "./middleware/printAgent.js";
 import { requireRole } from "./middleware/roles.js";
 import { validateBody } from "./middleware/validate.js";
+import { healthHandler } from "./db/healthHandler.js";
 import {
   orderCreateSchema,
   paynetInitializeSchema,
@@ -240,8 +241,6 @@ import {
   contactMessageLimiter,
   callbackLimiter,
 } from "./rateLimiters.js";
-
-const healthHandler = (req, res) => res.json({ ok: true });
 
 const uploadDefaultLimits = {
   maxFileSizeMb: 5,

@@ -1,8 +1,6 @@
 import PaymentSession from "../models/PaymentSession.js";
-import {
-  releaseReservedStock,
-  runInMongoTransaction,
-} from "../controllers/orderController.js";
+import { releaseReservedStock } from "../controllers/orderController.js";
+import { runInMongoTransaction } from "../db/transaction.js";
 import { logger } from "../utils/logger.js";
 
 const CLEANUP_INTERVAL_MS = Math.max(

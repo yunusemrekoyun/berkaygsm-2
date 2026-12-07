@@ -8,7 +8,7 @@ import SetModel from "../models/Set.js";
 import ShippingConfig from "../models/ShippingConfig.js";
 import StockItem from "../models/StockItem.js";
 import PrintJob from "../models/PrintJob.js";
-import { connectDB } from "../config/db.js";
+import { runInMongoTransaction } from "../db/transaction.js";
 import {
   consumeCouponAfterSuccess,
   normalizeCouponCodeInput,
@@ -80,29 +80,6 @@ function toBoolean(value) {
   if (typeof value === "boolean") return value;
   if (typeof value === "string") return value.toLowerCase() === "true";
   return Boolean(value);
-}
-
-async function runInMongoTransaction(work) {
-  await connectDB();
-  const session = await mongoose.startSession();
-  let result = null;
-  try {
-    try {
-      await session.withTransaction(async () => {
-        result = await work(session, { atomic: true });
-      });
-    } catch (error) {
-      const message = String(error?.message || "");
-      const transactionUnsupported =
-        message.includes("Transaction numbers are only allowed") ||
-        message.includes("Transaction support is not available");
-      if (!transactionUnsupported) throw error;
-      result = await work(null, { atomic: false });
-    }
-    return result;
-  } finally {
-    await session.endSession();
-  }
 }
 
 // normalize helpers
