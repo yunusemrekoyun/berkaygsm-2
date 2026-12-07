@@ -108,6 +108,8 @@ const ProductSchema = new mongoose.Schema(
 
 ProductSchema.index({ name: 1 }, { unique: true });
 ProductSchema.index({ category: 1 });
+// Storefront catalog: active + listed, newest first (shop, home, sitemap).
+ProductSchema.index({ isActive: 1, listedInCatalog: 1, createdAt: -1 });
 
 ProductSchema.pre("validate", async function (next) {
   if (this.isModified("name") || !this.slug) {

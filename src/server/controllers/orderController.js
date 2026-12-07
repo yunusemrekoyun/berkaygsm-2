@@ -358,6 +358,10 @@ function normalizeLookupEmail(email) {
   return String(email || "").trim().toLowerCase();
 }
 
+export function normalizePublicOrderNumber(value) {
+  return String(value || "").trim().toUpperCase();
+}
+
 function matchesPublicTrackingEmail(order, email) {
   const lookupEmail = normalizeLookupEmail(email);
   if (!lookupEmail) return false;
@@ -2343,10 +2347,11 @@ async function findPublicTrackOrder(idOrNumber, email, session = null) {
   }
 
   if (!order) {
-    const byNumberQuery = Order.findOne({ orderNumber: idOrNumber }).populate(
-      "user",
-      "email"
-    );
+    // Order numbers are stored upper case (AYY-YYYYMMDD-HEX); customers often
+    // type them in lower case.
+    const byNumberQuery = Order.findOne({
+      orderNumber: normalizePublicOrderNumber(idOrNumber),
+    }).populate("user", "email");
     if (session) byNumberQuery.session(session);
     order = await byNumberQuery;
   }

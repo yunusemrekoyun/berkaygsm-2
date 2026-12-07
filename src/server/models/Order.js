@@ -269,7 +269,6 @@ const OrderSchema = new mongoose.Schema(
     user: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      index: true,
       required: false,
       default: null,
     },
@@ -311,7 +310,6 @@ const OrderSchema = new mongoose.Schema(
       type: String,
       enum: ["pending", "paid", "shipped", "completed", "cancelled"],
       default: "pending",
-      index: true,
     },
 
     tracking: {
@@ -342,5 +340,11 @@ const OrderSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+// Admin list / dashboard: newest first. Account page: one customer's orders.
+// {user, createdAt} also serves plain `user` lookups.
+OrderSchema.index({ createdAt: -1 });
+OrderSchema.index({ user: 1, createdAt: -1 });
+OrderSchema.index({ status: 1, createdAt: -1 });
 
 export default mongoose.models["Order"] || mongoose.model("Order", OrderSchema);
