@@ -8,6 +8,7 @@ import {
   OFFICIAL_SUPPORT_EMAIL,
 } from "../../config/siteContact.js";
 import { logger } from "../utils/logger.js";
+import { buildOrderLegalAttachments } from "./mail/orderContract.js";
 
 let cachedTransporter = null;
 
@@ -329,8 +330,18 @@ function getTransporter() {
   return cachedTransporter;
 }
 
+// Failed sends since the process started. The failure itself cannot be
+// reported by e-mail (the same SMTP account is broken), so it is logged with
+// the stable message "Mail send failed" that the host monitor (ops/monitor)
+// watches in the container logs.
+const mailFailureState =
+  globalThis.__ceplifeMailFailureState ||
+  (globalThis.__ceplifeMailFailureState = { count: 0 });
+
 // Shared by the per-feature mail modules (src/server/services/mail/*).
-export async function sendEmail({ to, subject, html, text, replyTo }) {
+// Optional: cc, and attachments in nodemailer format
+// ([{ filename, content, contentType }]).
+export async function sendEmail({ to, cc, subject, html, text, replyTo, attachments }) {
   const transporter = getTransporter();
   const { fromAddress, fromName } = getMailConfig();
 
@@ -343,16 +354,25 @@ export async function sendEmail({ to, subject, html, text, replyTo }) {
     const info = await transporter.sendMail({
       from: `"${fromName}" <${fromAddress}>`,
       to,
+      ...(cc ? { cc } : {}),
       subject,
       html,
       text,
       replyTo: replyTo || undefined,
+      ...(Array.isArray(attachments) && attachments.length ? { attachments } : {}),
     });
 
     return { ok: true, messageId: info?.messageId || "" };
   } catch (error) {
+    mailFailureState.count += 1;
     logger.error(
-      { err: error?.message || String(error), to, subject },
+      {
+        event: "mail.send_failed",
+        err: error?.message || String(error),
+        to,
+        subject,
+        failuresSinceStart: mailFailureState.count,
+      },
       "Mail send failed"
     );
     return { ok: false, error: error?.message || "mail-send-failed" };
@@ -502,14 +522,18 @@ export async function sendOrderCustomerEmail({ order, user }) {
     </table>
   `;
 
+  const attachments = buildOrderLegalAttachments(order);
+  const legalNote = attachments.length
+    ? "Ön Bilgilendirme Formu ve Mesafeli Satış Sözleşmesi bu e-postanın ekinde yer almaktadır; lütfen saklayınız."
+    : "";
+
   const html = buildEmailShell({
     preheader: `${order?.orderNumber || ""} numaralı siparişiniz başarıyla alındı.`,
     heading: "Siparişiniz başarıyla alındı",
     intro:
       "Siparişinizi teslim aldık. Hazırlık ve sevkiyat sürecinde önemli güncellemeleri sizinle paylaşacağız.",
     bodyHtml,
-    footerNote:
-      "Bu e-posta otomatik olarak oluşturulmuştur. Siparişinizle ilgili desteğe ihtiyaç duyarsanız bize resmi iletişim kanallarımızdan ulaşabilirsiniz.",
+    footerNote: `${legalNote ? `${escapeHtml(legalNote)}<br />` : ""}Bu e-posta otomatik olarak oluşturulmuştur. Siparişinizle ilgili desteğe ihtiyaç duyarsanız bize resmi iletişim kanallarımızdan ulaşabilirsiniz.`,
   });
 
   const text = [
@@ -535,6 +559,7 @@ export async function sendOrderCustomerEmail({ order, user }) {
     `Teslimat adresi: ${orderAddress || "-"}`,
     `Destek: ${OFFICIAL_SUPPORT_EMAIL}`,
     `Telefon: ${OFFICIAL_PHONE}`,
+    legalNote ? `\n${legalNote}` : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -544,6 +569,7 @@ export async function sendOrderCustomerEmail({ order, user }) {
     subject,
     html,
     text,
+    attachments,
   });
 }
 
