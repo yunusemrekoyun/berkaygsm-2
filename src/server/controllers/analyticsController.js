@@ -9,6 +9,12 @@ import {
   parseReferrerMeta,
 } from "../../utils/visitAttribution.js";
 import { formatPaymentMethodLabel } from "../../utils/paymentLabels.js";
+import {
+  anonymizeIp,
+  buildVisitDedupeKey,
+  detectBrowserFamily,
+  detectDevice,
+} from "../utils/visitPrivacy.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MIN_DAYS = 7;
@@ -174,28 +180,6 @@ function normalizeText(value, max = 160) {
   return String(value || "").trim().slice(0, max);
 }
 
-function detectDevice(userAgentRaw) {
-  const ua = String(userAgentRaw || "").toLowerCase();
-  if (!ua) return "desktop";
-  if (
-    ua.includes("ipad") ||
-    ua.includes("tablet") ||
-    ua.includes("kindle") ||
-    (ua.includes("android") && !ua.includes("mobile"))
-  ) {
-    return "tablet";
-  }
-  if (
-    ua.includes("mobile") ||
-    ua.includes("iphone") ||
-    ua.includes("ipod") ||
-    ua.includes("android")
-  ) {
-    return "mobile";
-  }
-  return "desktop";
-}
-
 function deriveSource(rawSource, referrerRaw, hostRaw, attribution = {}) {
   return classifyTrafficSource({
     rawSource,
@@ -302,17 +286,6 @@ export async function trackVisit(req, res) {
       return res.json({ ok: true, skipped: true, reason: "loopback_host" });
     }
 
-    const now = Date.now();
-    const duplicateWindowStart = new Date(now - 4000);
-    const duplicateExists = await VisitEvent.exists({
-      sessionId,
-      path,
-      createdAt: { $gte: duplicateWindowStart },
-    });
-    if (duplicateExists) {
-      return res.json({ ok: true, deduped: true });
-    }
-
     const referrer = String(req.body.referrer || req.headers.referer || "")
       .trim()
       .slice(0, 600);
@@ -332,8 +305,9 @@ export async function trackVisit(req, res) {
       utmMedium,
       clickIdType,
     });
-    const userAgent = String(req.headers["user-agent"] || "").slice(0, 600);
+    const userAgent = String(req.headers["user-agent"] || "");
     const device = detectDevice(userAgent);
+    const browser = detectBrowserFamily(userAgent);
     const country = parseCountry(
       req.headers["x-vercel-ip-country"] ||
         req.headers["cf-ipcountry"] ||
@@ -341,7 +315,7 @@ export async function trackVisit(req, res) {
         req.body.country
     );
     const query = String(req.body.query || "").slice(0, 400);
-    const ip = String(req.ip || "").slice(0, 80);
+    const ip = anonymizeIp(req.ip);
     const isEntry = normalizeBoolean(req.body.isEntry);
     const firstTouchSource = normalizeText(req.body.firstTouchSource, 64).toLowerCase();
     const firstTouchMedium = normalizeText(req.body.firstTouchMedium, 160);
@@ -350,33 +324,43 @@ export async function trackVisit(req, res) {
     const lastTouchMedium = normalizeText(req.body.lastTouchMedium, 160);
     const lastTouchCampaign = normalizeText(req.body.lastTouchCampaign, 220);
 
-    await VisitEvent.create({
-      sessionId,
-      visitorId,
-      isEntry,
-      path,
-      query,
-      referrer,
-      source,
-      utmSource,
-      utmMedium,
-      utmCampaign,
-      utmTerm,
-      utmContent,
-      clickId,
-      clickIdType,
-      firstTouchSource,
-      firstTouchMedium,
-      firstTouchCampaign,
-      lastTouchSource,
-      lastTouchMedium,
-      lastTouchCampaign,
-      device,
-      country,
-      ip,
-      host,
-      userAgent,
-    });
+    // Single write per pageview: the unique dedupeKey index drops repeats
+    // instead of a read-before-write.
+    try {
+      await VisitEvent.create({
+        sessionId,
+        visitorId,
+        isEntry,
+        path,
+        query,
+        referrer,
+        source,
+        utmSource,
+        utmMedium,
+        utmCampaign,
+        utmTerm,
+        utmContent,
+        clickId,
+        clickIdType,
+        firstTouchSource,
+        firstTouchMedium,
+        firstTouchCampaign,
+        lastTouchSource,
+        lastTouchMedium,
+        lastTouchCampaign,
+        device,
+        browser,
+        country,
+        ip,
+        host,
+        dedupeKey: buildVisitDedupeKey(sessionId, path),
+      });
+    } catch (error) {
+      if (error?.code === 11000) {
+        return res.json({ ok: true, deduped: true });
+      }
+      throw error;
+    }
 
     return res.status(201).json({ ok: true });
   } catch (err) {

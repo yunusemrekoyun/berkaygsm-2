@@ -45,7 +45,7 @@ export async function handleApi(request, context = {}) {
 
     const response = await runHandlers(request, {
       params: match.params,
-      preHandlers: [generalLimiter],
+      preHandlers: [match.options?.generalLimiter || generalLimiter],
       handlers: match.handlers,
       bodyType: match.options?.body || "auto",
       upload: match.options?.upload || null,

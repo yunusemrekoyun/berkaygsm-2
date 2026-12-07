@@ -151,6 +151,14 @@ export const generalLimiter = rateLimit({
   persistentMethods: ["POST", "PUT", "PATCH", "DELETE"],
 });
 
+// Same budget as generalLimiter but in memory only: used for the public
+// pageview beacon so a visit costs one DB write (the visit itself), not two.
+export const visitTrackingLimiter = rateLimit({
+  windowMs: defaultWindow,
+  max: defaultMax,
+  keyPrefix: "visit",
+});
+
 export const strictLimiter = rateLimit({
   windowMs: strictWindow,
   max: strictMax,

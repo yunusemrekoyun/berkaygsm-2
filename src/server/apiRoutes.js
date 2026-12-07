@@ -254,6 +254,7 @@ import {
   paymentStatusLimiter,
   forgotPasswordLimiter,
   resetPasswordLimiter,
+  visitTrackingLimiter,
 } from "./rateLimiters.js";
 
 const uploadDefaultLimits = {
@@ -429,7 +430,9 @@ export const routes = [
   route("POST", ["users", ":idOrKey", "restore"], [requireAuth, requireRole("admin"), restoreUser]),
 
   // analytics tracking (public)
-  route("POST", ["analytics", "track-visit"], [trackVisit]),
+  route("POST", ["analytics", "track-visit"], [trackVisit], {
+    generalLimiter: visitTrackingLimiter,
+  }),
 
   // analytics (admin)
   route(
