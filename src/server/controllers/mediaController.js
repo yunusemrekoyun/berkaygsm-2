@@ -8,6 +8,7 @@ import {
   listMediaResources,
 } from "../media/provider.js";
 import { uploadBufferToCloudinary } from "../utils/cloudinaryUpload.js";
+import { describeMediaUsages, findMediaUsages } from "../services/mediaUsageService.js";
 
 configureCloudinary();
 
@@ -131,6 +132,16 @@ export async function deleteCloudinaryResource(req, res) {
     const { resourceType = "image", invalidate = "false" } = req.query;
     if (!publicId) {
       return res.status(400).json({ message: "publicId zorunlu" });
+    }
+
+    // Refuse to delete a file the storefront still uses.
+    const usages = await findMediaUsages(publicId);
+    if (usages.length) {
+      return res.status(409).json({
+        code: "MEDIA_IN_USE",
+        message: `Bu dosya kullanımda olduğu için silinemez. Kullanıldığı yerler: ${describeMediaUsages(usages)}. Önce bu kayıtlardan kaldırın.`,
+        usages,
+      });
     }
 
     const result = await deleteMediaResource(publicId, {
