@@ -7,13 +7,16 @@ import {
   getSetPageData,
   getSetsPageData,
 } from "../../../../server/services/storefrontPrefetchService.js";
-import { buildSetMetadata } from "../../../../server/seo/metadata.js";
+import {
+  buildNoindexMetadata,
+  buildSetMetadata,
+} from "../../../../server/seo/metadata.js";
 import { buildBreadcrumbJsonLd } from "../../../../server/seo/jsonLd.js";
 import JsonLd from "../../../../server/seo/JsonLd.jsx";
 
 /**
- * Loads a visible set or ends the request: 308 for a renamed set, 404 for a
- * missing/hidden one. Returns null when the database is unreachable, so the
+ * Loads a visible set or ends the request: 308 to the canonical URL for an
+ * id-based link, other casing or a renamed set, 404 for a missing/hidden one. Returns null when the database is unreachable, so the
  * page still renders and fetches in the browser.
  */
 async function loadSet(slug) {
@@ -43,7 +46,9 @@ async function resolveSlug(params) {
 
 export async function generateMetadata({ params }) {
   const setDoc = await loadSet(await resolveSlug(params));
-  if (!setDoc) return { title: "Set" };
+  // Database unreachable: the browser loads the set, but this empty shell
+  // must not be indexed or canonicalised.
+  if (!setDoc) return buildNoindexMetadata("Set");
   return buildSetMetadata(setDoc);
 }
 

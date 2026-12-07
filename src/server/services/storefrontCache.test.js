@@ -9,6 +9,7 @@ const {
   invalidateAfterApiWrite,
   invalidateStorefront,
   tagsForApiWrite,
+  expireCatalogAfterStockChange,
 } = await import("./storefrontCache.js");
 
 beforeEach(() => {
@@ -32,6 +33,30 @@ describe("tagsForApiWrite", () => {
     expect(tagsForApiWrite("POST", ["orders"])).toEqual([]);
     expect(tagsForApiWrite("POST", ["contact", "messages"])).toEqual([]);
     expect(tagsForApiWrite("PUT", ["contact"])).toEqual([STOREFRONT_TAGS.content]);
+  });
+
+  it("does not flush the catalog for a customer review, only for moderation", () => {
+    expect(tagsForApiWrite("POST", ["reviews"])).toEqual([]);
+    expect(tagsForApiWrite("PATCH", ["reviews", ":id", "approve"])).toEqual([STOREFRONT_TAGS.catalog]);
+    expect(tagsForApiWrite("DELETE", ["reviews", ":id"])).toEqual([STOREFRONT_TAGS.catalog]);
+  });
+});
+
+describe("expireCatalogAfterStockChange", () => {
+  it("expires the catalog right away without a session", () => {
+    expireCatalogAfterStockChange();
+    expect(revalidateTag).toHaveBeenCalledWith(STOREFRONT_TAGS.catalog, { expire: 0 });
+  });
+
+  it("waits for the transaction session to end, once per session", async () => {
+    const { EventEmitter } = await import("events");
+    const session = new EventEmitter();
+    session.hasEnded = false;
+    expireCatalogAfterStockChange(session);
+    expireCatalogAfterStockChange(session);
+    expect(revalidateTag).not.toHaveBeenCalled();
+    session.emit("ended");
+    expect(revalidateTag).toHaveBeenCalledTimes(1);
   });
 });
 

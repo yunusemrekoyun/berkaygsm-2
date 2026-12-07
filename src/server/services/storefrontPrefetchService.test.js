@@ -154,6 +154,34 @@ describe("renamed product lookup", () => {
   });
 });
 
+describe("findCanonicalSlug", () => {
+  const ID = "64b7f0c2a1b2c3d4e5f60718";
+  const docs = [{ _id: ID, slug: "iphone-15-kilif", previousSlugs: ["eski-kilif"] }];
+  const Model = {
+    findOne(filter) {
+      const found = docs.find(
+        (doc) =>
+          (filter._id && doc._id === filter._id) ||
+          (filter.slug && doc.slug === filter.slug) ||
+          (filter.previousSlugs && doc.previousSlugs.includes(filter.previousSlugs))
+      );
+      return chain(found || null);
+    },
+  };
+
+  it("redirects id links, other casing and old slugs to the current slug", async () => {
+    expect(await service.findCanonicalSlug(Model, {}, ID)).toBe("iphone-15-kilif");
+    expect(await service.findCanonicalSlug(Model, {}, "iPhone-15-Kilif")).toBe("iphone-15-kilif");
+    expect(await service.findCanonicalSlug(Model, {}, "Eski-Kilif")).toBe("iphone-15-kilif");
+  });
+
+  it("returns null for unknown or already canonical values", async () => {
+    expect(await service.findCanonicalSlug(Model, {}, "yok")).toBeNull();
+    expect(await service.findCanonicalSlug(Model, {}, "iphone-15-kilif")).toBeNull();
+    expect(await service.findCanonicalSlug(Model, {}, "")).toBeNull();
+  });
+});
+
 describe("runPublicReadHandler", () => {
   it("returns the JSON body, null for 404 and throws for errors", async () => {
     const ok = async (req, res) => res.json({ about: { heroTitle: req.query.lang } });

@@ -6,7 +6,10 @@ import {
   findRenamedProductSlug,
   getProductPageData,
 } from "../../../../server/services/storefrontPrefetchService.js";
-import { buildProductMetadata } from "../../../../server/seo/metadata.js";
+import {
+  buildNoindexMetadata,
+  buildProductMetadata,
+} from "../../../../server/seo/metadata.js";
 import {
   buildBreadcrumbJsonLd,
   buildProductJsonLd,
@@ -17,8 +20,9 @@ import JsonLd from "../../../../server/seo/JsonLd.jsx";
 import { categoryShopPath } from "../../../../lib/categoryUrl.js";
 
 /**
- * Loads the product or ends the request: 308 to the new URL for a renamed
- * product, 404 for a missing/hidden one. Returns null when the database is
+ * Loads the product or ends the request: 308 to the canonical URL for an
+ * id-based link, other casing or a renamed product, 404 for a missing/hidden
+ * one. Returns null when the database is
  * unreachable, so the page can still render and fetch in the browser.
  */
 async function loadProduct(slug) {
@@ -48,7 +52,9 @@ async function resolveSlug(params) {
 
 export async function generateMetadata({ params }) {
   const data = await loadProduct(await resolveSlug(params));
-  if (!data?.product) return { title: "Ürün" };
+  // Database unreachable: the browser loads the product, but this empty shell
+  // must not be indexed or canonicalised.
+  if (!data?.product) return buildNoindexMetadata("Ürün");
   return buildProductMetadata(data.product);
 }
 

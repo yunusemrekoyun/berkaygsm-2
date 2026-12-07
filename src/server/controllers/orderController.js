@@ -9,6 +9,7 @@ import ShippingConfig from "../models/ShippingConfig.js";
 import StockItem from "../models/StockItem.js";
 import PrintJob from "../models/PrintJob.js";
 import { runInMongoTransaction } from "../db/transaction.js";
+import { expireCatalogAfterStockChange } from "../services/storefrontCache.js";
 import {
   consumeCouponAfterSuccess,
   normalizeCouponCodeInput,
@@ -809,6 +810,7 @@ async function restoreStockUsageSnapshot(stockEntries = [], session = null) {
 
   if (!ops.length) return;
   await StockItem.bulkWrite(ops, { ordered: false, ...(session ? { session } : {}) });
+  expireCatalogAfterStockChange(session);
 }
 
 async function applyOrderStockAccounting(order, options = {}) {
@@ -948,6 +950,7 @@ async function applyOrderStockAccounting(order, options = {}) {
     });
   }
 
+  if (appliedUsage.length) expireCatalogAfterStockChange(session);
   return {
     applied: appliedUsage.length > 0,
     stockEntries: appliedUsage,
@@ -1051,6 +1054,7 @@ async function deductStockEntriesBestEffort(stockEntries = [], options = {}) {
     }
   }
 
+  if (applied.length) expireCatalogAfterStockChange(session);
   return { stockEntries: applied, shortfall };
 }
 

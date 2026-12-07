@@ -630,29 +630,53 @@ export async function resolveShopCategory(param, lang = DEFAULT_LANG) {
   return target ? { redirectTo: target } : { missing: true };
 }
 
-async function findCurrentSlug(Model, filter, oldSlug) {
-  const slug = String(oldSlug || "").trim().toLowerCase();
-  if (!slug) return null;
+/**
+ * Canonical slug for a product/set URL that did not match a current slug:
+ * - an ObjectId (old id-based links),
+ * - the slug in other casing (slugs are stored lower case),
+ * - an old slug kept in previousSlugs after a rename.
+ * Returns null when nothing visible matches or the value already is canonical.
+ */
+export async function findCanonicalSlug(Model, visibleFilter, param) {
+  const value = String(param || "").trim();
+  if (!value) return null;
   await connectDB();
-  const doc = await Model.findOne({ ...filter, previousSlugs: slug })
+
+  const pick = (doc) => (doc?.slug && doc.slug !== value ? doc.slug : null);
+
+  if (isObjectIdLike(value)) {
+    const byId = await Model.findOne({ ...visibleFilter, _id: value })
+      .select("slug")
+      .lean();
+    if (byId) return pick(byId);
+  }
+
+  const lower = value.toLowerCase();
+  if (lower !== value) {
+    const byCase = await Model.findOne({ ...visibleFilter, slug: lower })
+      .select("slug")
+      .lean();
+    if (byCase) return pick(byCase);
+  }
+
+  const renamed = await Model.findOne({ ...visibleFilter, previousSlugs: lower })
     .sort({ updatedAt: -1 })
     .select("slug")
     .lean();
-  return doc?.slug && doc.slug !== slug ? doc.slug : null;
+  return pick(renamed);
 }
 
-/** New slug of a renamed, still visible product (for 308 redirects). */
-export async function findRenamedProductSlug(oldSlug) {
-  return findCurrentSlug(
-    Product,
-    { isActive: true, listedInCatalog: true },
-    oldSlug,
-  );
+const VISIBLE_PRODUCT = Object.freeze({ isActive: true, listedInCatalog: true });
+const VISIBLE_SET = Object.freeze({ show: true });
+
+/** Canonical slug of a visible product for an id, other casing or old slug. */
+export async function findRenamedProductSlug(param) {
+  return findCanonicalSlug(Product, VISIBLE_PRODUCT, param);
 }
 
-/** New slug of a renamed, still visible set (for 308 redirects). */
-export async function findRenamedSetSlug(oldSlug) {
-  return findCurrentSlug(SetModel, { show: true }, oldSlug);
+/** Canonical slug of a visible set for an id, other casing or old slug. */
+export async function findRenamedSetSlug(param) {
+  return findCanonicalSlug(SetModel, VISIBLE_SET, param);
 }
 
 export async function getProductPageData(slug, lang = DEFAULT_LANG) {
