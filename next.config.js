@@ -23,6 +23,23 @@ const mediaOrigin = (() => {
   }
 })();
 
+// next/image optimizer (/_next/image) only proxies images matching these
+// patterns. Cloudinary is a shared host, so without a path restriction anyone
+// could feed the optimizer files from their own Cloudinary account. Restrict
+// to https and to our own cloud; if CLOUDINARY_CLOUD_NAME is not set at build
+// time fall back to the whole host (still https only) so images keep working.
+export function buildImageRemotePatterns(cloudName = process.env.CLOUDINARY_CLOUD_NAME) {
+  const normalizedCloud = String(cloudName || "").trim();
+  const pattern = {
+    protocol: "https",
+    hostname: "res.cloudinary.com",
+  };
+  if (/^[A-Za-z0-9_-]+$/.test(normalizedCloud)) {
+    pattern.pathname = `/${normalizedCloud}/**`;
+  }
+  return [pattern];
+}
+
 const securityHeaders = (() => {
   const csp = [
     "default-src 'self'",
@@ -81,16 +98,7 @@ const nextConfig = {
     externalDir: true,
   },
   images: {
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "res.cloudinary.com",
-      },
-      {
-        protocol: "http",
-        hostname: "res.cloudinary.com",
-      },
-    ],
+    remotePatterns: buildImageRemotePatterns(),
   },
   turbopack: {
     resolveAlias: turbopackAlias,
