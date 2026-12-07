@@ -692,7 +692,7 @@ function SEOEditor({ seo, onChange }) {
           <Input
             value={model.title || ""}
             onChange={(e) => onChange({ ...model, title: e.target.value })}
-            placeholder="Kargo & İade — Berkay GSM"
+            placeholder="Kargo & İade — CepLife"
           />
         </div>
         <div className="md:col-span-6">
@@ -957,10 +957,8 @@ function extractMessage(error) {
     try {
       const parsed = JSON.parse(error.message);
       if (parsed?.message) return parsed.message;
-    } catch (err) {
-      console.log(err);
-
-      // ignore
+    } catch {
+      // not JSON: fall back to the raw message
     }
     return error.message;
   }

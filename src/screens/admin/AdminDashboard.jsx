@@ -205,7 +205,7 @@ export default function AdminDashboard() {
         }
       } catch (fetchError) {
         if (!cancelled) {
-          setError(fetchError?.message || "Dashboard verileri yuklenemedi.");
+          setError(fetchError?.message || "Panel verileri yüklenemedi.");
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -233,8 +233,8 @@ export default function AdminDashboard() {
 
   const revenueCaption = useMemo(() => {
     return summary.deltas?.revenue
-      ? `Gelir degisimi ${summary.deltas.revenue}`
-      : "Son 14 gun";
+      ? `Gelir değişimi ${summary.deltas.revenue}`
+      : "Son 14 gün";
   }, [summary.deltas?.revenue]);
 
   return (
@@ -253,11 +253,11 @@ export default function AdminDashboard() {
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
         <KpiCard
           icon={<ShoppingCart className="h-5 w-5" />}
-          title="Siparisler"
+          title="Siparişler"
           value={ordersCount}
           delta={orderDelta.label}
           positive={orderDelta.positive}
-          helper="Son 30 gun"
+          helper="Son 30 gün"
           loading={loading}
         />
         <KpiCard
@@ -266,21 +266,21 @@ export default function AdminDashboard() {
           value={visitsCount}
           delta={visitDelta.label}
           positive={visitDelta.positive}
-          helper="Son 30 gun"
+          helper="Son 30 gün"
           loading={loading}
         />
         <KpiCard
           icon={<Package className="h-5 w-5" />}
-          title="Aktif Urunler"
+          title="Aktif Ürünler"
           value={productsCount}
-          note={`${summary.recentActiveProducts || 0} yeni urun / 30 gun`}
+          note={`${summary.recentActiveProducts || 0} yeni ürün / 30 gün`}
           loading={loading}
         />
         <KpiCard
           icon={<Tag className="h-5 w-5" />}
           title="Aktif Kuponlar"
           value={couponsCount}
-          note={`${summary.recentActiveCoupons || 0} yeni kupon / 30 gun`}
+          note={`${summary.recentActiveCoupons || 0} yeni kupon / 30 gün`}
           loading={loading}
         />
       </div>
@@ -341,7 +341,7 @@ export default function AdminDashboard() {
         </Card>
 
         <Card>
-          <CardHeader title="Ziyaret vs Siparis" subtitle="Son 7 gun" />
+          <CardHeader title="Ziyaret ve Sipariş" subtitle="Son 7 gün" />
           <ChartShell loading={loading}>
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
@@ -374,7 +374,7 @@ export default function AdminDashboard() {
                 />
                 <Bar
                   dataKey="orders"
-                  name="Siparis"
+                  name="Sipariş"
                   fill="var(--color-accent)"
                   radius={[6, 6, 0, 0]}
                 />
@@ -385,14 +385,14 @@ export default function AdminDashboard() {
           <div className="mt-4 grid grid-cols-2 gap-2 text-sm text-text-admin-muted">
             <RingStat
               value={summary.conversionRate || 0}
-              label="Donusum"
-              caption="siparis / ziyaret"
+              label="Dönüşüm"
+              caption="sipariş / ziyaret"
               color="var(--color-primary)"
             />
             <RingStat
               value={summary.paidRate || 0}
-              label="Odeme Basarisi"
-              caption="paid ve sonrasi"
+              label="Ödeme Başarısı"
+              caption="ödenmiş ve sonrası"
               color="var(--color-accent)"
             />
           </div>
@@ -401,12 +401,12 @@ export default function AdminDashboard() {
 
       <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-3">
         <Card className="xl:col-span-2">
-          <CardHeader title="Son Siparisler" subtitle="Son 10 kayit" />
+          <CardHeader title="Son Siparişler" subtitle="Son 10 kayıt" />
           <OrdersTable rows={dashboard.recentOrders} loading={loading} />
         </Card>
 
         <Card>
-          <CardHeader title="En Cok Satan Kalemler" subtitle="Son 30 gun geliri" />
+          <CardHeader title="En Çok Satan Kalemler" subtitle="Son 30 gün geliri" />
           <TopItems items={dashboard.topItems} loading={loading} />
         </Card>
       </div>
@@ -501,8 +501,8 @@ function OrdersTable({ rows = [], loading = false }) {
       <table className="admin-table min-w-full divide-y divide-[var(--color-border-admin)]">
         <thead className="bg-surface-light">
           <tr className="text-left text-sm text-text-admin-muted">
-            <th className="px-4 py-3 font-medium">Siparis</th>
-            <th className="px-4 py-3 font-medium">Musteri</th>
+            <th className="px-4 py-3 font-medium">Sipariş</th>
+            <th className="px-4 py-3 font-medium">Müşteri</th>
             <th className="px-4 py-3 font-medium">Tarih</th>
             <th className="px-4 py-3 font-medium">Durum</th>
             <th className="px-4 py-3 font-medium text-right">Toplam</th>
@@ -523,10 +523,10 @@ function OrdersTable({ rows = [], loading = false }) {
                 key={row.id || row.orderNumber}
                 className="text-sm transition-colors hover:bg-[var(--color-bg-hover)]/60"
               >
-                <td className="px-4 py-3 font-semibold text-primary" data-label="Siparis">
+                <td className="px-4 py-3 font-semibold text-primary" data-label="Sipariş">
                   {row.orderNumber}
                 </td>
-                <td className="px-4 py-3" data-label="Musteri">
+                <td className="px-4 py-3" data-label="Müşteri">
                   {row.customerName || "-"}
                 </td>
                 <td className="px-4 py-3" data-label="Tarih">
@@ -554,7 +554,7 @@ function OrdersTable({ rows = [], loading = false }) {
           ) : (
             <tr>
               <td colSpan={5} className="px-4 py-8 text-center text-sm text-secondary">
-                Henuz siparis verisi yok.
+                Henüz sipariş verisi yok.
               </td>
             </tr>
           )}
@@ -581,7 +581,7 @@ function TopItems({ items = [], loading = false }) {
   if (!items.length) {
     return (
       <div className="rounded-xl border border-[var(--color-border-admin)] px-4 py-8 text-center text-sm text-secondary">
-        Henuz satis verisi yok.
+        Henüz satış verisi yok.
       </div>
     );
   }

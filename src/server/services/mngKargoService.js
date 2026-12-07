@@ -374,6 +374,7 @@ export async function createShipment(order, { env = process.env } = {}) {
       orderNumber: order.orderNumber,
       referenceId: parsed.referenceId,
       shipmentId: parsed.shipmentId,
+      orderInvoiceId: parsed.orderInvoiceId,
       orderInvoiceDetailId: parsed.orderInvoiceDetailId,
       shipperBranchCode: parsed.shipperBranchCode,
     },

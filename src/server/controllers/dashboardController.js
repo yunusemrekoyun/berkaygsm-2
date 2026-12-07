@@ -11,10 +11,10 @@ const COMPARE_DAYS = 7;
 
 const ORDER_STATUS_LABELS = {
   pending: "Beklemede",
-  paid: "Odendi",
+  paid: "Ödendi",
   shipped: "Kargoda",
-  completed: "Tamamlandi",
-  cancelled: "Iptal",
+  completed: "Tamamlandı",
+  cancelled: "İptal",
 };
 
 function round2(value) {
@@ -335,7 +335,7 @@ export async function getAdminDashboardOverview(req, res) {
       return {
         key: `${kind}:${ref || row?._id?.name || ""}`,
         kind,
-        name: String(row?._id?.name || "").trim() || "Adsiz kalem",
+        name: String(row?._id?.name || "").trim() || "Adsız kalem",
         sku: meta?.sku || (kind === "set" ? "SET" : "-"),
         revenue: round2(row?.revenue || 0),
         quantitySold: Number(row?.quantitySold || 0),
@@ -375,7 +375,7 @@ export async function getAdminDashboardOverview(req, res) {
     });
   } catch (error) {
     return res.status(500).json({
-      message: error.message || "Dashboard ozeti alinamadi",
+      message: error.message || "Panel özeti alınamadı",
     });
   }
 }

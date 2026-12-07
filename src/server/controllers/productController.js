@@ -24,6 +24,16 @@ import {
   composeResponseTranslations,
 } from "../utils/i18n.js";
 import { extractAssetList } from "../utils/uploadPayload.js";
+import { buildSearchCondition } from "../utils/searchPattern.js";
+import {
+  isDeletableProductImageId,
+  parseRemoveImageIds,
+  planProductImageRemoval,
+} from "../utils/productImageRemoval.js";
+
+// Page size cap for GET /products. Callers that need the whole catalog
+// (shop search / sale mode) walk the pages, see productApi.listAll.
+const MAX_LIST_LIMIT = 100;
 
 const isId = (s) => typeof s === "string" && /^[0-9a-fA-F]{24}$/.test(s);
 
@@ -478,6 +488,26 @@ function presentProduct(
   return localized;
 }
 
+// Deletes product image files unless another product or a set still points
+// at the same asset (images can be reused from the media library).
+async function deleteUnsharedProductImages(publicIds = [], productId) {
+  const ids = [...new Set(publicIds.filter(Boolean))];
+  if (!ids.length) return;
+  const [otherProducts, sets] = await Promise.all([
+    Product.find(
+      { _id: { $ne: productId }, "images.publicId": { $in: ids } },
+      { "images.publicId": 1 }
+    ).lean(),
+    SetModel.find({ "images.publicId": { $in: ids } }, { "images.publicId": 1 }).lean(),
+  ]);
+  const inUse = new Set();
+  [...otherProducts, ...sets].forEach((doc) =>
+    (doc.images || []).forEach((img) => img?.publicId && inUse.add(img.publicId))
+  );
+  const deletable = ids.filter((id) => !inUse.has(id));
+  await Promise.allSettled(deletable.map((pid) => deleteFromCloudinary(pid, "image")));
+}
+
 // Cloudinary upload (buffer üzerinden)
 async function uploadImages(files = [], folderHint = "products") {
   if (!Array.isArray(files) || !files.length) return [];
@@ -610,9 +640,12 @@ export async function createProduct(req, res) {
 export async function listProducts(req, res) {
   try {
     const lang = normalizeLang(req.query.lang || DEFAULT_LANG);
-    const page = Math.max(1, Number(req.query.page || 1));
-    const limit = Math.min(100, Math.max(1, Number(req.query.limit || 20)));
-    const search = req.query.search?.trim();
+    const page = Math.max(1, Math.floor(Number(req.query.page) || 1));
+    const limit = Math.min(
+      MAX_LIST_LIMIT,
+      Math.max(1, Math.floor(Number(req.query.limit) || 20))
+    );
+    const searchCondition = buildSearchCondition(req.query.search);
     const includeHidden = parseBool(req.query.includeHidden, false);
     const category = req.query.category;
     const view = String(req.query.view || "").trim().toLowerCase();
@@ -620,7 +653,7 @@ export async function listProducts(req, res) {
     const isAdmin = Boolean(req.user?.role === "admin");
 
     const filter = {};
-    if (search) filter.name = { $regex: search, $options: "i" };
+    if (searchCondition) filter.name = searchCondition;
     if (!includeHidden)
       Object.assign(filter, { isActive: true, listedInCatalog: true });
     if (category) {
@@ -630,7 +663,8 @@ export async function listProducts(req, res) {
 
     const [items, total] = await Promise.all([
       Product.find(filter)
-        .sort({ createdAt: -1 })
+        // _id breaks createdAt ties so pages never overlap or skip items.
+        .sort({ createdAt: -1, _id: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
         .populate({
@@ -826,42 +860,15 @@ export async function updateProduct(req, res) {
     if (sku !== undefined)
       product.sku = sku ? String(sku).trim().toUpperCase() : undefined;
 
-    // Görsel sil
-    if (removeImagePublicIds) {
-      let ids = [];
-      if (Array.isArray(removeImagePublicIds)) {
-        ids = removeImagePublicIds;
-      } else if (typeof removeImagePublicIds === "string") {
-        const trimmed = removeImagePublicIds.trim();
-        if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
-          try {
-            const parsed = JSON.parse(trimmed);
-            if (Array.isArray(parsed)) ids = parsed;
-          } catch {
-            // fallback to split below
-          }
-        }
-        if (!ids.length) {
-          ids = trimmed
-            .split(",")
-            .map((s) => s.trim())
-            .filter(Boolean);
-        }
-      } else {
-        ids = String(removeImagePublicIds)
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean);
-      }
-
-      if (ids.length) {
-        product.images = product.images.filter(
-          (img) => !ids.includes(img.publicId)
-        );
-        await Promise.allSettled(
-          ids.map((pid) => deleteFromCloudinary(pid, "image"))
-        );
-      }
+    // Görsel sil: only images attached to this product, and only files under
+    // the products folder that no other product or set still uses.
+    const removal = planProductImageRemoval(
+      product.images,
+      parseRemoveImageIds(removeImagePublicIds)
+    );
+    if (removal.removedIds.length) {
+      product.images = removal.kept;
+      await deleteUnsharedProductImages(removal.deletableIds, product._id);
     }
 
     // Yeni görseller (buffer → Cloudinary) + direct upload payload
@@ -985,13 +992,9 @@ export async function deleteProduct(req, res) {
     }
 
     const imageIds = (product.images || [])
-      .map((img) => img.publicId)
-      .filter(Boolean);
-    if (imageIds.length) {
-      await Promise.allSettled(
-        imageIds.map((pid) => deleteFromCloudinary(pid, "image"))
-      );
-    }
+      .map((img) => img?.publicId)
+      .filter((pid) => pid && isDeletableProductImageId(pid));
+    await deleteUnsharedProductImages(imageIds, product._id);
 
     await StockItem.deleteMany({ ownerModel: "Product", owner: product._id });
     await product.deleteOne();

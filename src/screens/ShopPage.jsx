@@ -361,11 +361,12 @@ export default function ShopPage({
           setMatchingSets([]);
           setLoadingSets(false);
         } else {
-          const params = { limit: 200, view: "card" };
+          const params = { view: "card" };
           if (searchQuery) params.search = searchQuery;
-          const { products: productList = [] } = await productApi.list(
+          const { products: productList = [] } = await productApi.listAll(
             params,
-            lang
+            lang,
+            { shouldContinue: () => mounted }
           );
           if (!mounted) return;
           let resolvedProducts = isSaleMode

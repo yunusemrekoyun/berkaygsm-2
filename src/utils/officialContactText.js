@@ -23,3 +23,15 @@ export function replaceLegacyContactText(value) {
   });
   return next;
 }
+
+/**
+ * Contact-page hours title only: also rewrites the old brand and drops the
+ * Berlin-era "(CET)" label still stored in CMS text. Not for legal blocks,
+ * which must keep the registered seller name.
+ */
+export function cleanLegacyHoursTitle(value) {
+  return replaceLegacyContactText(value)
+    .split("Berkay GSM")
+    .join("CepLife")
+    .replace(/\s*\(CET\)/g, "");
+}

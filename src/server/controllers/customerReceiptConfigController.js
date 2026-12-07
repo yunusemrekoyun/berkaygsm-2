@@ -17,7 +17,7 @@ export async function getCustomerReceiptConfig(req, res) {
     });
   } catch (error) {
     return res.status(500).json({
-      message: error.message || "Musteri fisi ayarlari yuklenemedi",
+      message: error.message || "Müşteri fişi ayarları yüklenemedi",
     });
   }
 }
@@ -37,7 +37,7 @@ export async function updateCustomerReceiptConfig(req, res) {
     });
   } catch (error) {
     return res.status(500).json({
-      message: error.message || "Musteri fisi ayarlari guncellenemedi",
+      message: error.message || "Müşteri fişi ayarları güncellenemedi",
     });
   }
 }

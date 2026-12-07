@@ -22,6 +22,7 @@ import {
   applyDiscount,
 } from "../utils/discountHelpers.js";
 import { extractAssetList } from "../utils/uploadPayload.js";
+import { buildSearchCondition } from "../utils/searchPattern.js";
 
 const isId = (s) => typeof s === "string" && /^[0-9a-fA-F]{24}$/.test(s);
 
@@ -285,9 +286,8 @@ export async function listSets(req, res) {
 
     const filter = {};
     if (!includeHidden) filter.show = true;
-    if (search) {
-      filter.name = { $regex: search, $options: "i" };
-    }
+    const searchCondition = buildSearchCondition(search);
+    if (searchCondition) filter.name = searchCondition;
 
     const sets = await Set.find(filter)
       .sort({ createdAt: -1 })

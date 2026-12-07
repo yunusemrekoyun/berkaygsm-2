@@ -126,17 +126,6 @@ export default function Avatar({
     ...(showFallback ? { backgroundColor } : null),
   };
 
-  // // 🔍 DEBUG LOGS 
-  // useEffect(() => {
-  //   console.log("------ AVATAR DEBUG ------");
-  //   console.log("Name:", name);
-  //   console.log("Raw src:", src);
-  //   console.log("Resolved src:", resolvedSrc);
-  //   console.log("Show fallback:", showFallback);
-  //   console.log("Errored (load fail):", errored);
-  //   console.log("---------------------------");
-  // }, [src, resolvedSrc, showFallback, errored, name]);
-
   return (
     <div
       className={[

@@ -42,7 +42,13 @@ const WRITE_SCOPES = Object.freeze({
 
 // Public write endpoints under the scopes above that never change cached
 // storefront data (and must not let anonymous callers flush the cache).
-const IGNORED_WRITES = [["contact", "messages"]];
+// `path` is a prefix unless `exact`; `method` limits the rule to one verb.
+const IGNORED_WRITES = [
+  { path: ["contact", "messages"] },
+  // Customer reviews are created unapproved; only moderation (approve /
+  // delete, admin only) changes what the storefront shows.
+  { path: ["reviews"], method: "POST", exact: true },
+];
 
 const READ_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
@@ -59,8 +65,12 @@ export function tagsForApiWrite(method, path) {
   if (READ_METHODS.has(String(method || "").toUpperCase())) return [];
   const segments = normalizeSegments(path);
   if (!segments.length) return [];
-  const ignored = IGNORED_WRITES.some((prefix) =>
-    prefix.every((part, index) => segments[index] === part),
+  const verb = String(method || "").toUpperCase();
+  const ignored = IGNORED_WRITES.some(
+    (rule) =>
+      (!rule.method || rule.method === verb) &&
+      (!rule.exact || rule.path.length === segments.length) &&
+      rule.path.every((part, index) => segments[index] === part),
   );
   if (ignored) return [];
   return WRITE_SCOPES[segments[0]] || [];
@@ -89,4 +99,25 @@ export function invalidateAfterApiWrite({ method, path, status }) {
   if (!Number.isFinite(code) || code < 200 || code >= 400) return [];
   const tags = tagsForApiWrite(method, path);
   return tags.length ? invalidateStorefront(tags) : [];
+}
+
+const sessionsAwaitingExpiry = new WeakSet();
+
+/**
+ * Stock changed outside the admin API (order, payment, reservation release):
+ * expire the catalog so stock badges and availability are not served stale.
+ * Inside a transaction the expiry waits until the session ends, so a fresh
+ * read cannot cache the not-yet-committed state.
+ */
+export function expireCatalogAfterStockChange(session = null) {
+  if (session && typeof session.once === "function" && !session.hasEnded) {
+    if (sessionsAwaitingExpiry.has(session)) return;
+    sessionsAwaitingExpiry.add(session);
+    session.once("ended", () => {
+      sessionsAwaitingExpiry.delete(session);
+      invalidateStorefront(STOREFRONT_TAGS.catalog);
+    });
+    return;
+  }
+  invalidateStorefront(STOREFRONT_TAGS.catalog);
 }

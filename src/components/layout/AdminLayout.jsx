@@ -335,7 +335,7 @@ function SidebarHeader({ collapsed, onToggle }) {
         {!collapsed && (
           <div className="flex flex-col leading-tight">
             <span className="text-base font-semibold tracking-tight">
-              Berkay GSM
+              CepLife
             </span>
             <span className="text-xs text-white/70">Yönetim Konsolu</span>
           </div>

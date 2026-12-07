@@ -151,6 +151,14 @@ export const generalLimiter = rateLimit({
   persistentMethods: ["POST", "PUT", "PATCH", "DELETE"],
 });
 
+// Same budget as generalLimiter but in memory only: used for the public
+// pageview beacon so a visit costs one DB write (the visit itself), not two.
+export const visitTrackingLimiter = rateLimit({
+  windowMs: defaultWindow,
+  max: defaultMax,
+  keyPrefix: "visit",
+});
+
 export const strictLimiter = rateLimit({
   windowMs: strictWindow,
   max: strictMax,
@@ -191,19 +199,6 @@ export const contactMessageLimiter = rateLimit({
       "Kısa sürede çok fazla mesaj gönderildi. Lütfen biraz sonra tekrar deneyin.",
   },
   persistent: true,
-});
-
-// Webhook: iyzico sunucu IP'leri için toleranslı ama spam'i kesen limiter.
-// Persistent değil (memory) — iyzico sunucuları az sayıda bilinen IP'den gelir.
-const webhookWindow = Number(
-  process.env.RATE_LIMIT_WEBHOOK_WINDOW_MS || 60 * 1000
-);
-const webhookMax = Number(process.env.RATE_LIMIT_WEBHOOK_MAX || 60);
-
-export const webhookLimiter = rateLimit({
-  windowMs: webhookWindow,
-  max: webhookMax,
-  message: { message: "İstek limiti aşıldı" },
 });
 
 // Callback: kullanıcı ödeme sonrası geri döndüğünde IP başına 30 req/dk izin ver.

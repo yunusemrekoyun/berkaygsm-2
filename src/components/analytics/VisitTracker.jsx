@@ -230,9 +230,14 @@ export default function VisitTracker() {
       readJson(storage, ANALYTICS_LAST_TOUCH_KEY) ||
       buildTouchSnapshot(attribution);
 
+    // One id per navigation lets the server drop retries of the same
+    // pageview without a time window.
+    const navId = createId("nav");
+
     const cancel = scheduleVisitTrack(() => {
       analyticsApi
         .trackVisit({
+          navId,
           visitorId,
           sessionId: session.id,
           isEntry,

@@ -214,7 +214,7 @@ export function buildOrderLabelTspl(snapshot = {}, options = {}) {
     cursorY,
     Number(tspl.headerTitleMul || 2) || 2,
     Number(tspl.headerTitleMul || 2) || 2,
-    "BERKAY GSM"
+    "CEPLIFE"
   );
   cursorY += 40;
   pushText(

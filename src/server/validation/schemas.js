@@ -4,8 +4,14 @@ const objectId = z
   .string()
   .regex(/^[0-9a-fA-F]{24}$/, "owner geçerli bir ObjectId olmalı");
 
+// Optional text: "", null and a missing key all become null. The .optional()
+// before the transform keeps a missing key valid under zod 4, where a
+// transformed schema is otherwise required.
 const optionalTrimmed = (schema) =>
-  z.union([schema, z.literal(""), z.null(), z.undefined()]).transform((val) => {
+  z
+    .union([schema, z.literal(""), z.null(), z.undefined()])
+    .optional()
+    .transform((val) => {
     if (val === undefined || val === null) return null;
     if (typeof val === "string") {
       const trimmed = val.trim();
@@ -157,32 +163,6 @@ export const orderCreateSchema = orderCreateBaseSchema.refine(
   (data) => data.addressId || data.addressSnapshot,
   "addressId veya addressSnapshot zorunlu"
 );
-
-export const iyzicoInitializeSchema = orderCreateBaseSchema
-  .extend({
-    identityNumber: optionalTrimmed(
-      z
-        .string()
-        .trim()
-        .regex(/^\d{11}$/, "TC kimlik numarası 11 haneli olmalı")
-    ),
-    guestCustomer: z
-      .object({
-        fullName: optionalTrimmed(z.string().min(2).max(120)),
-        email: optionalTrimmed(z.string().trim().email().max(160)),
-        phone: optionalTrimmed(
-          z
-            .string()
-            .trim()
-            .regex(/^[0-9+()\-\s]{6,32}$/, "Telefon numarası geçersiz")
-        ),
-      })
-      .optional(),
-  })
-  .refine(
-    (data) => data.addressId || data.addressSnapshot,
-    "addressId veya addressSnapshot zorunlu"
-  );
 
 export const paynetInitializeSchema = orderCreateBaseSchema
   .extend({

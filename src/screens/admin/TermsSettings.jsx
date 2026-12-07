@@ -489,7 +489,7 @@ function SEOEditor({ seo, onChange }) {
           <Input
             value={model.title || ""}
             onChange={(e) => onChange({ ...model, title: e.target.value })}
-            placeholder="Kullanım Koşulları — Berkay GSM"
+            placeholder="Kullanım Koşulları — CepLife"
           />
         </div>
         <div className="md:col-span-6">

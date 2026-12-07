@@ -132,10 +132,7 @@ export default function AdminSets() {
 
   const loadProducts = async () => {
     try {
-      const data = await productApi.list(
-        { limit: 200, includeHidden: true },
-        BASE_LANG
-      );
+      const data = await productApi.listAll({ includeHidden: true }, BASE_LANG);
       setProducts(data.products || []);
     } catch (error) {
       setBanner({ variant: "danger", message: extractMessage(error) });

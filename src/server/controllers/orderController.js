@@ -8,6 +8,7 @@ import ShippingConfig from "../models/ShippingConfig.js";
 import StockItem from "../models/StockItem.js";
 import PrintJob from "../models/PrintJob.js";
 import { runInMongoTransaction } from "../db/transaction.js";
+import { expireCatalogAfterStockChange } from "../services/storefrontCache.js";
 import {
   consumeCouponAfterSuccess,
   normalizeCouponCodeInput,
@@ -372,6 +373,10 @@ function maskPhone(phone) {
 
 function normalizeLookupEmail(email) {
   return String(email || "").trim().toLowerCase();
+}
+
+export function normalizePublicOrderNumber(value) {
+  return String(value || "").trim().toUpperCase();
 }
 
 function matchesPublicTrackingEmail(order, email) {
@@ -824,6 +829,7 @@ async function restoreStockUsageSnapshot(stockEntries = [], session = null) {
 
   if (!ops.length) return;
   await StockItem.bulkWrite(ops, { ordered: false, ...(session ? { session } : {}) });
+  expireCatalogAfterStockChange(session);
 }
 
 async function applyOrderStockAccounting(order, options = {}) {
@@ -890,7 +896,7 @@ async function applyOrderStockAccounting(order, options = {}) {
         fail(
           409,
           entry?.source === "set_selection"
-            ? "Set secimi için stok satiri bulunamadi"
+            ? "Set seçimi için stok satırı bulunamadı"
             : "Ürün için stok kaydı bulunamadı",
           {
             productId,
@@ -903,7 +909,7 @@ async function applyOrderStockAccounting(order, options = {}) {
 
     const previousRow = bucket.itemMap.get(variantKey) || null;
     if (!previousRow) {
-      fail(409, "Siparis varyanti için stok satiri bulunamadi", {
+      fail(409, "Sipariş varyantı için stok satırı bulunamadı", {
         productId,
         variant,
       });
@@ -963,6 +969,7 @@ async function applyOrderStockAccounting(order, options = {}) {
     });
   }
 
+  if (appliedUsage.length) expireCatalogAfterStockChange(session);
   return {
     applied: appliedUsage.length > 0,
     stockEntries: appliedUsage,
@@ -1066,6 +1073,7 @@ async function deductStockEntriesBestEffort(stockEntries = [], options = {}) {
     }
   }
 
+  if (applied.length) expireCatalogAfterStockChange(session);
   return { stockEntries: applied, shortfall };
 }
 
@@ -2310,10 +2318,11 @@ async function findPublicTrackOrder(idOrNumber, email, session = null) {
   }
 
   if (!order) {
-    const byNumberQuery = Order.findOne({ orderNumber: idOrNumber }).populate(
-      "user",
-      "email"
-    );
+    // Order numbers are stored upper case (AYY-YYYYMMDD-HEX); customers often
+    // type them in lower case.
+    const byNumberQuery = Order.findOne({
+      orderNumber: normalizePublicOrderNumber(idOrNumber),
+    }).populate("user", "email");
     if (session) byNumberQuery.session(session);
     order = await byNumberQuery;
   }

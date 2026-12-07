@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { BROWSER_FAMILIES, VISIT_RETENTION_DAYS } from "../utils/visitPrivacy.js";
 
 const SOURCE_ENUM = [
   "direct",
@@ -20,22 +21,19 @@ const VisitEventSchema = new mongoose.Schema(
       required: true,
       trim: true,
       maxlength: 160,
-      index: true,
     },
     visitorId: {
       type: String,
       default: "",
       trim: true,
       maxlength: 160,
-      index: true,
     },
-    isEntry: { type: Boolean, default: false, index: true },
+    isEntry: { type: Boolean, default: false },
     path: {
       type: String,
       required: true,
       trim: true,
       maxlength: 260,
-      index: true,
     },
     query: { type: String, default: "", trim: true, maxlength: 400 },
     referrer: { type: String, default: "", trim: true, maxlength: 600 },
@@ -56,26 +54,46 @@ const VisitEventSchema = new mongoose.Schema(
       type: String,
       enum: SOURCE_ENUM,
       default: "direct",
-      index: true,
     },
     device: {
       type: String,
       enum: DEVICE_ENUM,
       default: "desktop",
-      index: true,
     },
-    country: { type: String, default: "", trim: true, maxlength: 80, index: true },
-    ip: { type: String, default: "", trim: true, maxlength: 80 },
-    userAgent: { type: String, default: "", trim: true, maxlength: 600 },
+    browser: { type: String, enum: BROWSER_FAMILIES, default: "other" },
+    country: { type: String, default: "", trim: true, maxlength: 80 },
+    // Truncated network address only (IPv4 /24, IPv6 /48), see visitPrivacy.js.
+    ip: { type: String, default: "", trim: true, maxlength: 64 },
     host: { type: String, default: "", trim: true, maxlength: 160 },
+    // sha1(sessionId, path, 4 s bucket): a unique index rejects double hits
+    // without a read before every insert.
+    dedupeKey: { type: String },
   },
   { timestamps: true }
 );
 
-VisitEventSchema.index({ createdAt: -1 });
-VisitEventSchema.index({ sessionId: 1, path: 1, createdAt: -1 });
-VisitEventSchema.index({ visitorId: 1, createdAt: -1 });
-VisitEventSchema.index({ isEntry: 1, source: 1, createdAt: -1 });
+// Every analytics/dashboard query is a createdAt range scan (optionally with
+// isEntry). The createdAt index doubles as the retention TTL.
+VisitEventSchema.index(
+  { createdAt: 1 },
+  { expireAfterSeconds: VISIT_RETENTION_DAYS * 24 * 60 * 60, name: "visit_retention_ttl" }
+);
+VisitEventSchema.index({ isEntry: 1, createdAt: 1 }, { name: "visit_entry_createdAt" });
+VisitEventSchema.index(
+  { dedupeKey: 1 },
+  {
+    name: "visit_dedupe_unique",
+    unique: true,
+    partialFilterExpression: { dedupeKey: { $type: "string" } },
+  }
+);
+
+export const VISIT_EVENT_INDEX_NAMES = [
+  "_id_",
+  "visit_retention_ttl",
+  "visit_entry_createdAt",
+  "visit_dedupe_unique",
+];
 
 export default mongoose.models["VisitEvent"] ||
   mongoose.model("VisitEvent", VisitEventSchema);

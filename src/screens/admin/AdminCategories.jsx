@@ -247,14 +247,6 @@ export default function AdminCategories() {
   const handleDelete = async () => {
     if (!selectedCategory?.id) return;
 
-    console.log("handleDelete selectedCategory:", selectedCategory);
-    console.log(
-      "handleDelete selectedCategory.id:",
-      selectedCategory.id,
-      "type=",
-      typeof selectedCategory.id
-    );
-
     const ok = await confirm({
       title: "Kategoriyi sil",
       description: `“${selectedCategory.name}” kategorisini silmek kalıcıdır. Devam edilsin mi?`,
