@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  VISIT_ANALYTICS_MAX_DAYS,
   VISIT_DEDUPE_WINDOW_MS,
+  VISIT_RETENTION_DAYS,
   anonymizeIp,
   buildVisitDedupeKey,
   detectBrowserFamily,
   detectDevice,
+  normalizeNavId,
 } from "./visitPrivacy.js";
 import VisitEvent, { VISIT_EVENT_INDEX_NAMES } from "../models/VisitEvent.js";
 
@@ -51,13 +54,39 @@ describe("user agent reduction", () => {
 });
 
 describe("buildVisitDedupeKey", () => {
-  it("collides inside one window and differs per path/session", () => {
+  it("without a navId collides inside one window and differs per path/session", () => {
     const t = 1_700_000_000_000 - (1_700_000_000_000 % VISIT_DEDUPE_WINDOW_MS);
-    const key = buildVisitDedupeKey("s1", "/shop", t);
-    expect(buildVisitDedupeKey("s1", "/shop", t + VISIT_DEDUPE_WINDOW_MS - 1)).toBe(key);
-    expect(buildVisitDedupeKey("s1", "/shop", t + VISIT_DEDUPE_WINDOW_MS)).not.toBe(key);
-    expect(buildVisitDedupeKey("s1", "/cart", t)).not.toBe(key);
-    expect(buildVisitDedupeKey("s2", "/shop", t)).not.toBe(key);
+    const key = buildVisitDedupeKey("s1", "/shop", { now: t });
+    expect(buildVisitDedupeKey("s1", "/shop", { now: t + VISIT_DEDUPE_WINDOW_MS - 1 })).toBe(key);
+    expect(buildVisitDedupeKey("s1", "/shop", { now: t + VISIT_DEDUPE_WINDOW_MS })).not.toBe(key);
+    expect(buildVisitDedupeKey("s1", "/cart", { now: t })).not.toBe(key);
+    expect(buildVisitDedupeKey("s2", "/shop", { now: t })).not.toBe(key);
+  });
+
+  it("with a navId ignores time buckets and separates navigations", () => {
+    const navId = "3f1c2a9e-7b4d-4c1a-9e2f-0a1b2c3d4e5f";
+    const t = 1_700_000_000_000 - (1_700_000_000_000 % VISIT_DEDUPE_WINDOW_MS);
+    const key = buildVisitDedupeKey("s1", "/shop", { navId, now: t - 1 });
+    expect(buildVisitDedupeKey("s1", "/shop", { navId, now: t + 1 })).toBe(key);
+    expect(
+      buildVisitDedupeKey("s1", "/shop", { navId: "aaaaaaaa-other-nav", now: t - 1 })
+    ).not.toBe(key);
+  });
+
+  it("ignores malformed navIds", () => {
+    expect(normalizeNavId("short")).toBe("");
+    expect(normalizeNavId("a b c d e f g h")).toBe("");
+    expect(normalizeNavId("x".repeat(65))).toBe("");
+    const t = 1_700_000_000_000;
+    expect(buildVisitDedupeKey("s1", "/shop", { navId: "bad id!", now: t })).toBe(
+      buildVisitDedupeKey("s1", "/shop", { now: t })
+    );
+  });
+});
+
+describe("visit retention", () => {
+  it("keeps enough history to compare the longest analytics range with the one before", () => {
+    expect(VISIT_RETENTION_DAYS).toBeGreaterThanOrEqual(2 * VISIT_ANALYTICS_MAX_DAYS);
   });
 });
 
@@ -66,7 +95,7 @@ describe("VisitEvent schema", () => {
     const indexes = VisitEvent.schema.indexes();
     const ttl = indexes.find(([, options]) => options?.name === "visit_retention_ttl");
     expect(ttl?.[0]).toEqual({ createdAt: 1 });
-    expect(ttl?.[1].expireAfterSeconds).toBe(180 * 24 * 60 * 60);
+    expect(ttl?.[1].expireAfterSeconds).toBe(VISIT_RETENTION_DAYS * 24 * 60 * 60);
     expect(VisitEvent.schema.path("userAgent")).toBeUndefined();
     expect(indexes.map(([, options]) => options?.name).sort()).toEqual(
       VISIT_EVENT_INDEX_NAMES.filter((name) => name !== "_id_").sort()

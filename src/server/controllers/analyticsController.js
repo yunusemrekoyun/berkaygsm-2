@@ -11,6 +11,7 @@ import {
 import { formatPaymentMethodLabel } from "../../utils/paymentLabels.js";
 import {
   anonymizeIp,
+  VISIT_ANALYTICS_MAX_DAYS,
   buildVisitDedupeKey,
   detectBrowserFamily,
   detectDevice,
@@ -18,7 +19,7 @@ import {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MIN_DAYS = 7;
-const MAX_DAYS = 180;
+const MAX_DAYS = VISIT_ANALYTICS_MAX_DAYS;
 const DEFAULT_DAYS = 30;
 
 const PAYMENT_METHOD_LABELS = {
@@ -353,7 +354,7 @@ export async function trackVisit(req, res) {
         country,
         ip,
         host,
-        dedupeKey: buildVisitDedupeKey(sessionId, path),
+        dedupeKey: buildVisitDedupeKey(sessionId, path, { navId: req.body.navId }),
       });
     } catch (error) {
       if (error?.code === 11000) {

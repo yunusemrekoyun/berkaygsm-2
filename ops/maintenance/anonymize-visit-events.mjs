@@ -4,8 +4,8 @@
  *
  * - Drops the old VisitEvent indexes (single-field sessionId, visitorId,
  *   path, source, device, country, isEntry and the old dedupe/visitor
- *   compounds) and creates the current ones, including the 180-day TTL.
- *   Creating the TTL index makes MongoDB delete visits older than 180 days
+ *   compounds) and creates the current ones, including the 400-day TTL.
+ *   Creating the TTL index makes MongoDB delete visits older than 400 days
  *   in the background.
  * - Truncates stored IPs (IPv4 /24, IPv6 /48) and replaces the raw user agent
  *   with a browser family.
@@ -14,6 +14,19 @@
  *
  *   node ops/maintenance/anonymize-visit-events.mjs            # report
  *   node ops/maintenance/anonymize-visit-events.mjs --apply    # change
+ *
+ * On the server: .dockerignore leaves ops/ out of the image, so mount it from
+ * the release checkout. The shared .env is mounted as a file (not passed with
+ * --env-file) because the script parses its quoted values itself.
+ *
+ *   cd /path/to/release/checkout
+ *   docker build --target builder -t ceplife-ops .
+ *   docker run --rm \
+ *     -v "$PWD/ops:/app/ops:ro" \
+ *     -v /srv/ceplife/shared/.env:/srv/ceplife/shared/.env:ro \
+ *     ceplife-ops node ops/maintenance/anonymize-visit-events.mjs
+ *   # review the report, then run the same command with --apply
+ *   # (add --network host to docker run if MONGODB_URI points at the host)
  */
 import process from "process";
 import mongoose from "mongoose";

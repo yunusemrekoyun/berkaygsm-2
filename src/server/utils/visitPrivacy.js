@@ -7,8 +7,21 @@ import net from "net";
  * and the browser family. The raw user agent is never stored.
  */
 
-export const VISIT_RETENTION_DAYS = 180;
+/** Longest range the admin visit analytics offer (days). */
+export const VISIT_ANALYTICS_MAX_DAYS = 180;
+/**
+ * Visits are kept long enough for the longest analytics range to be compared
+ * with the period before it (2 x 180 days plus a margin).
+ */
+export const VISIT_RETENTION_DAYS = 400;
 export const VISIT_DEDUPE_WINDOW_MS = 4000;
+const NAV_ID_PATTERN = /^[A-Za-z0-9-]{8,64}$/;
+
+/** Per-navigation id sent by the client; anything else is ignored. */
+export function normalizeNavId(value) {
+  const text = String(value || "").trim();
+  return NAV_ID_PATTERN.test(text) ? text : "";
+}
 
 function expandIpv6(address) {
   let value = String(address || "").toLowerCase();
@@ -111,13 +124,20 @@ export function detectBrowserFamily(userAgentRaw) {
 }
 
 /**
- * Key that makes repeated hits of the same page in the same session within a
- * short window collide on a unique index, so dedupe needs no read query.
+ * Key that makes repeated hits of the same pageview collide on a unique
+ * index, so dedupe needs no read query.
+ *
+ * The client sends a random id per navigation (navId); retries and double
+ * fires of the same navigation then share one key with no time-boundary
+ * misses. Older clients without a navId fall back to a fixed 4 s bucket.
  */
-export function buildVisitDedupeKey(sessionId, path, now = Date.now()) {
-  const bucket = Math.floor(Number(now) / VISIT_DEDUPE_WINDOW_MS);
+export function buildVisitDedupeKey(sessionId, path, { navId = "", now = Date.now() } = {}) {
+  const safeNavId = normalizeNavId(navId);
+  const discriminator = safeNavId
+    ? `nav:${safeNavId}`
+    : `t:${Math.floor(Number(now) / VISIT_DEDUPE_WINDOW_MS)}`;
   return crypto
     .createHash("sha1")
-    .update(`${sessionId}\n${path}\n${bucket}`)
+    .update(`${sessionId}\n${path}\n${discriminator}`)
     .digest("base64url");
 }
