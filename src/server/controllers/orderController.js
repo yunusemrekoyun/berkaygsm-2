@@ -31,7 +31,10 @@ import {
   shapePrintJob,
   syncPrintJobsForOrder,
 } from "../services/printJobService.js";
-import { maybeCreateLowStockNotification } from "../services/adminNotificationService.js";
+import {
+  createAdminNotification,
+  maybeCreateLowStockNotification,
+} from "../services/adminNotificationService.js";
 import {
   sendOrderShippedEmail,
 } from "../services/emailService.js";
@@ -373,6 +376,9 @@ function matchesPublicTrackingEmail(order, email) {
 function shapePublicOrder(doc) {
   const shaped = shapeCustomerOrder(doc);
   if (!shaped) return shaped;
+
+  // Fatura yalnızca giriş yapmış sipariş sahibine indirilir; misafirlere e-posta ile gider.
+  delete shaped.invoicePdf;
 
   if (shaped.customer) {
     const cust = shaped.customer?.toObject?.() ?? shaped.customer;
@@ -2041,6 +2047,8 @@ export {
   shapeOrder,
   summarizeOrderItems,
   matchesPublicTrackingEmail,
+  shapeCustomerOrder,
+  shapePublicOrder,
   normalizeCode,
   roundCurrency,
   PAYMENT_CURRENCY,
@@ -2532,6 +2540,7 @@ export async function updateOrderStatus(req, res) {
           orderNumber: order.orderNumber,
           error: mngError?.message || mngError,
         });
+        await createAdminNotification("shipment_failed", { order, error: mngError });
       }
     }
 

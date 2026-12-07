@@ -120,6 +120,8 @@ export default function AdminOrdersPage() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filters, setFilters] = useState({ status: "", q: "", from: "", to: "" });
+  // Filters of the list currently on screen; the CSV export uses these.
+  const [appliedFilters, setAppliedFilters] = useState(filters);
   const [exporting, setExporting] = useState(false);
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState({ total: 0, pages: 1 });
@@ -142,6 +144,7 @@ export default function AdminOrdersPage() {
       setOrders(data.orders || []);
       setPagination(data.pagination || { total: 0, pages: 1 });
       setPage(nextPage);
+      setAppliedFilters(nextFilters);
       setBanner(null);
     } catch (error) {
       setBanner({
@@ -171,7 +174,7 @@ export default function AdminOrdersPage() {
     if (exporting) return;
     setExporting(true);
     try {
-      const blob = await orderApi.adminExportCsvBlob(buildOrderQuery(filters));
+      const blob = await orderApi.adminExportCsvBlob(buildOrderQuery(appliedFilters));
       const day = new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Istanbul" });
       downloadBlob(blob, `siparisler-${day}.csv`);
     } catch (error) {

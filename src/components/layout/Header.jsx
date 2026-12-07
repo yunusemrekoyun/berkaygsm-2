@@ -698,6 +698,7 @@ export default function Header({
           orderId={trackingLookupCode}
           // email, trackOrder endpoint'inin sipariş sahipliği doğrulaması için gerekli
           loadOrder={(id) => orderApi.track(id, trackingLookupEmail || null)}
+          canDownloadInvoice={false}
           onClose={() => {
             setTrackingLookupCode("");
             setTrackingLookupEmail("");

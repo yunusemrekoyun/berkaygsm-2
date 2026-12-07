@@ -153,6 +153,7 @@ export default function CustomerOrderDetailsModal({
   orderId,
   onClose,
   loadOrder = orderApi.get,
+  canDownloadInvoice = loadOrder === orderApi.get,
 }) {
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -448,7 +449,7 @@ export default function CustomerOrderDetailsModal({
                       <div className="border-t border-border/70 pt-3">
                         <SummaryItem label="Genel toplam" value={money(order?.total)} strong />
                       </div>
-                      {order?.invoicePdf?.uploaded ? (
+                      {canDownloadInvoice && order?.invoicePdf?.uploaded ? (
                         <div className="pt-1">
                           <button
                             type="button"

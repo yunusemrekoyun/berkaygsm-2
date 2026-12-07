@@ -4,6 +4,7 @@ import {
   ORDER_CSV_COLUMNS,
   buildOrdersCsv,
   escapeCsvCell,
+  formatCsvPhone,
   orderAmounts,
 } from "./orderCsvExport.js";
 
@@ -35,6 +36,7 @@ describe("order CSV export", () => {
     const cells = row.split(";");
     expect(cells[0]).toBe("AYY-20261201-ABC123");
     expect(cells[2]).toBe("Şule Çağlar");
+    expect(cells[4]).toBe("0532 123 45 67");
     expect(cells[5]).toBe("İstanbul");
     expect(row).toContain('"Kılıf (Siyah) x2, Şarj; Kablo x1"');
     expect(row).toContain("Ödendi");
@@ -74,6 +76,13 @@ describe("order CSV export", () => {
         total: 10,
       },
     ]);
-    expect(csv).toContain("AYY-1;;Ali Veli;ali@example.com;05320000000;");
+    expect(csv).toContain("AYY-1;;Ali Veli;ali@example.com;0532 000 00 00;");
+  });
+
+  it("writes Turkish phones without a leading + and keeps others as they are", () => {
+    expect(formatCsvPhone("+90 532 123 45 67")).toBe("0532 123 45 67");
+    expect(formatCsvPhone("5321234567")).toBe("0532 123 45 67");
+    expect(formatCsvPhone("+44 20 7946 0958")).toBe("+44 20 7946 0958");
+    expect(formatCsvPhone("")).toBe("");
   });
 });

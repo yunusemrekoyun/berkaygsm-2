@@ -23,6 +23,13 @@ describe("order number search", () => {
     expect(matches(buildOrderNumberPattern("ayy2026"), "AYY-20261021-948DF0")).toBe(true);
     expect(matches(pattern, "AYY-20261022-948DF0")).toBe(false);
   });
+
+  it("does not match names against the hex suffix of order numbers", () => {
+    expect(findCondition(buildAdminOrderFilter({ q: "Ece" }), "orderNumber")).toBeUndefined();
+    expect(findCondition(buildAdminOrderFilter({ q: "Bade" }), "orderNumber")).toBeUndefined();
+    expect(findCondition(buildAdminOrderFilter({ q: "948df0" }), "orderNumber")).toBeTruthy();
+    expect(findCondition(buildAdminOrderFilter({ q: "AYY-" }), "orderNumber")).toBeTruthy();
+  });
 });
 
 describe("text search", () => {

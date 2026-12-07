@@ -4,8 +4,10 @@ const updateOne = vi.fn();
 const findOne = vi.fn();
 const find = vi.fn();
 const countDocuments = vi.fn();
+const findOneAndUpdate = vi.fn();
 vi.mock("../models/Order.js", () => ({
   default: {
+    findOneAndUpdate: (...args) => findOneAndUpdate(...args),
     updateOne: (...args) => updateOne(...args),
     findOne: (...args) => findOne(...args),
     find: (...args) => find(...args),
@@ -29,11 +31,13 @@ vi.mock("../services/printJobService.js", () => ({
 }));
 const readFile = vi.fn();
 vi.mock("fs", () => ({ promises: { readFile: (...args) => readFile(...args) } }));
+const removeStoredOrderInvoicePdf = vi.fn(async () => {});
+const saveOrderInvoicePdf = vi.fn();
 vi.mock("../services/orderInvoicePdfService.js", () => ({
   buildOrderInvoiceDownloadName: (order) => `${order.orderNumber}-fatura.pdf`,
-  removeStoredOrderInvoicePdf: vi.fn(async () => {}),
+  removeStoredOrderInvoicePdf: (...args) => removeStoredOrderInvoicePdf(...args),
   resolveOrderInvoicePdfPath: (pdf) => `/media/${pdf.storagePath}`,
-  saveOrderInvoicePdf: vi.fn(),
+  saveOrderInvoicePdf: (...args) => saveOrderInvoicePdf(...args),
 }));
 const sendInvoiceCustomerEmail = vi.fn();
 vi.mock("../services/mail/invoice.js", () => ({ sendInvoiceCustomerEmail }));
@@ -44,6 +48,8 @@ const {
   exportAdminOrders,
   listAdminOrders,
   MAX_EXPORT_ROWS,
+  storeInvoicePdf,
+  uploadOrderInvoicePdf,
 } = await import("./orderAdminController.js");
 
 function mockRes() {
@@ -189,5 +195,71 @@ describe("admin list and export", () => {
     await exportAdminOrders({ query: {} }, res);
     expect(res.statusCode).toBe(400);
     expect(find).not.toHaveBeenCalled();
+  });
+});
+
+describe("invoice upload", () => {
+  const newPdf = {
+    storagePath: "private/order-invoices/x/new/invoice.pdf",
+    originalName: "fatura.pdf",
+    filename: "invoice.pdf",
+    mimeType: "application/pdf",
+    bytes: 5,
+    uploadedAt: new Date("2026-12-01T10:00:00Z"),
+    uploadedBy: "64b000000000000000000099",
+  };
+
+  it("stores the file fields atomically without touching emailedAt", async () => {
+    findOneAndUpdate.mockReturnValueOnce({
+      lean: async () => ({ invoicePdf: { storagePath: "old.pdf", emailedAt: null } }),
+    });
+    const previous = await storeInvoicePdf(ORDER_ID, newPdf);
+    expect(previous).toEqual({ storagePath: "old.pdf", emailedAt: null });
+
+    const [filter, update, options] = findOneAndUpdate.mock.calls[0];
+    expect(filter).toEqual({ _id: ORDER_ID });
+    expect(options).toMatchObject({ new: false });
+    const merged = update[0].$set.invoicePdf.$mergeObjects;
+    // Existing subdocument (with its emailedAt) sits between the default and the new fields.
+    expect(merged[1]).toEqual({ $ifNull: ["$invoicePdf", {}] });
+    expect(merged[2].$literal).not.toHaveProperty("emailedAt");
+    expect(merged[2].$literal.storagePath).toBe(newPdf.storagePath);
+    expect(String(merged[3].uploadedBy.$literal)).toBe(newPdf.uploadedBy);
+  });
+
+  it("populates the customer before mailing and removes the old file", async () => {
+    const calls = [];
+    const doc = {
+      _id: ORDER_ID,
+      orderNumber: "AYY-1",
+      invoicePdf: { storagePath: "old.pdf", emailedAt: null },
+      populate: vi.fn(async () => {
+        calls.push("populate");
+      }),
+    };
+    findOne.mockResolvedValueOnce(doc);
+    saveOrderInvoicePdf.mockResolvedValueOnce(newPdf);
+    findOneAndUpdate.mockReturnValueOnce({
+      lean: async () => ({ invoicePdf: { storagePath: "old.pdf", emailedAt: null } }),
+    });
+    updateOne.mockImplementationOnce(async () => {
+      calls.push("claim");
+      return { modifiedCount: 1 };
+    });
+    sendInvoiceCustomerEmail.mockResolvedValueOnce({ ok: true });
+
+    const res = mockRes();
+    await uploadOrderInvoicePdf(
+      { params: { id: ORDER_ID }, file: { buffer: Buffer.from("%PDF-") }, userId: "u1" },
+      res
+    );
+
+    expect(res.statusCode).toBe(201);
+    expect(res.body.invoiceEmail.status).toBe("sent");
+    expect(calls).toEqual(["populate", "claim"]);
+    expect(removeStoredOrderInvoicePdf).toHaveBeenCalledWith(
+      expect.objectContaining({ storagePath: "old.pdf" })
+    );
+    expect(doc.invoicePdf.storagePath).toBe(newPdf.storagePath);
   });
 });

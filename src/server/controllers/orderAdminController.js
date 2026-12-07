@@ -180,6 +180,44 @@ export async function deliverInvoiceByEmail(order, pdf) {
   return result?.skipped ? "no_recipient" : "failed";
 }
 
+/**
+ * Stores the new invoice file fields in one atomic update and returns the
+ * previous invoicePdf (for file cleanup). emailedAt is never overwritten, so
+ * two uploads at the same moment cannot undo the "already e-mailed" claim.
+ */
+export async function storeInvoicePdf(orderId, invoicePdf) {
+  const uploadedBy = isObjectIdLike(invoicePdf.uploadedBy)
+    ? new mongoose.Types.ObjectId(String(invoicePdf.uploadedBy))
+    : null;
+  const fields = {
+    storagePath: String(invoicePdf.storagePath || ""),
+    originalName: String(invoicePdf.originalName || ""),
+    filename: String(invoicePdf.filename || "invoice.pdf"),
+    mimeType: String(invoicePdf.mimeType || "application/pdf"),
+    bytes: Number(invoicePdf.bytes || 0),
+    uploadedAt: invoicePdf.uploadedAt || new Date(),
+  };
+  const previous = await Order.findOneAndUpdate(
+    { _id: orderId },
+    [
+      {
+        $set: {
+          invoicePdf: {
+            $mergeObjects: [
+              { $literal: { emailedAt: null } },
+              { $ifNull: ["$invoicePdf", {}] },
+              { $literal: fields },
+              { uploadedBy: { $literal: uploadedBy } },
+            ],
+          },
+        },
+      },
+    ],
+    { new: false, projection: { invoicePdf: 1 } }
+  ).lean();
+  return previous?.invoicePdf || null;
+}
+
 const INVOICE_EMAIL_MESSAGES = {
   sent: "Fatura PDF'i eklendi ve müşteriye e-postayla gönderildi.",
   already_sent: "Fatura PDF'i güncellendi. Fatura daha önce müşteriye e-postayla gönderildiği için tekrar gönderilmedi.",
@@ -197,28 +235,29 @@ export async function uploadOrderInvoicePdf(req, res) {
     const order = await findOrderByIdOrNumber(req.params.id);
     if (!order) return res.status(404).json({ message: "Sipariş bulunamadı" });
 
-    const previousInvoicePdf =
-      order.invoicePdf?.toObject?.() || order.invoicePdf || null;
     const invoicePdf = await saveOrderInvoicePdf({
       order,
       file: req.file,
       uploadedBy: req.userId || null,
     });
 
-    // A replacement keeps the "already e-mailed" mark: the customer gets one mail.
+    const previousInvoicePdf = await storeInvoicePdf(order._id, invoicePdf);
     order.invoicePdf = {
       ...invoicePdf,
       emailedAt: previousInvoicePdf?.emailedAt || null,
     };
-    await order.save();
 
-    if (previousInvoicePdf?.storagePath) {
+    if (
+      previousInvoicePdf?.storagePath &&
+      previousInvoicePdf.storagePath !== invoicePdf.storagePath
+    ) {
       await removeStoredOrderInvoicePdf(previousInvoicePdf).catch(() => {});
     }
 
+    // The recipient falls back to the account e-mail, so populate first.
+    await order.populate("user", USER_FIELDS);
     const emailStatus = await deliverInvoiceByEmail(order, req.file.buffer);
 
-    await order.populate("user", USER_FIELDS);
     const printJob = await findLatestPrintJobForOrder(order._id);
     res.status(201).json({
       order: shapeOrder(order, printJob),

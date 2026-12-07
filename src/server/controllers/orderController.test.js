@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   matchesPublicTrackingEmail,
+  shapeCustomerOrder,
+  shapePublicOrder,
   validateCombinedTrackedStock,
 } from "./orderController.js";
 
@@ -166,5 +168,29 @@ describe("matchesPublicTrackingEmail", () => {
     ).toBe(false);
 
     expect(matchesPublicTrackingEmail({}, "")).toBe(false);
+  });
+});
+
+describe("invoice visibility in customer and public order shapes", () => {
+  const doc = {
+    _id: "6617f5b8f31ad8a471111112",
+    orderNumber: "CL-TEST-1",
+    items: [],
+    customer: { name: "Ayşe", email: "ayse@example.com", phone: "05321234567" },
+    invoicePdf: {
+      storagePath: "private/invoices/a.pdf",
+      filename: "a.pdf",
+      originalName: "a.pdf",
+      bytes: 10,
+    },
+  };
+
+  it("tells the logged-in owner that an invoice exists", () => {
+    expect(shapeCustomerOrder(doc).invoicePdf).toEqual({ uploaded: true });
+  });
+
+  it("hides invoice information from public order tracking", () => {
+    const shaped = shapePublicOrder(doc);
+    expect(shaped.invoicePdf).toBeUndefined();
   });
 });

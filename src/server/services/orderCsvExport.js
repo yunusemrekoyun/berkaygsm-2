@@ -74,6 +74,22 @@ export function orderAmounts(order) {
   return { subtotal: grossSubtotal, shipping, discount, total };
 }
 
+/**
+ * Turkish numbers become "0532 123 45 67": no leading "+" (which the formula
+ * guard would prefix with an apostrophe) and, thanks to the spaces, Excel
+ * keeps it as text instead of dropping the leading zero.
+ */
+export function formatCsvPhone(value) {
+  const raw = String(value ?? "").trim();
+  const digits = raw.replace(/\D/g, "");
+  let national = "";
+  if (digits.length === 10 && digits.startsWith("5")) national = digits;
+  else if (digits.length === 11 && digits.startsWith("05")) national = digits.slice(1);
+  else if (digits.length === 12 && digits.startsWith("905")) national = digits.slice(2);
+  if (!national) return raw;
+  return `0${national.slice(0, 3)} ${national.slice(3, 6)} ${national.slice(6, 8)} ${national.slice(8)}`;
+}
+
 function customerOf(order) {
   const user = order?.user && typeof order.user === "object" ? order.user : null;
   const userName = [user?.firstName, user?.lastName].filter(Boolean).join(" ");
@@ -86,10 +102,11 @@ function customerOf(order) {
       String(order?.customer?.email || "").trim() ||
       String(user?.email || "").trim() ||
       String(order?.payment?.payer?.email || "").trim(),
-    phone:
+    phone: formatCsvPhone(
       String(order?.customer?.phone || "").trim() ||
-      String(order?.address?.phone || "").trim() ||
-      String(user?.phone || "").trim(),
+        String(order?.address?.phone || "").trim() ||
+        String(user?.phone || "").trim()
+    ),
   };
 }
 

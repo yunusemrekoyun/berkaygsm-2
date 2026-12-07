@@ -59,6 +59,16 @@ function looksLikePhoneQuery(q) {
 }
 
 /** Order numbers look like "AYY-20261021-948DF0"; ignore separators while matching. */
+/**
+ * Order numbers look like AYY-20261208-A1B2C3. A query without digits and
+ * without a "XXX-" prefix is a name/e-mail search: matching its letters
+ * against the hex suffix would only bring unrelated orders ("Ece", "Bade").
+ */
+export function looksLikeOrderNumberQuery(q) {
+  const query = String(q ?? "").trim();
+  return /\d/.test(query) || /^[A-Za-z]{2,4}-/.test(query);
+}
+
 export function buildOrderNumberPattern(q) {
   const compact = String(q ?? "").replace(/[^a-zA-Z0-9]/g, "");
   if (!compact) return "";
@@ -97,7 +107,9 @@ export function buildTextConditions(q) {
   if (!query) return [];
 
   const conditions = [];
-  const numberPattern = buildOrderNumberPattern(query);
+  const numberPattern = looksLikeOrderNumberQuery(query)
+    ? buildOrderNumberPattern(query)
+    : "";
   if (numberPattern) {
     conditions.push({ orderNumber: { $regex: numberPattern, $options: "i" } });
   }
