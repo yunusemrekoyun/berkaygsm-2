@@ -1,0 +1,1898 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`mail template snapshots > contact message, admin 1`] = `
+{
+  "from": ""CepLife" <shop@example.com>",
+  "html": "
+    <!doctype html>
+    <html lang="tr">
+      <body style="margin:0;padding:0;background:#eef7ff;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
+        <div style="display:none;max-height:0;overflow:hidden;opacity:0">İade &amp; değişim başlıklı yeni iletişim formu mesajı.</div>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#eef7ff;padding:28px 12px">
+          <tr>
+            <td align="center">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:680px;background:#ffffff;border:1px solid #bae6fd;border-radius:24px;overflow:hidden;box-shadow:0 20px 50px rgba(12,74,110,0.12)">
+                <tr>
+                  <td style="padding:28px 28px 20px;background:linear-gradient(180deg,#f5fbff 0%,#ffffff 100%)">
+                    <div style="text-align:center">
+                      <img src="https://shop.example.com/ceplife-logo-cropped.png" alt="CepLife" width="180" style="margin:0 auto 18px;display:block;height:auto;max-width:180px" />
+                      <div style="display:inline-block;padding:7px 14px;border-radius:999px;background:#f5fbff;border:1px solid #bae6fd;font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#0c4a6e;font-weight:700">
+                        CepLife Sipariş Bildirimi
+                      </div>
+                      <h1 style="margin:18px 0 8px;font-size:28px;line-height:1.2;color:#0c4a6e">
+                        Yeni iletişim formu mesajı
+                      </h1>
+                      <p style="margin:0 auto;max-width:540px;font-size:15px;line-height:1.7;color:#475569">
+                        Web sitesindeki iletişim formundan yeni bir mesaj alındı.
+                      </p>
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:0 28px 28px">
+                    
+    <div style="margin-top:22px;padding:22px;border:1px solid #bae6fd;border-radius:20px;background:#ffffff">
+      <h2 style="margin:0 0 14px;font-size:18px;color:#0c4a6e">İletişim formu mesajı</h2>
+      <div style="font-size:14px;line-height:1.8;color:#334155">
+        <div><strong>Ad Soyad:</strong> Ali &lt;Veli&gt;</div>
+        <div><strong>E-posta:</strong> ali@example.com</div>
+        <div><strong>Telefon:</strong> 5550001122</div>
+        <div><strong>Konu:</strong> İade &amp; değişim</div>
+      </div>
+      <div style="margin-top:16px;padding:16px;border-radius:16px;background:#f5fbff;border:1px solid #bae6fd;white-space:pre-wrap;color:#334155">
+        Merhaba,
+siparişim hakkında &lt;bilgi&gt; almak istiyorum.
+      </div>
+    </div>
+  
+                    <div style="margin-top:28px;padding-top:18px;border-top:1px solid #e0f2fe;font-size:12px;line-height:1.8;color:#64748b">
+                      Bu bildirim CepLife iletişim formu tarafından otomatik gönderilmiştir.
+                      <div>info@ceplife.com · +905522174343</div>
+                      <div>Cemalettin, Adnan Menderes Blv. No:57, 43050 Kütahya Merkez/Kütahya</div>
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </body>
+    </html>
+  ",
+  "replyTo": "ali@example.com",
+  "subject": "Yeni iletişim formu mesajı: İade & değişim",
+  "text": "Yeni iletişim formu mesajı
+Ad Soyad: Ali <Veli>
+E-posta: ali@example.com
+Telefon: 5550001122
+Konu: İade & değişim
+
+Merhaba,
+siparişim hakkında <bilgi> almak istiyorum.",
+  "to": "admin@example.com",
+}
+`;
+
+exports[`mail template snapshots > contact message, admin, empty fields 1`] = `
+{
+  "from": ""CepLife" <shop@example.com>",
+  "html": "
+    <!doctype html>
+    <html lang="tr">
+      <body style="margin:0;padding:0;background:#eef7ff;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
+        <div style="display:none;max-height:0;overflow:hidden;opacity:0">Konu yok başlıklı yeni iletişim formu mesajı.</div>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#eef7ff;padding:28px 12px">
+          <tr>
+            <td align="center">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:680px;background:#ffffff;border:1px solid #bae6fd;border-radius:24px;overflow:hidden;box-shadow:0 20px 50px rgba(12,74,110,0.12)">
+                <tr>
+                  <td style="padding:28px 28px 20px;background:linear-gradient(180deg,#f5fbff 0%,#ffffff 100%)">
+                    <div style="text-align:center">
+                      <img src="https://shop.example.com/ceplife-logo-cropped.png" alt="CepLife" width="180" style="margin:0 auto 18px;display:block;height:auto;max-width:180px" />
+                      <div style="display:inline-block;padding:7px 14px;border-radius:999px;background:#f5fbff;border:1px solid #bae6fd;font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#0c4a6e;font-weight:700">
+                        CepLife Sipariş Bildirimi
+                      </div>
+                      <h1 style="margin:18px 0 8px;font-size:28px;line-height:1.2;color:#0c4a6e">
+                        Yeni iletişim formu mesajı
+                      </h1>
+                      <p style="margin:0 auto;max-width:540px;font-size:15px;line-height:1.7;color:#475569">
+                        Web sitesindeki iletişim formundan yeni bir mesaj alındı.
+                      </p>
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:0 28px 28px">
+                    
+    <div style="margin-top:22px;padding:22px;border:1px solid #bae6fd;border-radius:20px;background:#ffffff">
+      <h2 style="margin:0 0 14px;font-size:18px;color:#0c4a6e">İletişim formu mesajı</h2>
+      <div style="font-size:14px;line-height:1.8;color:#334155">
+        <div><strong>Ad Soyad:</strong> -</div>
+        <div><strong>E-posta:</strong> -</div>
+        <div><strong>Telefon:</strong> -</div>
+        <div><strong>Konu:</strong> -</div>
+      </div>
+      <div style="margin-top:16px;padding:16px;border-radius:16px;background:#f5fbff;border:1px solid #bae6fd;white-space:pre-wrap;color:#334155">
+        
+      </div>
+    </div>
+  
+                    <div style="margin-top:28px;padding-top:18px;border-top:1px solid #e0f2fe;font-size:12px;line-height:1.8;color:#64748b">
+                      Bu bildirim CepLife iletişim formu tarafından otomatik gönderilmiştir.
+                      <div>info@ceplife.com · +905522174343</div>
+                      <div>Cemalettin, Adnan Menderes Blv. No:57, 43050 Kütahya Merkez/Kütahya</div>
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </body>
+    </html>
+  ",
+  "replyTo": undefined,
+  "subject": "Yeni iletişim formu mesajı: Konu yok",
+  "text": "Yeni iletişim formu mesajı
+Ad Soyad: -
+E-posta: -
+Telefon: -
+Konu: -
+
+",
+  "to": "admin@example.com",
+}
+`;
+
+exports[`mail template snapshots > maintenance announcement, disabled, no name 1`] = `
+{
+  "from": ""CepLife" <shop@example.com>",
+  "html": "
+    <!doctype html>
+    <html lang="tr">
+      <body style="margin:0;padding:0;background:#eef7ff;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
+        <div style="display:none;max-height:0;overflow:hidden;opacity:0">CepLife bakım çalışmasını tamamladı ve yeniden açıldı.</div>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#eef7ff;padding:28px 12px">
+          <tr>
+            <td align="center">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:680px;background:#ffffff;border:1px solid #bae6fd;border-radius:24px;overflow:hidden;box-shadow:0 20px 50px rgba(12,74,110,0.12)">
+                <tr>
+                  <td style="padding:28px 28px 20px;background:linear-gradient(180deg,#f5fbff 0%,#ffffff 100%)">
+                    <div style="text-align:center">
+                      <img src="https://shop.example.com/ceplife-logo-cropped.png" alt="CepLife" width="180" style="margin:0 auto 18px;display:block;height:auto;max-width:180px" />
+                      <div style="display:inline-block;padding:7px 14px;border-radius:999px;background:#f5fbff;border:1px solid #bae6fd;font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#0c4a6e;font-weight:700">
+                        CepLife Site Duyurusu
+                      </div>
+                      <h1 style="margin:18px 0 8px;font-size:28px;line-height:1.2;color:#0c4a6e">
+                        Sitemiz yeniden açıldı
+                      </h1>
+                      <p style="margin:0 auto;max-width:540px;font-size:15px;line-height:1.7;color:#475569">
+                        Bakım çalışmamız tamamlandı. CepLife yeniden yayında ve sipariş almaya devam ediyor.
+                      </p>
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:0 28px 28px">
+                    
+    <div style="margin-top:22px;padding:24px;border:1px solid #bae6fd;border-radius:20px;background:#ffffff">
+      <div style="font-size:16px;line-height:1.8;color:#334155">
+        Merhaba CepLife müşterisi,
+      </div>
+      <div style="margin-top:12px;font-size:15px;line-height:1.8;color:#475569">
+        CepLife mağazamız tekrar erişime açılmıştır. Ürünleri inceleyebilir ve sipariş vermeye devam edebilirsiniz.
+      </div>
+      <div style="margin-top:12px;font-size:15px;line-height:1.8;color:#475569">
+        Destek için info@ceplife.com adresine yazabilir veya +905522174343 numarasından bize ulaşabilirsiniz.
+      </div>
+      <div style="margin-top:20px">
+        <a href="https://shop.example.com/api/maintenance-announcements/unsubscribe?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1MiIsImVtYWlsIjoieEBleGFtcGxlLmNvbSIsInB1cnBvc2UiOiJtYWludGVuYW5jZS1hbm5vdW5jZW1lbnRzLXVuc3Vic2NyaWJlIiwiaWF0IjoxNzk2NzIyMjAwfQ.s1AAfd-IGgIl23mQxlLG_x4lZZE2KDcidDFY9IInbaQ" style="display:inline-block;border-radius:999px;background:#0c4a6e;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 18px;font-size:14px">
+          Duyurulardan çık
+        </a>
+      </div>
+      <div style="margin-top:12px;font-size:12px;line-height:1.8;color:#64748b">
+        Bu bağlantı yalnızca bakım ve site durumu duyurularından çıkış yapmak içindir.
+      </div>
+    </div>
+  
+                    <div style="margin-top:28px;padding-top:18px;border-top:1px solid #e0f2fe;font-size:12px;line-height:1.8;color:#64748b">
+                      Bu bildirim yalnızca bakım ve site durumu duyuruları için gönderilmiştir.
+                      <div>info@ceplife.com · +905522174343</div>
+                      <div>Cemalettin, Adnan Menderes Blv. No:57, 43050 Kütahya Merkez/Kütahya</div>
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </body>
+    </html>
+  ",
+  "replyTo": undefined,
+  "subject": "CepLife yeniden yayında",
+  "text": "Merhaba CepLife müşterisi,
+
+CepLife yeniden yayındadır.
+Destek: info@ceplife.com
+Telefon: +905522174343
+
+Bu duyuruları almak istemiyorsanız: https://shop.example.com/api/maintenance-announcements/unsubscribe?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1MiIsImVtYWlsIjoieEBleGFtcGxlLmNvbSIsInB1cnBvc2UiOiJtYWludGVuYW5jZS1hbm5vdW5jZW1lbnRzLXVuc3Vic2NyaWJlIiwiaWF0IjoxNzk2NzIyMjAwfQ.s1AAfd-IGgIl23mQxlLG_x4lZZE2KDcidDFY9IInbaQ",
+  "to": "x@example.com",
+}
+`;
+
+exports[`mail template snapshots > maintenance announcement, enabled 1`] = `
+{
+  "from": ""CepLife" <shop@example.com>",
+  "html": "
+    <!doctype html>
+    <html lang="tr">
+      <body style="margin:0;padding:0;background:#eef7ff;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
+        <div style="display:none;max-height:0;overflow:hidden;opacity:0">CepLife geçici olarak bakım moduna alındı.</div>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#eef7ff;padding:28px 12px">
+          <tr>
+            <td align="center">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:680px;background:#ffffff;border:1px solid #bae6fd;border-radius:24px;overflow:hidden;box-shadow:0 20px 50px rgba(12,74,110,0.12)">
+                <tr>
+                  <td style="padding:28px 28px 20px;background:linear-gradient(180deg,#f5fbff 0%,#ffffff 100%)">
+                    <div style="text-align:center">
+                      <img src="https://shop.example.com/ceplife-logo-cropped.png" alt="CepLife" width="180" style="margin:0 auto 18px;display:block;height:auto;max-width:180px" />
+                      <div style="display:inline-block;padding:7px 14px;border-radius:999px;background:#f5fbff;border:1px solid #bae6fd;font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#0c4a6e;font-weight:700">
+                        CepLife Site Duyurusu
+                      </div>
+                      <h1 style="margin:18px 0 8px;font-size:28px;line-height:1.2;color:#0c4a6e">
+                        Sitemiz bakımda
+                      </h1>
+                      <p style="margin:0 auto;max-width:540px;font-size:15px;line-height:1.7;color:#475569">
+                        Altyapımız üzerinde kısa süreli bir bakım çalışması yürütüyoruz. En kısa sürede yeniden hizmet vermeye devam edeceğiz.
+                      </p>
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:0 28px 28px">
+                    
+    <div style="margin-top:22px;padding:24px;border:1px solid #bae6fd;border-radius:20px;background:#ffffff">
+      <div style="font-size:16px;line-height:1.8;color:#334155">
+        Merhaba Mehmet Kaya,
+      </div>
+      <div style="margin-top:12px;font-size:15px;line-height:1.8;color:#475569">
+        CepLife mağazamız geçici olarak bakım moduna alınmıştır. Bu süreçte mağaza arayüzü kapalı olacaktır.
+      </div>
+      <div style="margin-top:12px;font-size:15px;line-height:1.8;color:#475569">
+        Destek için info@ceplife.com adresine yazabilir veya +905522174343 numarasından bize ulaşabilirsiniz.
+      </div>
+      <div style="margin-top:20px">
+        <a href="https://shop.example.com/api/maintenance-announcements/unsubscribe?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1MSIsImVtYWlsIjoiaGVzYXBAZXhhbXBsZS5jb20iLCJwdXJwb3NlIjoibWFpbnRlbmFuY2UtYW5ub3VuY2VtZW50cy11bnN1YnNjcmliZSIsImlhdCI6MTc5NjcyMjIwMH0.5hPLVlP1VHhyTYc7_Zz8uVKFuiTjHGmQ2TnyXXfvLcQ" style="display:inline-block;border-radius:999px;background:#0c4a6e;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 18px;font-size:14px">
+          Duyurulardan çık
+        </a>
+      </div>
+      <div style="margin-top:12px;font-size:12px;line-height:1.8;color:#64748b">
+        Bu bağlantı yalnızca bakım ve site durumu duyurularından çıkış yapmak içindir.
+      </div>
+    </div>
+  
+                    <div style="margin-top:28px;padding-top:18px;border-top:1px solid #e0f2fe;font-size:12px;line-height:1.8;color:#64748b">
+                      Bu bildirim yalnızca bakım ve site durumu duyuruları için gönderilmiştir.
+                      <div>info@ceplife.com · +905522174343</div>
+                      <div>Cemalettin, Adnan Menderes Blv. No:57, 43050 Kütahya Merkez/Kütahya</div>
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </body>
+    </html>
+  ",
+  "replyTo": undefined,
+  "subject": "CepLife geçici olarak bakım modunda",
+  "text": "Merhaba Mehmet Kaya,
+
+CepLife geçici olarak bakım moduna alınmıştır.
+Destek: info@ceplife.com
+Telefon: +905522174343
+
+Bu duyuruları almak istemiyorsanız: https://shop.example.com/api/maintenance-announcements/unsubscribe?token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ1MSIsImVtYWlsIjoiaGVzYXBAZXhhbXBsZS5jb20iLCJwdXJwb3NlIjoibWFpbnRlbmFuY2UtYW5ub3VuY2VtZW50cy11bnN1YnNjcmliZSIsImlhdCI6MTc5NjcyMjIwMH0.5hPLVlP1VHhyTYc7_Zz8uVKFuiTjHGmQ2TnyXXfvLcQ",
+  "to": "hesap@example.com",
+}
+`;
+
+exports[`mail template snapshots > order received, admin, full order 1`] = `
+{
+  "from": ""CepLife" <shop@example.com>",
+  "html": "
+    <!doctype html>
+    <html lang="tr">
+      <body style="margin:0;padding:0;background:#eef7ff;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
+        <div style="display:none;max-height:0;overflow:hidden;opacity:0">CL-2001 numaralı yeni sipariş oluşturuldu.</div>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#eef7ff;padding:28px 12px">
+          <tr>
+            <td align="center">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:680px;background:#ffffff;border:1px solid #bae6fd;border-radius:24px;overflow:hidden;box-shadow:0 20px 50px rgba(12,74,110,0.12)">
+                <tr>
+                  <td style="padding:28px 28px 20px;background:linear-gradient(180deg,#f5fbff 0%,#ffffff 100%)">
+                    <div style="text-align:center">
+                      <img src="https://shop.example.com/ceplife-logo-cropped.png" alt="CepLife" width="180" style="margin:0 auto 18px;display:block;height:auto;max-width:180px" />
+                      <div style="display:inline-block;padding:7px 14px;border-radius:999px;background:#f5fbff;border:1px solid #bae6fd;font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#0c4a6e;font-weight:700">
+                        CepLife Sipariş Bildirimi
+                      </div>
+                      <h1 style="margin:18px 0 8px;font-size:28px;line-height:1.2;color:#0c4a6e">
+                        Yeni sipariş geldi
+                      </h1>
+                      <p style="margin:0 auto;max-width:540px;font-size:15px;line-height:1.7;color:#475569">
+                        Müşteri siparişi başarıyla oluşturdu. Aşağıda siparişin kurumsal özetini bulabilirsiniz.
+                      </p>
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:0 28px 28px">
+                    
+    <div style="margin-top:22px;padding:22px;border:1px solid #bae6fd;border-radius:20px;background:#ffffff">
+      <h2 style="margin:0 0 14px;font-size:18px;color:#0c4a6e">Yeni sipariş detayları</h2>
+      <div style="font-size:14px;line-height:1.8;color:#334155">
+        <div><strong>Sipariş No:</strong> CL-2001</div>
+        <div><strong>Müşteri:</strong> Ayşe &lt;Yılmaz&gt;</div>
+        <div><strong>E-posta:</strong> hesap@example.com</div>
+        <div><strong>Telefon:</strong> 5551112233</div>
+        <div><strong>Toplam:</strong> ₺300,50</div>
+        <div><strong>Adres:</strong> Atatürk Cd. 1 &amp; 2, Merkez, Kütahya, 43000</div>
+        <div><strong>Kupon:</strong> YILBASI</div>
+        <div style="margin-top:10px"><strong>Sipariş notu:</strong><br />Lütfen &lt;b&gt;zile&lt;/b&gt; basmayın.</div>
+      </div>
+      <div style="margin-top:18px">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #e0f2fe;border-radius:16px;overflow:hidden">
+          <thead>
+            <tr style="background:#f5fbff">
+              <th align="left" style="padding:14px 16px;font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#64748b">Ürün</th>
+              <th align="center" style="padding:14px 16px;font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#64748b">Adet</th>
+              <th align="right" style="padding:14px 16px;font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#64748b">Tutar</th>
+            </tr>
+          </thead>
+          <tbody>
+            
+                  <tr>
+                    <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe">
+                      <strong>Kılıf &quot;Pro&quot;</strong>
+                      <div style="margin-top:4px;font-size:12px;color:#64748b">Siyah / M</div>
+                    </td>
+                    <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:center">2</td>
+                    <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:right">₺300,00</td>
+                  </tr>
+                
+                  <tr>
+                    <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe">
+                      <strong>Şarj Kablosu</strong>
+                      
+                    </td>
+                    <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:center">1</td>
+                    <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:right">₺89,90</td>
+                  </tr>
+                
+                  <tr>
+                    <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe">
+                      <strong>Ürün</strong>
+                      
+                    </td>
+                    <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:center">1</td>
+                    <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:right">₺0,00</td>
+                  </tr>
+                
+          </tbody>
+        </table>
+      </div>
+    </div>
+  
+                    <div style="margin-top:28px;padding-top:18px;border-top:1px solid #e0f2fe;font-size:12px;line-height:1.8;color:#64748b">
+                      Bu bildirim CepLife sipariş sistemi tarafından otomatik gönderilmiştir.
+                      <div>info@ceplife.com · +905522174343</div>
+                      <div>Cemalettin, Adnan Menderes Blv. No:57, 43050 Kütahya Merkez/Kütahya</div>
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </body>
+    </html>
+  ",
+  "replyTo": "hesap@example.com",
+  "subject": "Yeni sipariş geldi: CL-2001",
+  "text": "Yeni sipariş geldi
+Sipariş No: CL-2001
+Müşteri: Ayşe <Yılmaz>
+E-posta: hesap@example.com
+Telefon: 5551112233
+Toplam: ₺300,50
+Adres: Atatürk Cd. 1 & 2, Merkez, Kütahya, 43000
+Kupon: YILBASI
+Sipariş notu: Lütfen <b>zile</b> basmayın.
+Ürünler:
+- Kılıf "Pro" x 2 (Siyah / M) | ₺300,00
+- Şarj Kablosu x 1 | ₺89,90
+- Ürün x 1 | ₺0,00",
+  "to": "admin@example.com",
+}
+`;
+
+exports[`mail template snapshots > order received, admin, minimal order 1`] = `
+{
+  "from": ""CepLife" <shop@example.com>",
+  "html": "
+    <!doctype html>
+    <html lang="tr">
+      <body style="margin:0;padding:0;background:#eef7ff;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
+        <div style="display:none;max-height:0;overflow:hidden;opacity:0">CL-2002 numaralı yeni sipariş oluşturuldu.</div>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#eef7ff;padding:28px 12px">
+          <tr>
+            <td align="center">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:680px;background:#ffffff;border:1px solid #bae6fd;border-radius:24px;overflow:hidden;box-shadow:0 20px 50px rgba(12,74,110,0.12)">
+                <tr>
+                  <td style="padding:28px 28px 20px;background:linear-gradient(180deg,#f5fbff 0%,#ffffff 100%)">
+                    <div style="text-align:center">
+                      <img src="https://shop.example.com/ceplife-logo-cropped.png" alt="CepLife" width="180" style="margin:0 auto 18px;display:block;height:auto;max-width:180px" />
+                      <div style="display:inline-block;padding:7px 14px;border-radius:999px;background:#f5fbff;border:1px solid #bae6fd;font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#0c4a6e;font-weight:700">
+                        CepLife Sipariş Bildirimi
+                      </div>
+                      <h1 style="margin:18px 0 8px;font-size:28px;line-height:1.2;color:#0c4a6e">
+                        Yeni sipariş geldi
+                      </h1>
+                      <p style="margin:0 auto;max-width:540px;font-size:15px;line-height:1.7;color:#475569">
+                        Müşteri siparişi başarıyla oluşturdu. Aşağıda siparişin kurumsal özetini bulabilirsiniz.
+                      </p>
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:0 28px 28px">
+                    
+    <div style="margin-top:22px;padding:22px;border:1px solid #bae6fd;border-radius:20px;background:#ffffff">
+      <h2 style="margin:0 0 14px;font-size:18px;color:#0c4a6e">Yeni sipariş detayları</h2>
+      <div style="font-size:14px;line-height:1.8;color:#334155">
+        <div><strong>Sipariş No:</strong> CL-2002</div>
+        <div><strong>Müşteri:</strong> Müşteri</div>
+        <div><strong>E-posta:</strong> -</div>
+        <div><strong>Telefon:</strong> -</div>
+        <div><strong>Toplam:</strong> ₺120,00</div>
+        <div><strong>Adres:</strong> -</div>
+        
+        
+      </div>
+      <div style="margin-top:18px">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #e0f2fe;border-radius:16px;overflow:hidden">
+          <thead>
+            <tr style="background:#f5fbff">
+              <th align="left" style="padding:14px 16px;font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#64748b">Ürün</th>
+              <th align="center" style="padding:14px 16px;font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#64748b">Adet</th>
+              <th align="right" style="padding:14px 16px;font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#64748b">Tutar</th>
+            </tr>
+          </thead>
+          <tbody>
+            
+                  <tr>
+                    <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe">
+                      <strong>Ekran Koruyucu</strong>
+                      
+                    </td>
+                    <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:center">1</td>
+                    <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:right">₺120,00</td>
+                  </tr>
+                
+          </tbody>
+        </table>
+      </div>
+    </div>
+  
+                    <div style="margin-top:28px;padding-top:18px;border-top:1px solid #e0f2fe;font-size:12px;line-height:1.8;color:#64748b">
+                      Bu bildirim CepLife sipariş sistemi tarafından otomatik gönderilmiştir.
+                      <div>info@ceplife.com · +905522174343</div>
+                      <div>Cemalettin, Adnan Menderes Blv. No:57, 43050 Kütahya Merkez/Kütahya</div>
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </body>
+    </html>
+  ",
+  "replyTo": undefined,
+  "subject": "Yeni sipariş geldi: CL-2002",
+  "text": "Yeni sipariş geldi
+Sipariş No: CL-2002
+Müşteri: Müşteri
+E-posta: -
+Telefon: -
+Toplam: ₺120,00
+Adres: -
+Ürünler:
+- Ekran Koruyucu x 1 | ₺120,00",
+  "to": "admin@example.com",
+}
+`;
+
+exports[`mail template snapshots > order received, customer, full order 1`] = `
+{
+  "attachments": [
+    {
+      "content": "<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<title>Ön Bilgilendirme Formu</title>
+<style>
+body{font-family:Arial,Helvetica,sans-serif;color:#0f172a;max-width:760px;margin:24px auto;padding:0 16px;line-height:1.6;font-size:14px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:24px 0 8px}
+.meta{color:#64748b;font-size:12px;margin-bottom:16px}
+table{border-collapse:collapse;width:100%;margin:8px 0}
+th,td{border:1px solid #e2e8f0;padding:6px 8px;text-align:left;vertical-align:top}
+table.fields th{width:34%;background:#f8fafc;font-weight:600}
+table.items th{background:#f8fafc}
+tr.total td{font-weight:600}
+</style>
+</head>
+<body>
+<h1>Ön Bilgilendirme Formu</h1>
+<div class="meta">Sürüm: 2026-12-v1</div>
+<p>Bu form, 6502 sayılı Tüketicinin Korunması Hakkında Kanun ve Mesafeli Sözleşmeler Yönetmeliği uyarınca, Alıcı&#39;nın siparişi onaylamasından ve ödeme yükümlülüğü altına girmesinden önce bilgilendirilmesi amacıyla hazırlanmıştır.</p>
+<h2>Sipariş</h2><table class="fields"><tr><th>Sipariş no</th><td>CL-2001</td></tr><tr><th>Sipariş tarihi</th><td>1 Aralık 2026</td></tr></table><h2>1. Satıcı bilgileri</h2><table class="fields"><tr><th>Satıcı</th><td>Yücel Aydın (CepLife)</td></tr><tr><th>Marka</th><td>CepLife</td></tr><tr><th>Adres</th><td>Cemalettin Mah. Adnan Menderes Blv. No: 57 Merkez / Kütahya</td></tr><tr><th>Vergi dairesi</th><td>Çinili Vergi Dairesi</td></tr><tr><th>Vergi kimlik no</th><td>1150389183</td></tr><tr><th>Telefon</th><td>+90 552 217 43 43</td></tr><tr><th>E-posta</th><td>info@ceplife.com</td></tr><tr><th>İnternet sitesi</th><td>www.ceplife.com</td></tr></table><h2>2. Alıcı bilgileri</h2><table class="fields"><tr><th>Ad soyad</th><td>Ayşe &lt;Yılmaz&gt;</td></tr><tr><th>Teslimat adresi</th><td>Atatürk Cd. 1 &amp; 2, Merkez / Kütahya, 43000</td></tr><tr><th>Telefon</th><td>5551112233</td></tr><tr><th>E-posta</th><td>ayse@example.com</td></tr></table><h2>3. Ürünler ve fiyat bilgisi</h2><table class="items"><tr><th>Ürün</th><th>Adet</th><th>Birim fiyat (KDV dahil)</th><th>Tutar</th></tr><tr><td>Kılıf &quot;Pro&quot; (Siyah / M)</td><td>2</td><td>₺150,00</td><td>₺300,00</td></tr><tr><td>Şarj Kablosu</td><td>1</td><td>₺89,90</td><td>₺89,90</td></tr><tr><td>Ürün</td><td>1</td><td>₺0,00</td><td>₺0,00</td></tr><tr class="total"><td colspan="3">Ara toplam</td><td>₺389,90</td></tr><tr class="total"><td colspan="3">İndirimler</td><td>-₺70,00</td></tr><tr class="total"><td colspan="3">Kargo (MNG Kargo)</td><td>₺49,90</td></tr><tr class="total"><td colspan="3">Toplam (KDV dahil)</td><td>₺300,50</td></tr></table><p>Tüm fiyatlara KDV dahildir.</p><h2>4. Ödeme</h2><table class="fields"><tr><th>Ödeme şekli</th><td>Kredi kartı / banka kartı ile online ödeme (Paynet güvenli ödeme altyapısı)</td></tr></table><p>Kart bilgileri Satıcı tarafından görülmez ve saklanmaz; ödeme, lisanslı ödeme kuruluşunun güvenli sayfasında alınır. Taksitli ödemelerde uygulanacak vade farkı ve taksit koşulları ödeme sayfasında ayrıca gösterilir.</p><h2>5. Teslimat</h2><p>Ürünler, siparişin onaylanmasından itibaren en geç 3 iş günü içinde kargoya teslim edilir ve MNG Kargo aracılığıyla Alıcı&#39;nın bildirdiği teslimat adresine gönderilir. Teslimat süresi hiçbir durumda siparişten itibaren yasal azami süre olan 30 günü aşamaz.</p><p>Kargo bedeli sipariş özetinde ayrıca gösterilir ve ödenecek toplam tutara dahildir. Teslimat adresinde Alıcı dışında bir kişiye yapılan teslimattan Satıcı sorumlu tutulamaz.</p><h2>6. Cayma hakkı</h2><p>Alıcı, ürünün kendisine veya gösterdiği kişiye teslim edildiği günden itibaren 14 (on dört) gün içinde herhangi bir gerekçe göstermeksizin ve cezai şart ödemeksizin sözleşmeden cayma hakkına sahiptir. Birden fazla ürünün ayrı ayrı teslim edildiği siparişlerde bu süre son ürünün teslim tarihinden itibaren başlar.</p><p>Cayma hakkını kullanmak için süre dolmadan önce info@ceplife.com adresine e-posta göndermek veya +90 552 217 43 43 numarasından Satıcı&#39;ya ulaşmak yeterlidir. Bildirimde sipariş numarası ile ad soyad bilgisinin yer alması süreci hızlandırır.</p><h2>7. Cayma hakkının kullanılamayacağı durumlar</h2><p>Mesafeli Sözleşmeler Yönetmeliği&#39;nin 15. maddesi uyarınca aşağıdaki ürünlerde cayma hakkı kullanılamaz:</p><ul><li>Alıcı&#39;nın istekleri veya kişisel ihtiyaçları doğrultusunda hazırlanan, kişiye özel üretilen ürünler (örneğin kişiye özel baskılı kılıflar),</li><li>Teslimden sonra ambalajı, bandı, mührü veya paketi açılmış olup iadesi sağlık ve hijyen açısından uygun olmayan ürünler,</li><li>Teslimden sonra başka ürünlerle karışan ve doğası gereği ayrıştırılması mümkün olmayan ürünler,</li><li>Koruyucu ambalajı açılmış yazılım, dijital içerik ve bilgisayar sarf malzemeleri,</li><li>Elektronik ortamda anında ifa edilen hizmetler ve anında teslim edilen gayrimaddi ürünler,</li><li>Çabuk bozulabilen veya son kullanma tarihi geçebilecek ürünler.</li></ul><h2>8. İade süreci</h2><p>Cayma bildiriminden sonra Alıcı, ürünü en geç 10 (on) gün içinde faturası ve varsa aksesuarlarıyla birlikte Satıcı&#39;ya geri gönderir. İade gönderimi Satıcı&#39;nın bildireceği iade kodu ile MNG Kargo üzerinden yapıldığında iade kargo bedeli Satıcı&#39;ya aittir.</p><p>Satıcı, cayma bildiriminin kendisine ulaştığı tarihten itibaren en geç 14 gün içinde, varsa teslimat masrafları da dahil olmak üzere tahsil edilen tüm bedeli, ödemenin yapıldığı kart veya ödeme aracına tek seferde ve masrafsız olarak iade eder. Bedelin kart hesabına yansıma süresi bankaya göre değişebilir.</p><p>Ürünün olağan kullanımı dışında kullanılmasından kaynaklanan değer kaybından Alıcı sorumludur. Ürünün işleyişini, teknik özelliklerini ve kullanım talimatlarına uygun olup olmadığını anlamak için yapılan makul incelemeler değer kaybı sayılmaz.</p><h2>9. Şikâyet ve başvuru yolları</h2><p>Şikâyet ve talepler için info@ceplife.com adresine veya +90 552 217 43 43 numarasına başvurulabilir.</p><p>Alıcı, uyuşmazlık hâlinde Ticaret Bakanlığı&#39;nca her yıl ilan edilen parasal sınırlar içinde, mal veya hizmeti satın aldığı ya da ikametgâhının bulunduğu yerdeki Tüketici Hakem Heyeti&#39;ne, bu sınırların üzerindeki uyuşmazlıklarda ise Tüketici Mahkemesi&#39;ne başvurabilir. Tüketici Hakem Heyeti başvuruları e-Devlet üzerinden (Tüketici Bilgi Sistemi – TÜBİS) de yapılabilir.</p><h2>10. Onay</h2><p>Alıcı, ödeme sayfasındaki onay kutusunu işaretleyerek bu formu okuduğunu, Satıcı bilgileri, ürünlerin temel nitelikleri, KDV dahil satış fiyatı, ödeme ve teslimat koşulları ile cayma hakkı konusunda bilgilendirildiğini elektronik ortamda kabul eder.</p>
+</body>
+</html>
+",
+      "contentType": "text/html; charset=utf-8",
+      "filename": "on-bilgilendirme-formu-CL-2001.html",
+    },
+    {
+      "content": "<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<title>Mesafeli Satış Sözleşmesi</title>
+<style>
+body{font-family:Arial,Helvetica,sans-serif;color:#0f172a;max-width:760px;margin:24px auto;padding:0 16px;line-height:1.6;font-size:14px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:24px 0 8px}
+.meta{color:#64748b;font-size:12px;margin-bottom:16px}
+table{border-collapse:collapse;width:100%;margin:8px 0}
+th,td{border:1px solid #e2e8f0;padding:6px 8px;text-align:left;vertical-align:top}
+table.fields th{width:34%;background:#f8fafc;font-weight:600}
+table.items th{background:#f8fafc}
+tr.total td{font-weight:600}
+</style>
+</head>
+<body>
+<h1>Mesafeli Satış Sözleşmesi</h1>
+<div class="meta">Sürüm: 2026-12-v1</div>
+<p>Bu sözleşme, aşağıda bilgileri yer alan Satıcı ile Alıcı arasında, www.ceplife.com internet sitesi üzerinden elektronik ortamda kurulmuştur.</p>
+<h2>Sipariş</h2><table class="fields"><tr><th>Sipariş no</th><td>CL-2001</td></tr><tr><th>Sipariş tarihi</th><td>1 Aralık 2026</td></tr></table><h2>Madde 1 – Taraflar</h2><p>1.1. Satıcı</p><table class="fields"><tr><th>Satıcı</th><td>Yücel Aydın (CepLife)</td></tr><tr><th>Marka</th><td>CepLife</td></tr><tr><th>Adres</th><td>Cemalettin Mah. Adnan Menderes Blv. No: 57 Merkez / Kütahya</td></tr><tr><th>Vergi dairesi</th><td>Çinili Vergi Dairesi</td></tr><tr><th>Vergi kimlik no</th><td>1150389183</td></tr><tr><th>Telefon</th><td>+90 552 217 43 43</td></tr><tr><th>E-posta</th><td>info@ceplife.com</td></tr><tr><th>İnternet sitesi</th><td>www.ceplife.com</td></tr></table><p>1.2. Alıcı</p><table class="fields"><tr><th>Ad soyad</th><td>Ayşe &lt;Yılmaz&gt;</td></tr><tr><th>Teslimat adresi</th><td>Atatürk Cd. 1 &amp; 2, Merkez / Kütahya, 43000</td></tr><tr><th>Telefon</th><td>5551112233</td></tr><tr><th>E-posta</th><td>ayse@example.com</td></tr></table><h2>Madde 2 – Konu</h2><p>Bu sözleşmenin konusu, Alıcı&#39;nın Satıcı&#39;ya ait internet sitesi üzerinden elektronik ortamda sipariş verdiği, aşağıda nitelikleri ve satış fiyatı belirtilen ürünlerin satışı ve teslimi ile ilgili olarak 6502 sayılı Tüketicinin Korunması Hakkında Kanun ve Mesafeli Sözleşmeler Yönetmeliği hükümleri gereğince tarafların hak ve yükümlülüklerinin belirlenmesidir.</p><h2>Madde 3 – Sözleşme konusu ürünler ve ödeme</h2><table class="items"><tr><th>Ürün</th><th>Adet</th><th>Birim fiyat (KDV dahil)</th><th>Tutar</th></tr><tr><td>Kılıf &quot;Pro&quot; (Siyah / M)</td><td>2</td><td>₺150,00</td><td>₺300,00</td></tr><tr><td>Şarj Kablosu</td><td>1</td><td>₺89,90</td><td>₺89,90</td></tr><tr><td>Ürün</td><td>1</td><td>₺0,00</td><td>₺0,00</td></tr><tr class="total"><td colspan="3">Ara toplam</td><td>₺389,90</td></tr><tr class="total"><td colspan="3">İndirimler</td><td>-₺70,00</td></tr><tr class="total"><td colspan="3">Kargo (MNG Kargo)</td><td>₺49,90</td></tr><tr class="total"><td colspan="3">Toplam (KDV dahil)</td><td>₺300,50</td></tr></table><p>Tüm fiyatlara KDV dahildir.</p><table class="fields"><tr><th>Ödeme şekli</th><td>Kredi kartı / banka kartı ile online ödeme (Paynet güvenli ödeme altyapısı)</td></tr></table><p>Kart bilgileri Satıcı tarafından görülmez ve saklanmaz; ödeme, lisanslı ödeme kuruluşunun güvenli sayfasında alınır. Taksitli ödemelerde uygulanacak vade farkı ve taksit koşulları ödeme sayfasında ayrıca gösterilir.</p><h2>Madde 4 – Genel hükümler</h2><ul><li>Alıcı, sözleşme konusu ürünlerin temel nitelikleri, satış fiyatı, ödeme şekli ve teslimata ilişkin Ön Bilgilendirme Formu&#39;nu okuyup bilgi sahibi olduğunu ve elektronik ortamda onay verdiğini kabul eder.</li><li>Satıcı, ürünü sağlam, eksiksiz, siparişte belirtilen niteliklere uygun ve varsa garanti belgesi ile kullanım kılavuzu ile birlikte teslim etmekle yükümlüdür.</li><li>Satıcı, sipariş konusu ürünün temininin imkânsızlaştığı durumlarda bunu öğrendiği tarihten itibaren 3 gün içinde Alıcı&#39;ya bildirir ve tahsil edilen tüm bedeli en geç 14 gün içinde iade eder.</li><li>Ödemenin herhangi bir nedenle gerçekleşmemesi veya banka tarafından iptal edilmesi hâlinde Satıcı&#39;nın ürünü teslim yükümlülüğü sona erer.</li><li>Satıcı, sipariş tutarı için Alıcı adına fatura düzenler ve faturayı elektronik ortamda iletir.</li></ul><h2>Madde 5 – Teslimat</h2><p>Ürünler, siparişin onaylanmasından itibaren en geç 3 iş günü içinde kargoya teslim edilir ve MNG Kargo aracılığıyla Alıcı&#39;nın bildirdiği teslimat adresine gönderilir. Teslimat süresi hiçbir durumda siparişten itibaren yasal azami süre olan 30 günü aşamaz.</p><p>Kargo bedeli sipariş özetinde ayrıca gösterilir ve ödenecek toplam tutara dahildir. Teslimat adresinde Alıcı dışında bir kişiye yapılan teslimattan Satıcı sorumlu tutulamaz.</p><h2>Madde 6 – Cayma hakkı</h2><p>Alıcı, ürünün kendisine veya gösterdiği kişiye teslim edildiği günden itibaren 14 (on dört) gün içinde herhangi bir gerekçe göstermeksizin ve cezai şart ödemeksizin sözleşmeden cayma hakkına sahiptir. Birden fazla ürünün ayrı ayrı teslim edildiği siparişlerde bu süre son ürünün teslim tarihinden itibaren başlar.</p><p>Cayma hakkını kullanmak için süre dolmadan önce info@ceplife.com adresine e-posta göndermek veya +90 552 217 43 43 numarasından Satıcı&#39;ya ulaşmak yeterlidir. Bildirimde sipariş numarası ile ad soyad bilgisinin yer alması süreci hızlandırır.</p><h2>Madde 7 – Cayma hakkının istisnaları</h2><p>Mesafeli Sözleşmeler Yönetmeliği&#39;nin 15. maddesi uyarınca aşağıdaki ürünlerde cayma hakkı kullanılamaz:</p><ul><li>Alıcı&#39;nın istekleri veya kişisel ihtiyaçları doğrultusunda hazırlanan, kişiye özel üretilen ürünler (örneğin kişiye özel baskılı kılıflar),</li><li>Teslimden sonra ambalajı, bandı, mührü veya paketi açılmış olup iadesi sağlık ve hijyen açısından uygun olmayan ürünler,</li><li>Teslimden sonra başka ürünlerle karışan ve doğası gereği ayrıştırılması mümkün olmayan ürünler,</li><li>Koruyucu ambalajı açılmış yazılım, dijital içerik ve bilgisayar sarf malzemeleri,</li><li>Elektronik ortamda anında ifa edilen hizmetler ve anında teslim edilen gayrimaddi ürünler,</li><li>Çabuk bozulabilen veya son kullanma tarihi geçebilecek ürünler.</li></ul><h2>Madde 8 – İade ve bedel iadesi</h2><p>Cayma bildiriminden sonra Alıcı, ürünü en geç 10 (on) gün içinde faturası ve varsa aksesuarlarıyla birlikte Satıcı&#39;ya geri gönderir. İade gönderimi Satıcı&#39;nın bildireceği iade kodu ile MNG Kargo üzerinden yapıldığında iade kargo bedeli Satıcı&#39;ya aittir.</p><p>Satıcı, cayma bildiriminin kendisine ulaştığı tarihten itibaren en geç 14 gün içinde, varsa teslimat masrafları da dahil olmak üzere tahsil edilen tüm bedeli, ödemenin yapıldığı kart veya ödeme aracına tek seferde ve masrafsız olarak iade eder. Bedelin kart hesabına yansıma süresi bankaya göre değişebilir.</p><p>Ürünün olağan kullanımı dışında kullanılmasından kaynaklanan değer kaybından Alıcı sorumludur. Ürünün işleyişini, teknik özelliklerini ve kullanım talimatlarına uygun olup olmadığını anlamak için yapılan makul incelemeler değer kaybı sayılmaz.</p><h2>Madde 9 – Ayıplı ürün</h2><p>Teslim edilen ürünün ayıplı olması hâlinde Alıcı, 6502 sayılı Kanun&#39;un 11. maddesi uyarınca sözleşmeden dönme, ayıp oranında bedel indirimi isteme, ücretsiz onarım isteme veya ayıpsız misli ile değişim isteme haklarından birini kullanabilir. Ayıplı ürünün iade kargo bedeli Satıcı&#39;ya aittir.</p><h2>Madde 10 – Kişisel veriler</h2><p>Alıcı&#39;nın kişisel verileri, siparişin alınması, teslimi ve faturalandırılması amacıyla 6698 sayılı Kişisel Verilerin Korunması Kanunu&#39;na uygun olarak işlenir. Ayrıntılı bilgi sitedeki Gizlilik Politikası&#39;nda yer alır.</p><h2>Madde 11 – Uyuşmazlıkların çözümü</h2><p>Şikâyet ve talepler için info@ceplife.com adresine veya +90 552 217 43 43 numarasına başvurulabilir.</p><p>Alıcı, uyuşmazlık hâlinde Ticaret Bakanlığı&#39;nca her yıl ilan edilen parasal sınırlar içinde, mal veya hizmeti satın aldığı ya da ikametgâhının bulunduğu yerdeki Tüketici Hakem Heyeti&#39;ne, bu sınırların üzerindeki uyuşmazlıklarda ise Tüketici Mahkemesi&#39;ne başvurabilir. Tüketici Hakem Heyeti başvuruları e-Devlet üzerinden (Tüketici Bilgi Sistemi – TÜBİS) de yapılabilir.</p><h2>Madde 12 – Yürürlük</h2><p>Alıcı, ödeme sayfasındaki onay kutusunu işaretleyip siparişi tamamladığında bu sözleşmenin tüm koşullarını kabul etmiş sayılır. Sözleşme, siparişin onaylandığı anda yürürlüğe girer; onaylanan sürüm sipariş kaydı ile birlikte saklanır ve Alıcı&#39;nın talebi hâlinde kendisine iletilir.</p>
+</body>
+</html>
+",
+      "contentType": "text/html; charset=utf-8",
+      "filename": "mesafeli-satis-sozlesmesi-CL-2001.html",
+    },
+  ],
+  "from": ""CepLife" <shop@example.com>",
+  "html": "
+    <!doctype html>
+    <html lang="tr">
+      <body style="margin:0;padding:0;background:#eef7ff;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
+        <div style="display:none;max-height:0;overflow:hidden;opacity:0">CL-2001 numaralı siparişiniz başarıyla alındı.</div>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#eef7ff;padding:28px 12px">
+          <tr>
+            <td align="center">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:680px;background:#ffffff;border:1px solid #bae6fd;border-radius:24px;overflow:hidden;box-shadow:0 20px 50px rgba(12,74,110,0.12)">
+                <tr>
+                  <td style="padding:28px 28px 20px;background:linear-gradient(180deg,#f5fbff 0%,#ffffff 100%)">
+                    <div style="text-align:center">
+                      <img src="https://shop.example.com/ceplife-logo-cropped.png" alt="CepLife" width="180" style="margin:0 auto 18px;display:block;height:auto;max-width:180px" />
+                      <div style="display:inline-block;padding:7px 14px;border-radius:999px;background:#f5fbff;border:1px solid #bae6fd;font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#0c4a6e;font-weight:700">
+                        CepLife Sipariş Bildirimi
+                      </div>
+                      <h1 style="margin:18px 0 8px;font-size:28px;line-height:1.2;color:#0c4a6e">
+                        Siparişiniz başarıyla alındı
+                      </h1>
+                      <p style="margin:0 auto;max-width:540px;font-size:15px;line-height:1.7;color:#475569">
+                        Siparişinizi teslim aldık. Hazırlık ve sevkiyat sürecinde önemli güncellemeleri sizinle paylaşacağız.
+                      </p>
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:0 28px 28px">
+                    
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:22px">
+      <tr>
+        <td style="padding:0 0 16px">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+            <tr>
+              <td style="padding:0 6px 12px 0" width="50%">
+                <div style="padding:18px;border:1px solid #bae6fd;border-radius:18px;background:#f5fbff">
+                  <div style="font-size:12px;color:#64748b;text-transform:uppercase;letter-spacing:0.08em">Sipariş numarası</div>
+                  <div style="margin-top:8px;font-size:18px;font-weight:700;color:#0c4a6e">CL-2001</div>
+                </div>
+              </td>
+              <td style="padding:0 0 12px 6px" width="50%">
+                <div style="padding:18px;border:1px solid #bae6fd;border-radius:18px;background:#f5fbff">
+                  <div style="font-size:12px;color:#64748b;text-transform:uppercase;letter-spacing:0.08em">Sipariş durumu</div>
+                  <div style="margin-top:8px;font-size:18px;font-weight:700;color:#0c4a6e">Ödeme alındı</div>
+                </div>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+      <tr>
+        <td>
+          <div style="padding:22px;border:1px solid #bae6fd;border-radius:20px;background:#ffffff">
+            <h2 style="margin:0 0 14px;font-size:18px;color:#0c4a6e">Sipariş özeti</h2>
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #e0f2fe;border-radius:16px;overflow:hidden">
+              <thead>
+                <tr style="background:#f5fbff">
+                  <th align="left" style="padding:14px 16px;font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#64748b">Ürün</th>
+                  <th align="center" style="padding:14px 16px;font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#64748b">Adet</th>
+                  <th align="right" style="padding:14px 16px;font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#64748b">Birim</th>
+                  <th align="right" style="padding:14px 16px;font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#64748b">Tutar</th>
+                </tr>
+              </thead>
+              <tbody>
+                
+        <tr>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;vertical-align:top">
+            <div style="font-weight:700;color:#0c4a6e;font-size:14px">
+              Kılıf &quot;Pro&quot;
+            </div>
+            <div style="margin-top:4px;color:#475569;font-size:12px">Siyah / M</div>
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:center;color:#0f172a;font-size:13px">
+            2
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:right;color:#0f172a;font-size:13px">
+            ₺150,00
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:right;color:#0c4a6e;font-size:13px;font-weight:700">
+            ₺300,00
+          </td>
+        </tr>
+      
+        <tr>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;vertical-align:top">
+            <div style="font-weight:700;color:#0c4a6e;font-size:14px">
+              Şarj Kablosu
+            </div>
+            
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:center;color:#0f172a;font-size:13px">
+            1
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:right;color:#0f172a;font-size:13px">
+            ₺89,90
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:right;color:#0c4a6e;font-size:13px;font-weight:700">
+            ₺89,90
+          </td>
+        </tr>
+      
+        <tr>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;vertical-align:top">
+            <div style="font-weight:700;color:#0c4a6e;font-size:14px">
+              Ürün
+            </div>
+            
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:center;color:#0f172a;font-size:13px">
+            1
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:right;color:#0f172a;font-size:13px">
+            ₺0,00
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:right;color:#0c4a6e;font-size:13px;font-weight:700">
+            ₺0,00
+          </td>
+        </tr>
+      
+              </tbody>
+            </table>
+
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:18px">
+              
+        <tr>
+          <td style="padding:10px 0;color:#475569;font-weight:500">Ara toplam</td>
+          <td style="padding:10px 0;text-align:right;color:#0f172a;font-weight:600">₺389,90</td>
+        </tr>
+      
+        <tr>
+          <td style="padding:10px 0;color:#475569;font-weight:500">MNG Kargo</td>
+          <td style="padding:10px 0;text-align:right;color:#0f172a;font-weight:600">₺49,90</td>
+        </tr>
+      
+        <tr>
+          <td style="padding:10px 0;color:#475569;font-weight:500">Kampanya indirimi</td>
+          <td style="padding:10px 0;text-align:right;color:#0f172a;font-weight:600">-₺50,00</td>
+        </tr>
+      
+        <tr>
+          <td style="padding:10px 0;color:#475569;font-weight:500">Ek kampanya indirimi</td>
+          <td style="padding:10px 0;text-align:right;color:#0f172a;font-weight:600">-₺19,30</td>
+        </tr>
+      
+        <tr>
+          <td style="padding:10px 0;color:#475569;font-weight:500">Kupon indirimi (YILBASI)</td>
+          <td style="padding:10px 0;text-align:right;color:#0f172a;font-weight:600">-₺70,00</td>
+        </tr>
+      
+        <tr>
+          <td style="padding:10px 0;color:#0c4a6e;font-weight:700">Genel toplam</td>
+          <td style="padding:10px 0;text-align:right;color:#0c4a6e;font-weight:700">₺300,50</td>
+        </tr>
+      
+            </table>
+
+            
+                  <div style="margin-top:18px;padding:16px;border-radius:16px;background:#f5fbff;border:1px solid #bae6fd">
+                    <div style="font-size:13px;font-weight:700;color:#0c4a6e;margin-bottom:8px">Kampanya ve indirim bilgisi</div>
+                    <div style="font-size:14px;color:#334155">Kullanılan kupon: <strong>YILBASI</strong></div>
+                    <div style="margin-top:6px;font-size:14px;color:#334155">Kampanya indirimi: <strong>-₺50,00</strong><br />Ek kampanya indirimi: <strong>-₺19,30</strong><br />Kupon indirimi (YILBASI): <strong>-₺70,00</strong></div>
+                  </div>
+                
+
+            
+                  <div style="margin-top:18px;padding:16px;border-radius:16px;background:#f8fbff;border:1px dashed #bae6fd">
+                    <div style="font-size:13px;font-weight:700;color:#0c4a6e;margin-bottom:8px">Sipariş notunuz</div>
+                    <div style="font-size:14px;line-height:1.7;color:#334155">Lütfen &lt;b&gt;zile&lt;/b&gt; basmayın.</div>
+                  </div>
+                
+          </div>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding-top:18px">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+            <tr>
+              <td style="padding:0 6px 12px 0" width="50%">
+                <div style="padding:18px;border:1px solid #bae6fd;border-radius:18px;background:#f5fbff;height:100%">
+                  <div style="font-size:13px;font-weight:700;color:#0c4a6e;margin-bottom:8px">Teslimat bilgisi</div>
+                  <div style="font-size:14px;line-height:1.7;color:#334155">Ayşe &lt;Yılmaz&gt;</div>
+                  <div style="font-size:14px;line-height:1.7;color:#334155">Atatürk Cd. 1 &amp; 2, Merkez, Kütahya, 43000</div>
+                </div>
+              </td>
+              <td style="padding:0 0 12px 6px" width="50%">
+                <div style="padding:18px;border:1px solid #bae6fd;border-radius:18px;background:#f5fbff;height:100%">
+                  <div style="font-size:13px;font-weight:700;color:#0c4a6e;margin-bottom:8px">İletişim ve destek</div>
+                  <div style="font-size:14px;line-height:1.7;color:#334155">Sipariş tarihi: 1 Ara 2026 13:15</div>
+                  <div style="font-size:14px;line-height:1.7;color:#334155">E-posta: <a href="mailto:info@ceplife.com" style="color:#0c4a6e;text-decoration:none">info@ceplife.com</a></div>
+                  <div style="font-size:14px;line-height:1.7;color:#334155">Telefon: +905522174343</div>
+                </div>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  
+    <div style="margin-top:22px;padding:16px;border:1px solid #bae6fd;border-radius:16px;background:#f5fbff">
+      <div style="font-size:13px;font-weight:700;color:#0c4a6e;margin-bottom:6px">Sözleşme belgeleriniz</div>
+      <div style="font-size:14px;line-height:1.7;color:#334155">Ön Bilgilendirme Formu ve Mesafeli Satış Sözleşmesi bu e-postanın ekinde yer almaktadır; lütfen saklayınız.</div>
+    </div>
+                    <div style="margin-top:28px;padding-top:18px;border-top:1px solid #e0f2fe;font-size:12px;line-height:1.8;color:#64748b">
+                      Bu e-posta otomatik olarak oluşturulmuştur. Siparişinizle ilgili desteğe ihtiyaç duyarsanız bize resmi iletişim kanallarımızdan ulaşabilirsiniz.
+                      <div>info@ceplife.com · +905522174343</div>
+                      <div>Cemalettin, Adnan Menderes Blv. No:57, 43050 Kütahya Merkez/Kütahya</div>
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </body>
+    </html>
+  ",
+  "replyTo": undefined,
+  "subject": "Siparişiniz alındı: CL-2001",
+  "text": "Merhaba Ayşe <Yılmaz>,
+CL-2001 numaralı siparişiniz başarıyla alındı.
+Durum: Ödeme alındı
+Sipariş tarihi: 1 Ara 2026 13:15
+Ürünler:
+- Kılıf "Pro" x 2 (Siyah / M) | ₺300,00
+- Şarj Kablosu x 1 | ₺89,90
+- Ürün x 1 | ₺0,00
+Özet:
+Ara toplam: ₺389,90
+MNG Kargo: ₺49,90
+Kampanya indirimi: -₺50,00
+Ek kampanya indirimi: -₺19,30
+Kupon indirimi (YILBASI): -₺70,00
+Genel toplam: ₺300,50
+Kullanılan kupon: YILBASI
+Sipariş notu: Lütfen <b>zile</b> basmayın.
+Teslimat adresi: Atatürk Cd. 1 & 2, Merkez, Kütahya, 43000
+Destek: info@ceplife.com
+Telefon: +905522174343
+
+Ön Bilgilendirme Formu ve Mesafeli Satış Sözleşmesi bu e-postanın ekinde yer almaktadır; lütfen saklayınız.",
+  "to": "ayse@example.com",
+}
+`;
+
+exports[`mail template snapshots > order received, customer, minimal order with account user 1`] = `
+{
+  "attachments": [
+    {
+      "content": "<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<title>Ön Bilgilendirme Formu</title>
+<style>
+body{font-family:Arial,Helvetica,sans-serif;color:#0f172a;max-width:760px;margin:24px auto;padding:0 16px;line-height:1.6;font-size:14px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:24px 0 8px}
+.meta{color:#64748b;font-size:12px;margin-bottom:16px}
+table{border-collapse:collapse;width:100%;margin:8px 0}
+th,td{border:1px solid #e2e8f0;padding:6px 8px;text-align:left;vertical-align:top}
+table.fields th{width:34%;background:#f8fafc;font-weight:600}
+table.items th{background:#f8fafc}
+tr.total td{font-weight:600}
+</style>
+</head>
+<body>
+<h1>Ön Bilgilendirme Formu</h1>
+<div class="meta">Sürüm: 2026-12-v1</div>
+<p>Bu form, 6502 sayılı Tüketicinin Korunması Hakkında Kanun ve Mesafeli Sözleşmeler Yönetmeliği uyarınca, Alıcı&#39;nın siparişi onaylamasından ve ödeme yükümlülüğü altına girmesinden önce bilgilendirilmesi amacıyla hazırlanmıştır.</p>
+<h2>Sipariş</h2><table class="fields"><tr><th>Sipariş no</th><td>CL-2002</td></tr></table><h2>1. Satıcı bilgileri</h2><table class="fields"><tr><th>Satıcı</th><td>Yücel Aydın (CepLife)</td></tr><tr><th>Marka</th><td>CepLife</td></tr><tr><th>Adres</th><td>Cemalettin Mah. Adnan Menderes Blv. No: 57 Merkez / Kütahya</td></tr><tr><th>Vergi dairesi</th><td>Çinili Vergi Dairesi</td></tr><tr><th>Vergi kimlik no</th><td>1150389183</td></tr><tr><th>Telefon</th><td>+90 552 217 43 43</td></tr><tr><th>E-posta</th><td>info@ceplife.com</td></tr><tr><th>İnternet sitesi</th><td>www.ceplife.com</td></tr></table><h2>2. Alıcı bilgileri</h2><table class="fields"><tr><th>Ad soyad</th><td>Sipariş sırasında Alıcı tarafından beyan edilen ad soyad</td></tr><tr><th>Teslimat adresi</th><td>Sipariş sırasında Alıcı tarafından beyan edilen teslimat adresi</td></tr><tr><th>Telefon</th><td>Sipariş sırasında Alıcı tarafından beyan edilen telefon numarası</td></tr><tr><th>E-posta</th><td>Sipariş sırasında Alıcı tarafından beyan edilen e-posta adresi</td></tr></table><h2>3. Ürünler ve fiyat bilgisi</h2><table class="items"><tr><th>Ürün</th><th>Adet</th><th>Birim fiyat (KDV dahil)</th><th>Tutar</th></tr><tr><td>Ekran Koruyucu</td><td>1</td><td>₺120,00</td><td>₺120,00</td></tr><tr class="total"><td colspan="3">Ara toplam</td><td>₺120,00</td></tr><tr class="total"><td colspan="3">Kargo (Kargo)</td><td>Ücretsiz</td></tr><tr class="total"><td colspan="3">Toplam (KDV dahil)</td><td>₺120,00</td></tr></table><p>Tüm fiyatlara KDV dahildir.</p><h2>4. Ödeme</h2><table class="fields"><tr><th>Ödeme şekli</th><td>Kredi kartı / banka kartı ile online ödeme (Paynet güvenli ödeme altyapısı)</td></tr></table><p>Kart bilgileri Satıcı tarafından görülmez ve saklanmaz; ödeme, lisanslı ödeme kuruluşunun güvenli sayfasında alınır. Taksitli ödemelerde uygulanacak vade farkı ve taksit koşulları ödeme sayfasında ayrıca gösterilir.</p><h2>5. Teslimat</h2><p>Ürünler, siparişin onaylanmasından itibaren en geç 3 iş günü içinde kargoya teslim edilir ve MNG Kargo aracılığıyla Alıcı&#39;nın bildirdiği teslimat adresine gönderilir. Teslimat süresi hiçbir durumda siparişten itibaren yasal azami süre olan 30 günü aşamaz.</p><p>Bu siparişte kargo ücretsizdir. Teslimat adresinde Alıcı dışında bir kişiye yapılan teslimattan Satıcı sorumlu tutulamaz.</p><h2>6. Cayma hakkı</h2><p>Alıcı, ürünün kendisine veya gösterdiği kişiye teslim edildiği günden itibaren 14 (on dört) gün içinde herhangi bir gerekçe göstermeksizin ve cezai şart ödemeksizin sözleşmeden cayma hakkına sahiptir. Birden fazla ürünün ayrı ayrı teslim edildiği siparişlerde bu süre son ürünün teslim tarihinden itibaren başlar.</p><p>Cayma hakkını kullanmak için süre dolmadan önce info@ceplife.com adresine e-posta göndermek veya +90 552 217 43 43 numarasından Satıcı&#39;ya ulaşmak yeterlidir. Bildirimde sipariş numarası ile ad soyad bilgisinin yer alması süreci hızlandırır.</p><h2>7. Cayma hakkının kullanılamayacağı durumlar</h2><p>Mesafeli Sözleşmeler Yönetmeliği&#39;nin 15. maddesi uyarınca aşağıdaki ürünlerde cayma hakkı kullanılamaz:</p><ul><li>Alıcı&#39;nın istekleri veya kişisel ihtiyaçları doğrultusunda hazırlanan, kişiye özel üretilen ürünler (örneğin kişiye özel baskılı kılıflar),</li><li>Teslimden sonra ambalajı, bandı, mührü veya paketi açılmış olup iadesi sağlık ve hijyen açısından uygun olmayan ürünler,</li><li>Teslimden sonra başka ürünlerle karışan ve doğası gereği ayrıştırılması mümkün olmayan ürünler,</li><li>Koruyucu ambalajı açılmış yazılım, dijital içerik ve bilgisayar sarf malzemeleri,</li><li>Elektronik ortamda anında ifa edilen hizmetler ve anında teslim edilen gayrimaddi ürünler,</li><li>Çabuk bozulabilen veya son kullanma tarihi geçebilecek ürünler.</li></ul><h2>8. İade süreci</h2><p>Cayma bildiriminden sonra Alıcı, ürünü en geç 10 (on) gün içinde faturası ve varsa aksesuarlarıyla birlikte Satıcı&#39;ya geri gönderir. İade gönderimi Satıcı&#39;nın bildireceği iade kodu ile MNG Kargo üzerinden yapıldığında iade kargo bedeli Satıcı&#39;ya aittir.</p><p>Satıcı, cayma bildiriminin kendisine ulaştığı tarihten itibaren en geç 14 gün içinde, varsa teslimat masrafları da dahil olmak üzere tahsil edilen tüm bedeli, ödemenin yapıldığı kart veya ödeme aracına tek seferde ve masrafsız olarak iade eder. Bedelin kart hesabına yansıma süresi bankaya göre değişebilir.</p><p>Ürünün olağan kullanımı dışında kullanılmasından kaynaklanan değer kaybından Alıcı sorumludur. Ürünün işleyişini, teknik özelliklerini ve kullanım talimatlarına uygun olup olmadığını anlamak için yapılan makul incelemeler değer kaybı sayılmaz.</p><h2>9. Şikâyet ve başvuru yolları</h2><p>Şikâyet ve talepler için info@ceplife.com adresine veya +90 552 217 43 43 numarasına başvurulabilir.</p><p>Alıcı, uyuşmazlık hâlinde Ticaret Bakanlığı&#39;nca her yıl ilan edilen parasal sınırlar içinde, mal veya hizmeti satın aldığı ya da ikametgâhının bulunduğu yerdeki Tüketici Hakem Heyeti&#39;ne, bu sınırların üzerindeki uyuşmazlıklarda ise Tüketici Mahkemesi&#39;ne başvurabilir. Tüketici Hakem Heyeti başvuruları e-Devlet üzerinden (Tüketici Bilgi Sistemi – TÜBİS) de yapılabilir.</p><h2>10. Onay</h2><p>Alıcı, ödeme sayfasındaki onay kutusunu işaretleyerek bu formu okuduğunu, Satıcı bilgileri, ürünlerin temel nitelikleri, KDV dahil satış fiyatı, ödeme ve teslimat koşulları ile cayma hakkı konusunda bilgilendirildiğini elektronik ortamda kabul eder.</p>
+</body>
+</html>
+",
+      "contentType": "text/html; charset=utf-8",
+      "filename": "on-bilgilendirme-formu-CL-2002.html",
+    },
+    {
+      "content": "<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8" />
+<title>Mesafeli Satış Sözleşmesi</title>
+<style>
+body{font-family:Arial,Helvetica,sans-serif;color:#0f172a;max-width:760px;margin:24px auto;padding:0 16px;line-height:1.6;font-size:14px}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:24px 0 8px}
+.meta{color:#64748b;font-size:12px;margin-bottom:16px}
+table{border-collapse:collapse;width:100%;margin:8px 0}
+th,td{border:1px solid #e2e8f0;padding:6px 8px;text-align:left;vertical-align:top}
+table.fields th{width:34%;background:#f8fafc;font-weight:600}
+table.items th{background:#f8fafc}
+tr.total td{font-weight:600}
+</style>
+</head>
+<body>
+<h1>Mesafeli Satış Sözleşmesi</h1>
+<div class="meta">Sürüm: 2026-12-v1</div>
+<p>Bu sözleşme, aşağıda bilgileri yer alan Satıcı ile Alıcı arasında, www.ceplife.com internet sitesi üzerinden elektronik ortamda kurulmuştur.</p>
+<h2>Sipariş</h2><table class="fields"><tr><th>Sipariş no</th><td>CL-2002</td></tr></table><h2>Madde 1 – Taraflar</h2><p>1.1. Satıcı</p><table class="fields"><tr><th>Satıcı</th><td>Yücel Aydın (CepLife)</td></tr><tr><th>Marka</th><td>CepLife</td></tr><tr><th>Adres</th><td>Cemalettin Mah. Adnan Menderes Blv. No: 57 Merkez / Kütahya</td></tr><tr><th>Vergi dairesi</th><td>Çinili Vergi Dairesi</td></tr><tr><th>Vergi kimlik no</th><td>1150389183</td></tr><tr><th>Telefon</th><td>+90 552 217 43 43</td></tr><tr><th>E-posta</th><td>info@ceplife.com</td></tr><tr><th>İnternet sitesi</th><td>www.ceplife.com</td></tr></table><p>1.2. Alıcı</p><table class="fields"><tr><th>Ad soyad</th><td>Sipariş sırasında Alıcı tarafından beyan edilen ad soyad</td></tr><tr><th>Teslimat adresi</th><td>Sipariş sırasında Alıcı tarafından beyan edilen teslimat adresi</td></tr><tr><th>Telefon</th><td>Sipariş sırasında Alıcı tarafından beyan edilen telefon numarası</td></tr><tr><th>E-posta</th><td>Sipariş sırasında Alıcı tarafından beyan edilen e-posta adresi</td></tr></table><h2>Madde 2 – Konu</h2><p>Bu sözleşmenin konusu, Alıcı&#39;nın Satıcı&#39;ya ait internet sitesi üzerinden elektronik ortamda sipariş verdiği, aşağıda nitelikleri ve satış fiyatı belirtilen ürünlerin satışı ve teslimi ile ilgili olarak 6502 sayılı Tüketicinin Korunması Hakkında Kanun ve Mesafeli Sözleşmeler Yönetmeliği hükümleri gereğince tarafların hak ve yükümlülüklerinin belirlenmesidir.</p><h2>Madde 3 – Sözleşme konusu ürünler ve ödeme</h2><table class="items"><tr><th>Ürün</th><th>Adet</th><th>Birim fiyat (KDV dahil)</th><th>Tutar</th></tr><tr><td>Ekran Koruyucu</td><td>1</td><td>₺120,00</td><td>₺120,00</td></tr><tr class="total"><td colspan="3">Ara toplam</td><td>₺120,00</td></tr><tr class="total"><td colspan="3">Kargo (Kargo)</td><td>Ücretsiz</td></tr><tr class="total"><td colspan="3">Toplam (KDV dahil)</td><td>₺120,00</td></tr></table><p>Tüm fiyatlara KDV dahildir.</p><table class="fields"><tr><th>Ödeme şekli</th><td>Kredi kartı / banka kartı ile online ödeme (Paynet güvenli ödeme altyapısı)</td></tr></table><p>Kart bilgileri Satıcı tarafından görülmez ve saklanmaz; ödeme, lisanslı ödeme kuruluşunun güvenli sayfasında alınır. Taksitli ödemelerde uygulanacak vade farkı ve taksit koşulları ödeme sayfasında ayrıca gösterilir.</p><h2>Madde 4 – Genel hükümler</h2><ul><li>Alıcı, sözleşme konusu ürünlerin temel nitelikleri, satış fiyatı, ödeme şekli ve teslimata ilişkin Ön Bilgilendirme Formu&#39;nu okuyup bilgi sahibi olduğunu ve elektronik ortamda onay verdiğini kabul eder.</li><li>Satıcı, ürünü sağlam, eksiksiz, siparişte belirtilen niteliklere uygun ve varsa garanti belgesi ile kullanım kılavuzu ile birlikte teslim etmekle yükümlüdür.</li><li>Satıcı, sipariş konusu ürünün temininin imkânsızlaştığı durumlarda bunu öğrendiği tarihten itibaren 3 gün içinde Alıcı&#39;ya bildirir ve tahsil edilen tüm bedeli en geç 14 gün içinde iade eder.</li><li>Ödemenin herhangi bir nedenle gerçekleşmemesi veya banka tarafından iptal edilmesi hâlinde Satıcı&#39;nın ürünü teslim yükümlülüğü sona erer.</li><li>Satıcı, sipariş tutarı için Alıcı adına fatura düzenler ve faturayı elektronik ortamda iletir.</li></ul><h2>Madde 5 – Teslimat</h2><p>Ürünler, siparişin onaylanmasından itibaren en geç 3 iş günü içinde kargoya teslim edilir ve MNG Kargo aracılığıyla Alıcı&#39;nın bildirdiği teslimat adresine gönderilir. Teslimat süresi hiçbir durumda siparişten itibaren yasal azami süre olan 30 günü aşamaz.</p><p>Bu siparişte kargo ücretsizdir. Teslimat adresinde Alıcı dışında bir kişiye yapılan teslimattan Satıcı sorumlu tutulamaz.</p><h2>Madde 6 – Cayma hakkı</h2><p>Alıcı, ürünün kendisine veya gösterdiği kişiye teslim edildiği günden itibaren 14 (on dört) gün içinde herhangi bir gerekçe göstermeksizin ve cezai şart ödemeksizin sözleşmeden cayma hakkına sahiptir. Birden fazla ürünün ayrı ayrı teslim edildiği siparişlerde bu süre son ürünün teslim tarihinden itibaren başlar.</p><p>Cayma hakkını kullanmak için süre dolmadan önce info@ceplife.com adresine e-posta göndermek veya +90 552 217 43 43 numarasından Satıcı&#39;ya ulaşmak yeterlidir. Bildirimde sipariş numarası ile ad soyad bilgisinin yer alması süreci hızlandırır.</p><h2>Madde 7 – Cayma hakkının istisnaları</h2><p>Mesafeli Sözleşmeler Yönetmeliği&#39;nin 15. maddesi uyarınca aşağıdaki ürünlerde cayma hakkı kullanılamaz:</p><ul><li>Alıcı&#39;nın istekleri veya kişisel ihtiyaçları doğrultusunda hazırlanan, kişiye özel üretilen ürünler (örneğin kişiye özel baskılı kılıflar),</li><li>Teslimden sonra ambalajı, bandı, mührü veya paketi açılmış olup iadesi sağlık ve hijyen açısından uygun olmayan ürünler,</li><li>Teslimden sonra başka ürünlerle karışan ve doğası gereği ayrıştırılması mümkün olmayan ürünler,</li><li>Koruyucu ambalajı açılmış yazılım, dijital içerik ve bilgisayar sarf malzemeleri,</li><li>Elektronik ortamda anında ifa edilen hizmetler ve anında teslim edilen gayrimaddi ürünler,</li><li>Çabuk bozulabilen veya son kullanma tarihi geçebilecek ürünler.</li></ul><h2>Madde 8 – İade ve bedel iadesi</h2><p>Cayma bildiriminden sonra Alıcı, ürünü en geç 10 (on) gün içinde faturası ve varsa aksesuarlarıyla birlikte Satıcı&#39;ya geri gönderir. İade gönderimi Satıcı&#39;nın bildireceği iade kodu ile MNG Kargo üzerinden yapıldığında iade kargo bedeli Satıcı&#39;ya aittir.</p><p>Satıcı, cayma bildiriminin kendisine ulaştığı tarihten itibaren en geç 14 gün içinde, varsa teslimat masrafları da dahil olmak üzere tahsil edilen tüm bedeli, ödemenin yapıldığı kart veya ödeme aracına tek seferde ve masrafsız olarak iade eder. Bedelin kart hesabına yansıma süresi bankaya göre değişebilir.</p><p>Ürünün olağan kullanımı dışında kullanılmasından kaynaklanan değer kaybından Alıcı sorumludur. Ürünün işleyişini, teknik özelliklerini ve kullanım talimatlarına uygun olup olmadığını anlamak için yapılan makul incelemeler değer kaybı sayılmaz.</p><h2>Madde 9 – Ayıplı ürün</h2><p>Teslim edilen ürünün ayıplı olması hâlinde Alıcı, 6502 sayılı Kanun&#39;un 11. maddesi uyarınca sözleşmeden dönme, ayıp oranında bedel indirimi isteme, ücretsiz onarım isteme veya ayıpsız misli ile değişim isteme haklarından birini kullanabilir. Ayıplı ürünün iade kargo bedeli Satıcı&#39;ya aittir.</p><h2>Madde 10 – Kişisel veriler</h2><p>Alıcı&#39;nın kişisel verileri, siparişin alınması, teslimi ve faturalandırılması amacıyla 6698 sayılı Kişisel Verilerin Korunması Kanunu&#39;na uygun olarak işlenir. Ayrıntılı bilgi sitedeki Gizlilik Politikası&#39;nda yer alır.</p><h2>Madde 11 – Uyuşmazlıkların çözümü</h2><p>Şikâyet ve talepler için info@ceplife.com adresine veya +90 552 217 43 43 numarasına başvurulabilir.</p><p>Alıcı, uyuşmazlık hâlinde Ticaret Bakanlığı&#39;nca her yıl ilan edilen parasal sınırlar içinde, mal veya hizmeti satın aldığı ya da ikametgâhının bulunduğu yerdeki Tüketici Hakem Heyeti&#39;ne, bu sınırların üzerindeki uyuşmazlıklarda ise Tüketici Mahkemesi&#39;ne başvurabilir. Tüketici Hakem Heyeti başvuruları e-Devlet üzerinden (Tüketici Bilgi Sistemi – TÜBİS) de yapılabilir.</p><h2>Madde 12 – Yürürlük</h2><p>Alıcı, ödeme sayfasındaki onay kutusunu işaretleyip siparişi tamamladığında bu sözleşmenin tüm koşullarını kabul etmiş sayılır. Sözleşme, siparişin onaylandığı anda yürürlüğe girer; onaylanan sürüm sipariş kaydı ile birlikte saklanır ve Alıcı&#39;nın talebi hâlinde kendisine iletilir.</p>
+</body>
+</html>
+",
+      "contentType": "text/html; charset=utf-8",
+      "filename": "mesafeli-satis-sozlesmesi-CL-2002.html",
+    },
+  ],
+  "from": ""CepLife" <shop@example.com>",
+  "html": "
+    <!doctype html>
+    <html lang="tr">
+      <body style="margin:0;padding:0;background:#eef7ff;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
+        <div style="display:none;max-height:0;overflow:hidden;opacity:0">CL-2002 numaralı siparişiniz başarıyla alındı.</div>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#eef7ff;padding:28px 12px">
+          <tr>
+            <td align="center">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:680px;background:#ffffff;border:1px solid #bae6fd;border-radius:24px;overflow:hidden;box-shadow:0 20px 50px rgba(12,74,110,0.12)">
+                <tr>
+                  <td style="padding:28px 28px 20px;background:linear-gradient(180deg,#f5fbff 0%,#ffffff 100%)">
+                    <div style="text-align:center">
+                      <img src="https://shop.example.com/ceplife-logo-cropped.png" alt="CepLife" width="180" style="margin:0 auto 18px;display:block;height:auto;max-width:180px" />
+                      <div style="display:inline-block;padding:7px 14px;border-radius:999px;background:#f5fbff;border:1px solid #bae6fd;font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#0c4a6e;font-weight:700">
+                        CepLife Sipariş Bildirimi
+                      </div>
+                      <h1 style="margin:18px 0 8px;font-size:28px;line-height:1.2;color:#0c4a6e">
+                        Siparişiniz başarıyla alındı
+                      </h1>
+                      <p style="margin:0 auto;max-width:540px;font-size:15px;line-height:1.7;color:#475569">
+                        Siparişinizi teslim aldık. Hazırlık ve sevkiyat sürecinde önemli güncellemeleri sizinle paylaşacağız.
+                      </p>
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:0 28px 28px">
+                    
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:22px">
+      <tr>
+        <td style="padding:0 0 16px">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+            <tr>
+              <td style="padding:0 6px 12px 0" width="50%">
+                <div style="padding:18px;border:1px solid #bae6fd;border-radius:18px;background:#f5fbff">
+                  <div style="font-size:12px;color:#64748b;text-transform:uppercase;letter-spacing:0.08em">Sipariş numarası</div>
+                  <div style="margin-top:8px;font-size:18px;font-weight:700;color:#0c4a6e">CL-2002</div>
+                </div>
+              </td>
+              <td style="padding:0 0 12px 6px" width="50%">
+                <div style="padding:18px;border:1px solid #bae6fd;border-radius:18px;background:#f5fbff">
+                  <div style="font-size:12px;color:#64748b;text-transform:uppercase;letter-spacing:0.08em">Sipariş durumu</div>
+                  <div style="margin-top:8px;font-size:18px;font-weight:700;color:#0c4a6e">Onay bekleniyor</div>
+                </div>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+      <tr>
+        <td>
+          <div style="padding:22px;border:1px solid #bae6fd;border-radius:20px;background:#ffffff">
+            <h2 style="margin:0 0 14px;font-size:18px;color:#0c4a6e">Sipariş özeti</h2>
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #e0f2fe;border-radius:16px;overflow:hidden">
+              <thead>
+                <tr style="background:#f5fbff">
+                  <th align="left" style="padding:14px 16px;font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#64748b">Ürün</th>
+                  <th align="center" style="padding:14px 16px;font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#64748b">Adet</th>
+                  <th align="right" style="padding:14px 16px;font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#64748b">Birim</th>
+                  <th align="right" style="padding:14px 16px;font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#64748b">Tutar</th>
+                </tr>
+              </thead>
+              <tbody>
+                
+        <tr>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;vertical-align:top">
+            <div style="font-weight:700;color:#0c4a6e;font-size:14px">
+              Ekran Koruyucu
+            </div>
+            
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:center;color:#0f172a;font-size:13px">
+            1
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:right;color:#0f172a;font-size:13px">
+            ₺120,00
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:right;color:#0c4a6e;font-size:13px;font-weight:700">
+            ₺120,00
+          </td>
+        </tr>
+      
+              </tbody>
+            </table>
+
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:18px">
+              
+        <tr>
+          <td style="padding:10px 0;color:#475569;font-weight:500">Ara toplam</td>
+          <td style="padding:10px 0;text-align:right;color:#0f172a;font-weight:600">₺120,00</td>
+        </tr>
+      
+        <tr>
+          <td style="padding:10px 0;color:#475569;font-weight:500">Kargo</td>
+          <td style="padding:10px 0;text-align:right;color:#0f172a;font-weight:600">₺0,00</td>
+        </tr>
+      
+        <tr>
+          <td style="padding:10px 0;color:#0c4a6e;font-weight:700">Genel toplam</td>
+          <td style="padding:10px 0;text-align:right;color:#0c4a6e;font-weight:700">₺120,00</td>
+        </tr>
+      
+            </table>
+
+            
+
+            
+          </div>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding-top:18px">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+            <tr>
+              <td style="padding:0 6px 12px 0" width="50%">
+                <div style="padding:18px;border:1px solid #bae6fd;border-radius:18px;background:#f5fbff;height:100%">
+                  <div style="font-size:13px;font-weight:700;color:#0c4a6e;margin-bottom:8px">Teslimat bilgisi</div>
+                  <div style="font-size:14px;line-height:1.7;color:#334155">Mehmet Kaya</div>
+                  <div style="font-size:14px;line-height:1.7;color:#334155">-</div>
+                </div>
+              </td>
+              <td style="padding:0 0 12px 6px" width="50%">
+                <div style="padding:18px;border:1px solid #bae6fd;border-radius:18px;background:#f5fbff;height:100%">
+                  <div style="font-size:13px;font-weight:700;color:#0c4a6e;margin-bottom:8px">İletişim ve destek</div>
+                  <div style="font-size:14px;line-height:1.7;color:#334155">Sipariş tarihi: 8 Ara 2026 12:30</div>
+                  <div style="font-size:14px;line-height:1.7;color:#334155">E-posta: <a href="mailto:info@ceplife.com" style="color:#0c4a6e;text-decoration:none">info@ceplife.com</a></div>
+                  <div style="font-size:14px;line-height:1.7;color:#334155">Telefon: +905522174343</div>
+                </div>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  
+    <div style="margin-top:22px;padding:16px;border:1px solid #bae6fd;border-radius:16px;background:#f5fbff">
+      <div style="font-size:13px;font-weight:700;color:#0c4a6e;margin-bottom:6px">Sözleşme belgeleriniz</div>
+      <div style="font-size:14px;line-height:1.7;color:#334155">Ön Bilgilendirme Formu ve Mesafeli Satış Sözleşmesi bu e-postanın ekinde yer almaktadır; lütfen saklayınız.</div>
+    </div>
+                    <div style="margin-top:28px;padding-top:18px;border-top:1px solid #e0f2fe;font-size:12px;line-height:1.8;color:#64748b">
+                      Bu e-posta otomatik olarak oluşturulmuştur. Siparişinizle ilgili desteğe ihtiyaç duyarsanız bize resmi iletişim kanallarımızdan ulaşabilirsiniz.
+                      <div>info@ceplife.com · +905522174343</div>
+                      <div>Cemalettin, Adnan Menderes Blv. No:57, 43050 Kütahya Merkez/Kütahya</div>
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </body>
+    </html>
+  ",
+  "replyTo": undefined,
+  "subject": "Siparişiniz alındı: CL-2002",
+  "text": "Merhaba Mehmet Kaya,
+CL-2002 numaralı siparişiniz başarıyla alındı.
+Durum: Onay bekleniyor
+Sipariş tarihi: 8 Ara 2026 12:30
+Ürünler:
+- Ekran Koruyucu x 1 | ₺120,00
+Özet:
+Ara toplam: ₺120,00
+Kargo: ₺0,00
+Genel toplam: ₺120,00
+Teslimat adresi: -
+Destek: info@ceplife.com
+Telefon: +905522174343
+
+Ön Bilgilendirme Formu ve Mesafeli Satış Sözleşmesi bu e-postanın ekinde yer almaktadır; lütfen saklayınız.",
+  "to": "hesap@example.com",
+}
+`;
+
+exports[`mail template snapshots > shipped, explicit tracking 1`] = `
+{
+  "from": ""CepLife" <shop@example.com>",
+  "html": "
+    <!doctype html>
+    <html lang="tr">
+      <body style="margin:0;padding:0;background:#eef7ff;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
+        <div style="display:none;max-height:0;overflow:hidden;opacity:0">CL-2001 numaralı siparişiniz kargoya verildi.</div>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#eef7ff;padding:28px 12px">
+          <tr>
+            <td align="center">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:680px;background:#ffffff;border:1px solid #bae6fd;border-radius:24px;overflow:hidden;box-shadow:0 20px 50px rgba(12,74,110,0.12)">
+                <tr>
+                  <td style="padding:28px 28px 20px;background:linear-gradient(180deg,#f5fbff 0%,#ffffff 100%)">
+                    <div style="text-align:center">
+                      <img src="https://shop.example.com/ceplife-logo-cropped.png" alt="CepLife" width="180" style="margin:0 auto 18px;display:block;height:auto;max-width:180px" />
+                      <div style="display:inline-block;padding:7px 14px;border-radius:999px;background:#f5fbff;border:1px solid #bae6fd;font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#0c4a6e;font-weight:700">
+                        CepLife Sipariş Bildirimi
+                      </div>
+                      <h1 style="margin:18px 0 8px;font-size:28px;line-height:1.2;color:#0c4a6e">
+                        Siparişiniz kargoya verildi
+                      </h1>
+                      <p style="margin:0 auto;max-width:540px;font-size:15px;line-height:1.7;color:#475569">
+                        Siparişiniz sevkiyata çıktı. Teslimat sürecinde ihtiyaç duyarsanız destek ekibimiz size yardımcı olacaktır.
+                      </p>
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:0 28px 28px">
+                    
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:22px">
+      <tr>
+        <td style="padding:0 0 16px">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+            <tr>
+              <td style="padding:0 6px 12px 0" width="50%">
+                <div style="padding:18px;border:1px solid #bae6fd;border-radius:18px;background:#f5fbff">
+                  <div style="font-size:12px;color:#64748b;text-transform:uppercase;letter-spacing:0.08em">Sipariş numarası</div>
+                  <div style="margin-top:8px;font-size:18px;font-weight:700;color:#0c4a6e">CL-2001</div>
+                </div>
+              </td>
+              <td style="padding:0 0 12px 6px" width="50%">
+                <div style="padding:18px;border:1px solid #bae6fd;border-radius:18px;background:#f5fbff">
+                  <div style="font-size:12px;color:#64748b;text-transform:uppercase;letter-spacing:0.08em">Güncel durum</div>
+                  <div style="margin-top:8px;font-size:18px;font-weight:700;color:#0c4a6e">Ödeme alındı</div>
+                </div>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+      <tr>
+        <td>
+          <div style="padding:22px;border:1px solid #bae6fd;border-radius:20px;background:#ffffff">
+            <div style="padding:16px 18px;border-radius:18px;background:#f5fbff;border:1px solid #bae6fd;font-size:14px;line-height:1.8;color:#334155">
+              Siparişiniz kargoya verildi. Teslimat sürecinde olası sorularınız için bize ulaşabilirsiniz.
+              
+            </div>
+            
+    <div style="margin-top:22px;padding:22px;border:1px solid #bae6fd;border-radius:20px;background:#ffffff">
+      <div style="font-size:14px;line-height:1.8;color:#334155">
+        <div><strong>Kargo firması:</strong> MNG Kargo</div>
+        <div><strong>Takip numarası:</strong> MNG123</div>
+        <div style="margin-top:8px"><a href="https://mng.example/t/123" style="color:#0c4a6e;font-weight:700">Kargonuzu takip edin</a></div>
+      </div>
+    </div>
+  
+
+            <h2 style="margin:20px 0 14px;font-size:18px;color:#0c4a6e">Sipariş özeti</h2>
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #e0f2fe;border-radius:16px;overflow:hidden">
+              <thead>
+                <tr style="background:#f5fbff">
+                  <th align="left" style="padding:14px 16px;font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#64748b">Ürün</th>
+                  <th align="center" style="padding:14px 16px;font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#64748b">Adet</th>
+                  <th align="right" style="padding:14px 16px;font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#64748b">Birim</th>
+                  <th align="right" style="padding:14px 16px;font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#64748b">Tutar</th>
+                </tr>
+              </thead>
+              <tbody>
+                
+        <tr>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;vertical-align:top">
+            <div style="font-weight:700;color:#0c4a6e;font-size:14px">
+              Kılıf &quot;Pro&quot;
+            </div>
+            <div style="margin-top:4px;color:#475569;font-size:12px">Siyah / M</div>
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:center;color:#0f172a;font-size:13px">
+            2
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:right;color:#0f172a;font-size:13px">
+            ₺150,00
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:right;color:#0c4a6e;font-size:13px;font-weight:700">
+            ₺300,00
+          </td>
+        </tr>
+      
+        <tr>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;vertical-align:top">
+            <div style="font-weight:700;color:#0c4a6e;font-size:14px">
+              Şarj Kablosu
+            </div>
+            
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:center;color:#0f172a;font-size:13px">
+            1
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:right;color:#0f172a;font-size:13px">
+            ₺89,90
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:right;color:#0c4a6e;font-size:13px;font-weight:700">
+            ₺89,90
+          </td>
+        </tr>
+      
+        <tr>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;vertical-align:top">
+            <div style="font-weight:700;color:#0c4a6e;font-size:14px">
+              Ürün
+            </div>
+            
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:center;color:#0f172a;font-size:13px">
+            1
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:right;color:#0f172a;font-size:13px">
+            ₺0,00
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:right;color:#0c4a6e;font-size:13px;font-weight:700">
+            ₺0,00
+          </td>
+        </tr>
+      
+              </tbody>
+            </table>
+
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:18px">
+              
+        <tr>
+          <td style="padding:10px 0;color:#475569;font-weight:500">Ara toplam</td>
+          <td style="padding:10px 0;text-align:right;color:#0f172a;font-weight:600">₺389,90</td>
+        </tr>
+      
+        <tr>
+          <td style="padding:10px 0;color:#475569;font-weight:500">MNG Kargo</td>
+          <td style="padding:10px 0;text-align:right;color:#0f172a;font-weight:600">₺49,90</td>
+        </tr>
+      
+        <tr>
+          <td style="padding:10px 0;color:#475569;font-weight:500">Kampanya indirimi</td>
+          <td style="padding:10px 0;text-align:right;color:#0f172a;font-weight:600">-₺50,00</td>
+        </tr>
+      
+        <tr>
+          <td style="padding:10px 0;color:#475569;font-weight:500">Ek kampanya indirimi</td>
+          <td style="padding:10px 0;text-align:right;color:#0f172a;font-weight:600">-₺19,30</td>
+        </tr>
+      
+        <tr>
+          <td style="padding:10px 0;color:#475569;font-weight:500">Kupon indirimi (YILBASI)</td>
+          <td style="padding:10px 0;text-align:right;color:#0f172a;font-weight:600">-₺70,00</td>
+        </tr>
+      
+        <tr>
+          <td style="padding:10px 0;color:#0c4a6e;font-weight:700">Genel toplam</td>
+          <td style="padding:10px 0;text-align:right;color:#0c4a6e;font-weight:700">₺300,50</td>
+        </tr>
+      
+            </table>
+          </div>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding-top:18px">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+            <tr>
+              <td style="padding:0 6px 12px 0" width="50%">
+                <div style="padding:18px;border:1px solid #bae6fd;border-radius:18px;background:#f5fbff;height:100%">
+                  <div style="font-size:13px;font-weight:700;color:#0c4a6e;margin-bottom:8px">Teslimat bilgisi</div>
+                  <div style="font-size:14px;line-height:1.7;color:#334155">Ayşe &lt;Yılmaz&gt;</div>
+                  <div style="font-size:14px;line-height:1.7;color:#334155">Atatürk Cd. 1 &amp; 2, Merkez, Kütahya, 43000</div>
+                </div>
+              </td>
+              <td style="padding:0 0 12px 6px" width="50%">
+                <div style="padding:18px;border:1px solid #bae6fd;border-radius:18px;background:#f5fbff;height:100%">
+                  <div style="font-size:13px;font-weight:700;color:#0c4a6e;margin-bottom:8px">İletişim ve destek</div>
+                  <div style="font-size:14px;line-height:1.7;color:#334155">Sipariş tarihi: 1 Ara 2026 13:15</div>
+                  <div style="font-size:14px;line-height:1.7;color:#334155">E-posta: <a href="mailto:info@ceplife.com" style="color:#0c4a6e;text-decoration:none">info@ceplife.com</a></div>
+                  <div style="font-size:14px;line-height:1.7;color:#334155">Telefon: +905522174343</div>
+                </div>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  
+                    <div style="margin-top:28px;padding-top:18px;border-top:1px solid #e0f2fe;font-size:12px;line-height:1.8;color:#64748b">
+                      Bu e-posta otomatik olarak oluşturulmuştur. Siparişinizle ilgili desteğe ihtiyaç duyarsanız bize resmi iletişim kanallarımızdan ulaşabilirsiniz.
+                      <div>info@ceplife.com · +905522174343</div>
+                      <div>Cemalettin, Adnan Menderes Blv. No:57, 43050 Kütahya Merkez/Kütahya</div>
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </body>
+    </html>
+  ",
+  "replyTo": undefined,
+  "subject": "Siparişiniz kargoya verildi: CL-2001",
+  "text": "Merhaba Ayşe <Yılmaz>,
+
+CL-2001 numaralı siparişiniz kargoya verildi.
+Durum: Ödeme alındı
+Sipariş tarihi: 1 Ara 2026 13:15
+
+Kargo firması: MNG Kargo
+Takip numarası: MNG123
+Takip linki: https://mng.example/t/123
+
+Ürünler:
+- Kılıf "Pro" x 2 (Siyah / M) | ₺300,00
+- Şarj Kablosu x 1 | ₺89,90
+- Ürün x 1 | ₺0,00
+
+Özet:
+Ara toplam: ₺389,90
+MNG Kargo: ₺49,90
+Genel toplam: ₺300,50
+
+Teslimat adresi: Atatürk Cd. 1 & 2, Merkez, Kütahya, 43000
+Destek: info@ceplife.com
+Telefon: +905522174343",
+  "to": "ayse@example.com",
+}
+`;
+
+exports[`mail template snapshots > shipped, manual parcel without tracking 1`] = `
+{
+  "from": ""CepLife" <shop@example.com>",
+  "html": "
+    <!doctype html>
+    <html lang="tr">
+      <body style="margin:0;padding:0;background:#eef7ff;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
+        <div style="display:none;max-height:0;overflow:hidden;opacity:0">CL-2002 numaralı siparişiniz kargoya verildi.</div>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#eef7ff;padding:28px 12px">
+          <tr>
+            <td align="center">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:680px;background:#ffffff;border:1px solid #bae6fd;border-radius:24px;overflow:hidden;box-shadow:0 20px 50px rgba(12,74,110,0.12)">
+                <tr>
+                  <td style="padding:28px 28px 20px;background:linear-gradient(180deg,#f5fbff 0%,#ffffff 100%)">
+                    <div style="text-align:center">
+                      <img src="https://shop.example.com/ceplife-logo-cropped.png" alt="CepLife" width="180" style="margin:0 auto 18px;display:block;height:auto;max-width:180px" />
+                      <div style="display:inline-block;padding:7px 14px;border-radius:999px;background:#f5fbff;border:1px solid #bae6fd;font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#0c4a6e;font-weight:700">
+                        CepLife Sipariş Bildirimi
+                      </div>
+                      <h1 style="margin:18px 0 8px;font-size:28px;line-height:1.2;color:#0c4a6e">
+                        Siparişiniz kargoya verildi
+                      </h1>
+                      <p style="margin:0 auto;max-width:540px;font-size:15px;line-height:1.7;color:#475569">
+                        Siparişiniz sevkiyata çıktı. Teslimat sürecinde ihtiyaç duyarsanız destek ekibimiz size yardımcı olacaktır.
+                      </p>
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:0 28px 28px">
+                    
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:22px">
+      <tr>
+        <td style="padding:0 0 16px">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+            <tr>
+              <td style="padding:0 6px 12px 0" width="50%">
+                <div style="padding:18px;border:1px solid #bae6fd;border-radius:18px;background:#f5fbff">
+                  <div style="font-size:12px;color:#64748b;text-transform:uppercase;letter-spacing:0.08em">Sipariş numarası</div>
+                  <div style="margin-top:8px;font-size:18px;font-weight:700;color:#0c4a6e">CL-2002</div>
+                </div>
+              </td>
+              <td style="padding:0 0 12px 6px" width="50%">
+                <div style="padding:18px;border:1px solid #bae6fd;border-radius:18px;background:#f5fbff">
+                  <div style="font-size:12px;color:#64748b;text-transform:uppercase;letter-spacing:0.08em">Güncel durum</div>
+                  <div style="margin-top:8px;font-size:18px;font-weight:700;color:#0c4a6e">Kargoya verildi</div>
+                </div>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+      <tr>
+        <td>
+          <div style="padding:22px;border:1px solid #bae6fd;border-radius:20px;background:#ffffff">
+            <div style="padding:16px 18px;border-radius:18px;background:#f5fbff;border:1px solid #bae6fd;font-size:14px;line-height:1.8;color:#334155">
+              Siparişiniz kargoya verildi. Teslimat sürecinde olası sorularınız için bize ulaşabilirsiniz.
+              
+            </div>
+            
+
+            <h2 style="margin:20px 0 14px;font-size:18px;color:#0c4a6e">Sipariş özeti</h2>
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #e0f2fe;border-radius:16px;overflow:hidden">
+              <thead>
+                <tr style="background:#f5fbff">
+                  <th align="left" style="padding:14px 16px;font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#64748b">Ürün</th>
+                  <th align="center" style="padding:14px 16px;font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#64748b">Adet</th>
+                  <th align="right" style="padding:14px 16px;font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#64748b">Birim</th>
+                  <th align="right" style="padding:14px 16px;font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#64748b">Tutar</th>
+                </tr>
+              </thead>
+              <tbody>
+                
+        <tr>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;vertical-align:top">
+            <div style="font-weight:700;color:#0c4a6e;font-size:14px">
+              Ekran Koruyucu
+            </div>
+            
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:center;color:#0f172a;font-size:13px">
+            1
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:right;color:#0f172a;font-size:13px">
+            ₺120,00
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:right;color:#0c4a6e;font-size:13px;font-weight:700">
+            ₺120,00
+          </td>
+        </tr>
+      
+              </tbody>
+            </table>
+
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:18px">
+              
+        <tr>
+          <td style="padding:10px 0;color:#475569;font-weight:500">Ara toplam</td>
+          <td style="padding:10px 0;text-align:right;color:#0f172a;font-weight:600">₺120,00</td>
+        </tr>
+      
+        <tr>
+          <td style="padding:10px 0;color:#475569;font-weight:500">Kargo</td>
+          <td style="padding:10px 0;text-align:right;color:#0f172a;font-weight:600">₺0,00</td>
+        </tr>
+      
+        <tr>
+          <td style="padding:10px 0;color:#0c4a6e;font-weight:700">Genel toplam</td>
+          <td style="padding:10px 0;text-align:right;color:#0c4a6e;font-weight:700">₺120,00</td>
+        </tr>
+      
+            </table>
+          </div>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding-top:18px">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+            <tr>
+              <td style="padding:0 6px 12px 0" width="50%">
+                <div style="padding:18px;border:1px solid #bae6fd;border-radius:18px;background:#f5fbff;height:100%">
+                  <div style="font-size:13px;font-weight:700;color:#0c4a6e;margin-bottom:8px">Teslimat bilgisi</div>
+                  <div style="font-size:14px;line-height:1.7;color:#334155">Mehmet Kaya</div>
+                  <div style="font-size:14px;line-height:1.7;color:#334155">-</div>
+                </div>
+              </td>
+              <td style="padding:0 0 12px 6px" width="50%">
+                <div style="padding:18px;border:1px solid #bae6fd;border-radius:18px;background:#f5fbff;height:100%">
+                  <div style="font-size:13px;font-weight:700;color:#0c4a6e;margin-bottom:8px">İletişim ve destek</div>
+                  <div style="font-size:14px;line-height:1.7;color:#334155">Sipariş tarihi: 8 Ara 2026 12:30</div>
+                  <div style="font-size:14px;line-height:1.7;color:#334155">E-posta: <a href="mailto:info@ceplife.com" style="color:#0c4a6e;text-decoration:none">info@ceplife.com</a></div>
+                  <div style="font-size:14px;line-height:1.7;color:#334155">Telefon: +905522174343</div>
+                </div>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  
+                    <div style="margin-top:28px;padding-top:18px;border-top:1px solid #e0f2fe;font-size:12px;line-height:1.8;color:#64748b">
+                      Bu e-posta otomatik olarak oluşturulmuştur. Siparişinizle ilgili desteğe ihtiyaç duyarsanız bize resmi iletişim kanallarımızdan ulaşabilirsiniz.
+                      <div>info@ceplife.com · +905522174343</div>
+                      <div>Cemalettin, Adnan Menderes Blv. No:57, 43050 Kütahya Merkez/Kütahya</div>
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </body>
+    </html>
+  ",
+  "replyTo": undefined,
+  "subject": "Siparişiniz kargoya verildi: CL-2002",
+  "text": "Merhaba Mehmet Kaya,
+
+CL-2002 numaralı siparişiniz kargoya verildi.
+Durum: Kargoya verildi
+Sipariş tarihi: 8 Ara 2026 12:30
+
+
+
+Ürünler:
+- Ekran Koruyucu x 1 | ₺120,00
+
+Özet:
+Ara toplam: ₺120,00
+Kargo: ₺0,00
+Genel toplam: ₺120,00
+
+Teslimat adresi: -
+Destek: info@ceplife.com
+Telefon: +905522174343",
+  "to": "hesap@example.com",
+}
+`;
+
+exports[`mail template snapshots > shipped, no tracking yet 1`] = `
+{
+  "from": ""CepLife" <shop@example.com>",
+  "html": "
+    <!doctype html>
+    <html lang="tr">
+      <body style="margin:0;padding:0;background:#eef7ff;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
+        <div style="display:none;max-height:0;overflow:hidden;opacity:0">CL-2002 numaralı siparişiniz kargoya verildi.</div>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#eef7ff;padding:28px 12px">
+          <tr>
+            <td align="center">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:680px;background:#ffffff;border:1px solid #bae6fd;border-radius:24px;overflow:hidden;box-shadow:0 20px 50px rgba(12,74,110,0.12)">
+                <tr>
+                  <td style="padding:28px 28px 20px;background:linear-gradient(180deg,#f5fbff 0%,#ffffff 100%)">
+                    <div style="text-align:center">
+                      <img src="https://shop.example.com/ceplife-logo-cropped.png" alt="CepLife" width="180" style="margin:0 auto 18px;display:block;height:auto;max-width:180px" />
+                      <div style="display:inline-block;padding:7px 14px;border-radius:999px;background:#f5fbff;border:1px solid #bae6fd;font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#0c4a6e;font-weight:700">
+                        CepLife Sipariş Bildirimi
+                      </div>
+                      <h1 style="margin:18px 0 8px;font-size:28px;line-height:1.2;color:#0c4a6e">
+                        Siparişiniz kargoya verildi
+                      </h1>
+                      <p style="margin:0 auto;max-width:540px;font-size:15px;line-height:1.7;color:#475569">
+                        Siparişiniz sevkiyata çıktı. Teslimat sürecinde ihtiyaç duyarsanız destek ekibimiz size yardımcı olacaktır.
+                      </p>
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:0 28px 28px">
+                    
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:22px">
+      <tr>
+        <td style="padding:0 0 16px">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+            <tr>
+              <td style="padding:0 6px 12px 0" width="50%">
+                <div style="padding:18px;border:1px solid #bae6fd;border-radius:18px;background:#f5fbff">
+                  <div style="font-size:12px;color:#64748b;text-transform:uppercase;letter-spacing:0.08em">Sipariş numarası</div>
+                  <div style="margin-top:8px;font-size:18px;font-weight:700;color:#0c4a6e">CL-2002</div>
+                </div>
+              </td>
+              <td style="padding:0 0 12px 6px" width="50%">
+                <div style="padding:18px;border:1px solid #bae6fd;border-radius:18px;background:#f5fbff">
+                  <div style="font-size:12px;color:#64748b;text-transform:uppercase;letter-spacing:0.08em">Güncel durum</div>
+                  <div style="margin-top:8px;font-size:18px;font-weight:700;color:#0c4a6e">Kargoya verildi</div>
+                </div>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+      <tr>
+        <td>
+          <div style="padding:22px;border:1px solid #bae6fd;border-radius:20px;background:#ffffff">
+            <div style="padding:16px 18px;border-radius:18px;background:#f5fbff;border:1px solid #bae6fd;font-size:14px;line-height:1.8;color:#334155">
+              Siparişiniz kargoya verildi. Teslimat sürecinde olası sorularınız için bize ulaşabilirsiniz.
+              <div style="margin-top:8px">Kargo takip numaranız, MNG Kargo gönderiyi teslim aldığında ayrıca e-postayla iletilecektir.</div>
+            </div>
+            
+
+            <h2 style="margin:20px 0 14px;font-size:18px;color:#0c4a6e">Sipariş özeti</h2>
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #e0f2fe;border-radius:16px;overflow:hidden">
+              <thead>
+                <tr style="background:#f5fbff">
+                  <th align="left" style="padding:14px 16px;font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#64748b">Ürün</th>
+                  <th align="center" style="padding:14px 16px;font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#64748b">Adet</th>
+                  <th align="right" style="padding:14px 16px;font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#64748b">Birim</th>
+                  <th align="right" style="padding:14px 16px;font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#64748b">Tutar</th>
+                </tr>
+              </thead>
+              <tbody>
+                
+        <tr>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;vertical-align:top">
+            <div style="font-weight:700;color:#0c4a6e;font-size:14px">
+              Ekran Koruyucu
+            </div>
+            
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:center;color:#0f172a;font-size:13px">
+            1
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:right;color:#0f172a;font-size:13px">
+            ₺120,00
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:right;color:#0c4a6e;font-size:13px;font-weight:700">
+            ₺120,00
+          </td>
+        </tr>
+      
+              </tbody>
+            </table>
+
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:18px">
+              
+        <tr>
+          <td style="padding:10px 0;color:#475569;font-weight:500">Ara toplam</td>
+          <td style="padding:10px 0;text-align:right;color:#0f172a;font-weight:600">₺120,00</td>
+        </tr>
+      
+        <tr>
+          <td style="padding:10px 0;color:#475569;font-weight:500">Kargo</td>
+          <td style="padding:10px 0;text-align:right;color:#0f172a;font-weight:600">₺0,00</td>
+        </tr>
+      
+        <tr>
+          <td style="padding:10px 0;color:#0c4a6e;font-weight:700">Genel toplam</td>
+          <td style="padding:10px 0;text-align:right;color:#0c4a6e;font-weight:700">₺120,00</td>
+        </tr>
+      
+            </table>
+          </div>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding-top:18px">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+            <tr>
+              <td style="padding:0 6px 12px 0" width="50%">
+                <div style="padding:18px;border:1px solid #bae6fd;border-radius:18px;background:#f5fbff;height:100%">
+                  <div style="font-size:13px;font-weight:700;color:#0c4a6e;margin-bottom:8px">Teslimat bilgisi</div>
+                  <div style="font-size:14px;line-height:1.7;color:#334155">Mehmet Kaya</div>
+                  <div style="font-size:14px;line-height:1.7;color:#334155">-</div>
+                </div>
+              </td>
+              <td style="padding:0 0 12px 6px" width="50%">
+                <div style="padding:18px;border:1px solid #bae6fd;border-radius:18px;background:#f5fbff;height:100%">
+                  <div style="font-size:13px;font-weight:700;color:#0c4a6e;margin-bottom:8px">İletişim ve destek</div>
+                  <div style="font-size:14px;line-height:1.7;color:#334155">Sipariş tarihi: 8 Ara 2026 12:30</div>
+                  <div style="font-size:14px;line-height:1.7;color:#334155">E-posta: <a href="mailto:info@ceplife.com" style="color:#0c4a6e;text-decoration:none">info@ceplife.com</a></div>
+                  <div style="font-size:14px;line-height:1.7;color:#334155">Telefon: +905522174343</div>
+                </div>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  
+                    <div style="margin-top:28px;padding-top:18px;border-top:1px solid #e0f2fe;font-size:12px;line-height:1.8;color:#64748b">
+                      Bu e-posta otomatik olarak oluşturulmuştur. Siparişinizle ilgili desteğe ihtiyaç duyarsanız bize resmi iletişim kanallarımızdan ulaşabilirsiniz.
+                      <div>info@ceplife.com · +905522174343</div>
+                      <div>Cemalettin, Adnan Menderes Blv. No:57, 43050 Kütahya Merkez/Kütahya</div>
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </body>
+    </html>
+  ",
+  "replyTo": undefined,
+  "subject": "Siparişiniz kargoya verildi: CL-2002",
+  "text": "Merhaba Mehmet Kaya,
+
+CL-2002 numaralı siparişiniz kargoya verildi.
+Durum: Kargoya verildi
+Sipariş tarihi: 8 Ara 2026 12:30
+
+Kargo takip numaranız, MNG Kargo gönderiyi teslim aldığında ayrıca e-postayla iletilecektir.
+
+Ürünler:
+- Ekran Koruyucu x 1 | ₺120,00
+
+Özet:
+Ara toplam: ₺120,00
+Kargo: ₺0,00
+Genel toplam: ₺120,00
+
+Teslimat adresi: -
+Destek: info@ceplife.com
+Telefon: +905522174343",
+  "to": "hesap@example.com",
+}
+`;
+
+exports[`mail template snapshots > shipped, tracking from order 1`] = `
+{
+  "from": ""CepLife" <shop@example.com>",
+  "html": "
+    <!doctype html>
+    <html lang="tr">
+      <body style="margin:0;padding:0;background:#eef7ff;font-family:Arial,Helvetica,sans-serif;color:#0f172a">
+        <div style="display:none;max-height:0;overflow:hidden;opacity:0">CL-2001 numaralı siparişiniz kargoya verildi.</div>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#eef7ff;padding:28px 12px">
+          <tr>
+            <td align="center">
+              <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:680px;background:#ffffff;border:1px solid #bae6fd;border-radius:24px;overflow:hidden;box-shadow:0 20px 50px rgba(12,74,110,0.12)">
+                <tr>
+                  <td style="padding:28px 28px 20px;background:linear-gradient(180deg,#f5fbff 0%,#ffffff 100%)">
+                    <div style="text-align:center">
+                      <img src="https://shop.example.com/ceplife-logo-cropped.png" alt="CepLife" width="180" style="margin:0 auto 18px;display:block;height:auto;max-width:180px" />
+                      <div style="display:inline-block;padding:7px 14px;border-radius:999px;background:#f5fbff;border:1px solid #bae6fd;font-size:11px;letter-spacing:0.12em;text-transform:uppercase;color:#0c4a6e;font-weight:700">
+                        CepLife Sipariş Bildirimi
+                      </div>
+                      <h1 style="margin:18px 0 8px;font-size:28px;line-height:1.2;color:#0c4a6e">
+                        Siparişiniz kargoya verildi
+                      </h1>
+                      <p style="margin:0 auto;max-width:540px;font-size:15px;line-height:1.7;color:#475569">
+                        Siparişiniz sevkiyata çıktı. Teslimat sürecinde ihtiyaç duyarsanız destek ekibimiz size yardımcı olacaktır.
+                      </p>
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <td style="padding:0 28px 28px">
+                    
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:22px">
+      <tr>
+        <td style="padding:0 0 16px">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+            <tr>
+              <td style="padding:0 6px 12px 0" width="50%">
+                <div style="padding:18px;border:1px solid #bae6fd;border-radius:18px;background:#f5fbff">
+                  <div style="font-size:12px;color:#64748b;text-transform:uppercase;letter-spacing:0.08em">Sipariş numarası</div>
+                  <div style="margin-top:8px;font-size:18px;font-weight:700;color:#0c4a6e">CL-2001</div>
+                </div>
+              </td>
+              <td style="padding:0 0 12px 6px" width="50%">
+                <div style="padding:18px;border:1px solid #bae6fd;border-radius:18px;background:#f5fbff">
+                  <div style="font-size:12px;color:#64748b;text-transform:uppercase;letter-spacing:0.08em">Güncel durum</div>
+                  <div style="margin-top:8px;font-size:18px;font-weight:700;color:#0c4a6e">Ödeme alındı</div>
+                </div>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+      <tr>
+        <td>
+          <div style="padding:22px;border:1px solid #bae6fd;border-radius:20px;background:#ffffff">
+            <div style="padding:16px 18px;border-radius:18px;background:#f5fbff;border:1px solid #bae6fd;font-size:14px;line-height:1.8;color:#334155">
+              Siparişiniz kargoya verildi. Teslimat sürecinde olası sorularınız için bize ulaşabilirsiniz.
+              
+            </div>
+            
+    <div style="margin-top:22px;padding:22px;border:1px solid #bae6fd;border-radius:20px;background:#ffffff">
+      <div style="font-size:14px;line-height:1.8;color:#334155">
+        <div><strong>Kargo firması:</strong> MNG Kargo</div>
+        <div><strong>Takip numarası:</strong> MNG-OLD</div>
+        <div style="margin-top:8px"><a href="https://mng.example/t/old" style="color:#0c4a6e;font-weight:700">Kargonuzu takip edin</a></div>
+      </div>
+    </div>
+  
+
+            <h2 style="margin:20px 0 14px;font-size:18px;color:#0c4a6e">Sipariş özeti</h2>
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="border-collapse:collapse;border:1px solid #e0f2fe;border-radius:16px;overflow:hidden">
+              <thead>
+                <tr style="background:#f5fbff">
+                  <th align="left" style="padding:14px 16px;font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#64748b">Ürün</th>
+                  <th align="center" style="padding:14px 16px;font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#64748b">Adet</th>
+                  <th align="right" style="padding:14px 16px;font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#64748b">Birim</th>
+                  <th align="right" style="padding:14px 16px;font-size:12px;text-transform:uppercase;letter-spacing:0.08em;color:#64748b">Tutar</th>
+                </tr>
+              </thead>
+              <tbody>
+                
+        <tr>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;vertical-align:top">
+            <div style="font-weight:700;color:#0c4a6e;font-size:14px">
+              Kılıf &quot;Pro&quot;
+            </div>
+            <div style="margin-top:4px;color:#475569;font-size:12px">Siyah / M</div>
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:center;color:#0f172a;font-size:13px">
+            2
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:right;color:#0f172a;font-size:13px">
+            ₺150,00
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:right;color:#0c4a6e;font-size:13px;font-weight:700">
+            ₺300,00
+          </td>
+        </tr>
+      
+        <tr>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;vertical-align:top">
+            <div style="font-weight:700;color:#0c4a6e;font-size:14px">
+              Şarj Kablosu
+            </div>
+            
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:center;color:#0f172a;font-size:13px">
+            1
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:right;color:#0f172a;font-size:13px">
+            ₺89,90
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:right;color:#0c4a6e;font-size:13px;font-weight:700">
+            ₺89,90
+          </td>
+        </tr>
+      
+        <tr>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;vertical-align:top">
+            <div style="font-weight:700;color:#0c4a6e;font-size:14px">
+              Ürün
+            </div>
+            
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:center;color:#0f172a;font-size:13px">
+            1
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:right;color:#0f172a;font-size:13px">
+            ₺0,00
+          </td>
+          <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:right;color:#0c4a6e;font-size:13px;font-weight:700">
+            ₺0,00
+          </td>
+        </tr>
+      
+              </tbody>
+            </table>
+
+            <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-top:18px">
+              
+        <tr>
+          <td style="padding:10px 0;color:#475569;font-weight:500">Ara toplam</td>
+          <td style="padding:10px 0;text-align:right;color:#0f172a;font-weight:600">₺389,90</td>
+        </tr>
+      
+        <tr>
+          <td style="padding:10px 0;color:#475569;font-weight:500">MNG Kargo</td>
+          <td style="padding:10px 0;text-align:right;color:#0f172a;font-weight:600">₺49,90</td>
+        </tr>
+      
+        <tr>
+          <td style="padding:10px 0;color:#475569;font-weight:500">Kampanya indirimi</td>
+          <td style="padding:10px 0;text-align:right;color:#0f172a;font-weight:600">-₺50,00</td>
+        </tr>
+      
+        <tr>
+          <td style="padding:10px 0;color:#475569;font-weight:500">Ek kampanya indirimi</td>
+          <td style="padding:10px 0;text-align:right;color:#0f172a;font-weight:600">-₺19,30</td>
+        </tr>
+      
+        <tr>
+          <td style="padding:10px 0;color:#475569;font-weight:500">Kupon indirimi (YILBASI)</td>
+          <td style="padding:10px 0;text-align:right;color:#0f172a;font-weight:600">-₺70,00</td>
+        </tr>
+      
+        <tr>
+          <td style="padding:10px 0;color:#0c4a6e;font-weight:700">Genel toplam</td>
+          <td style="padding:10px 0;text-align:right;color:#0c4a6e;font-weight:700">₺300,50</td>
+        </tr>
+      
+            </table>
+          </div>
+        </td>
+      </tr>
+      <tr>
+        <td style="padding-top:18px">
+          <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+            <tr>
+              <td style="padding:0 6px 12px 0" width="50%">
+                <div style="padding:18px;border:1px solid #bae6fd;border-radius:18px;background:#f5fbff;height:100%">
+                  <div style="font-size:13px;font-weight:700;color:#0c4a6e;margin-bottom:8px">Teslimat bilgisi</div>
+                  <div style="font-size:14px;line-height:1.7;color:#334155">Ayşe &lt;Yılmaz&gt;</div>
+                  <div style="font-size:14px;line-height:1.7;color:#334155">Atatürk Cd. 1 &amp; 2, Merkez, Kütahya, 43000</div>
+                </div>
+              </td>
+              <td style="padding:0 0 12px 6px" width="50%">
+                <div style="padding:18px;border:1px solid #bae6fd;border-radius:18px;background:#f5fbff;height:100%">
+                  <div style="font-size:13px;font-weight:700;color:#0c4a6e;margin-bottom:8px">İletişim ve destek</div>
+                  <div style="font-size:14px;line-height:1.7;color:#334155">Sipariş tarihi: 1 Ara 2026 13:15</div>
+                  <div style="font-size:14px;line-height:1.7;color:#334155">E-posta: <a href="mailto:info@ceplife.com" style="color:#0c4a6e;text-decoration:none">info@ceplife.com</a></div>
+                  <div style="font-size:14px;line-height:1.7;color:#334155">Telefon: +905522174343</div>
+                </div>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  
+                    <div style="margin-top:28px;padding-top:18px;border-top:1px solid #e0f2fe;font-size:12px;line-height:1.8;color:#64748b">
+                      Bu e-posta otomatik olarak oluşturulmuştur. Siparişinizle ilgili desteğe ihtiyaç duyarsanız bize resmi iletişim kanallarımızdan ulaşabilirsiniz.
+                      <div>info@ceplife.com · +905522174343</div>
+                      <div>Cemalettin, Adnan Menderes Blv. No:57, 43050 Kütahya Merkez/Kütahya</div>
+                    </div>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+        </table>
+      </body>
+    </html>
+  ",
+  "replyTo": undefined,
+  "subject": "Siparişiniz kargoya verildi: CL-2001",
+  "text": "Merhaba Ayşe <Yılmaz>,
+
+CL-2001 numaralı siparişiniz kargoya verildi.
+Durum: Ödeme alındı
+Sipariş tarihi: 1 Ara 2026 13:15
+
+Kargo firması: MNG Kargo
+Takip numarası: MNG-OLD
+Takip linki: https://mng.example/t/old
+
+Ürünler:
+- Kılıf "Pro" x 2 (Siyah / M) | ₺300,00
+- Şarj Kablosu x 1 | ₺89,90
+- Ürün x 1 | ₺0,00
+
+Özet:
+Ara toplam: ₺389,90
+MNG Kargo: ₺49,90
+Genel toplam: ₺300,50
+
+Teslimat adresi: Atatürk Cd. 1 & 2, Merkez, Kütahya, 43000
+Destek: info@ceplife.com
+Telefon: +905522174343",
+  "to": "hesap@example.com",
+}
+`;
