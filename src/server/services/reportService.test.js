@@ -14,6 +14,7 @@ const {
   salesPipeline,
   shiftPeriod,
   visitsPipeline,
+  firstTimeCustomersPipeline,
 } = await import("./reportService.js");
 const { buildMonthlyReportEmail, formatChange } = await import("./mail/monthlyReport.js");
 const { notifyAlert } = await import("./alertService.js");
@@ -30,6 +31,10 @@ function fakeModels({ current = {}, previous = {} } = {}) {
     runs,
     Order: {
       aggregate: vi.fn(async (pipeline) => {
+        if (pipeline.some((stage) => stage.$count)) {
+          const first = pipeline[2].$match.firstOrderAt.$gte.getTime() === novemberStart ? current : previous;
+          return first.firstTime ? [{ customers: first.firstTime }] : [];
+        }
         const src = isCurrent(pipeline) ? current : previous;
         if (pipeline.some((stage) => stage.$unwind)) return src.products || [];
         return src.sales ? [src.sales] : [];
@@ -80,12 +85,14 @@ const novemberData = {
     sales: { orders: 12, revenue: 3600 },
     products: [{ _id: "Şeffaf Kılıf", quantity: 9, revenue: 1350 }],
     users: 4,
+    firstTime: 7,
     visits: { sessions: 800, visitors: 600, pageViews: 2400 },
     pages: [{ _id: "/product/seffaf-kilif", views: 120 }, { _id: "/product/eski-urun", views: 7 }],
   },
   previous: {
     sales: { orders: 10, revenue: 4000 },
     users: 2,
+    firstTime: 5,
     visits: { sessions: 500, visitors: 400, pageViews: 1500 },
   },
 };
@@ -117,6 +124,9 @@ describe("periods (Europe/Istanbul)", () => {
     expect(match.status.$in).toEqual(["paid", "shipped", "completed"]);
     expect(match.total).toEqual({ $gte: 5 });
     const visitMatch = visitsPipeline(periodRange("2026-11"))[0].$match;
+    const firstTime = firstTimeCustomersPipeline(periodRange("2026-11"));
+    expect(firstTime[0].$match).toMatchObject({ total: { $gte: 5 }, createdAt: { $lt: periodRange("2026-11").end } });
+    expect(firstTime[2].$match.firstOrderAt.$gte).toEqual(periodRange("2026-11").start);
     expect(visitMatch.userAgent.$not).toBe(BOT_USER_AGENT_PATTERN);
     expect(BOT_USER_AGENT_PATTERN.test("Mozilla/5.0 (compatible; Googlebot/2.1)")).toBe(true);
     expect(BOT_USER_AGENT_PATTERN.test("HeadlessChrome/120")).toBe(true);
@@ -131,7 +141,12 @@ describe("monthly report data and mail", () => {
     expect(data.previousLabel).toBe("Ekim 2026");
     expect(data.sales).toEqual({ orders: 12, revenue: 3600, averageOrder: 300 });
     expect(data.previousSales.orders).toBe(10);
-    expect(data.customers).toEqual({ newUsers: 4, previousNewUsers: 2 });
+    expect(data.customers).toEqual({
+      newUsers: 4,
+      previousNewUsers: 2,
+      firstTimeBuyers: 7,
+      previousFirstTimeBuyers: 5,
+    });
     expect(data.visits.sessions).toBe(800);
     expect(data.topProductPages).toEqual([
       { path: "/product/seffaf-kilif", name: "Şeffaf Kılıf", views: 120 },
@@ -149,6 +164,8 @@ describe("monthly report data and mail", () => {
     expect(mail.html).toContain("+%20"); // orders 10 -> 12
     expect(mail.html).toContain("-%10"); // revenue 4000 -> 3600
     expect(mail.html).toContain("/product/eski-urun");
+    expect(mail.html).toContain("İlk kez alışveriş yapan müşteri");
+    expect(mail.html).toContain("+%40"); // first-time buyers 5 -> 7
     expect(mail.html).not.toContain("Google arama");
     expect(mail.html).not.toMatch(/Berkay/i);
 

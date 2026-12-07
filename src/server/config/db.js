@@ -31,6 +31,9 @@ const HEALTH_PING_TIMEOUT_MS = 3_000;
 // One alert when the driver drops the connection this many times in the window.
 const DISCONNECT_ALERT_THRESHOLD = 3;
 const DISCONNECT_ALERT_WINDOW_MS = 10 * 60 * 1000;
+// One alert when a single disconnect is not followed by a reconnect in time
+// (a long outage fires "disconnected" only once).
+export const STILL_DOWN_ALERT_MS = 2 * 60 * 1000;
 
 const READY_STATE_NAMES = {
   0: "disconnected",
@@ -45,7 +48,32 @@ const globalMongoState =
     promise: null,
     eventsAttached: false,
     everConnected: false,
+    downTimer: null,
   });
+
+function clearDownTimer() {
+  if (globalMongoState.downTimer) {
+    clearTimeout(globalMongoState.downTimer);
+    globalMongoState.downTimer = null;
+  }
+}
+
+function startDownTimer() {
+  if (globalMongoState.downTimer) return;
+  const timer = setTimeout(() => {
+    globalMongoState.downTimer = null;
+    if (mongoose.connection.readyState === 1) return;
+    void notifyAlert({
+      level: "critical",
+      title: "Veritabanı bağlantısı geri gelmedi",
+      details: `Bağlantı koptuktan sonra ${Math.round(STILL_DOWN_ALERT_MS / 60000)} dakikadır yeniden kurulamadı.`,
+      dedupeKey: "mongo:down",
+    });
+  }, STILL_DOWN_ALERT_MS);
+  // Never keep the process alive just for this alert.
+  timer.unref?.();
+  globalMongoState.downTimer = timer;
+}
 
 function readyStateName(state) {
   return READY_STATE_NAMES[state] || "unknown";
@@ -62,6 +90,7 @@ function attachConnectionEventHandlers() {
   const conn = mongoose.connection;
 
   conn.on("connected", () => {
+    clearDownTimer();
     logger.info({ event: "mongo.connected" }, "Mongo connected");
   });
 
@@ -72,6 +101,7 @@ function attachConnectionEventHandlers() {
       { event: "mongo.disconnected" },
       "Mongo disconnected; driver will reconnect automatically"
     );
+    startDownTimer();
     if (
       recordAlertBurst("mongo:disconnected", {
         threshold: DISCONNECT_ALERT_THRESHOLD,
@@ -88,6 +118,7 @@ function attachConnectionEventHandlers() {
   });
 
   conn.on("reconnected", () => {
+    clearDownTimer();
     logger.info({ event: "mongo.reconnected" }, "Mongo reconnected");
   });
 

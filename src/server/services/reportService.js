@@ -119,6 +119,26 @@ export function topProductsPipeline(range) {
   ];
 }
 
+/**
+ * Customers (registered or guest, by order e-mail) whose first paid order
+ * falls in the range. Only orders before range.end are looked at.
+ */
+export function firstTimeCustomersPipeline({ start, end }) {
+  return [
+    {
+      $match: {
+        status: { $in: [...PAID_ORDER_STATUSES] },
+        total: { $gte: MIN_ORDER_TOTAL },
+        createdAt: { $lt: end },
+        "customer.email": { $nin: ["", null] },
+      },
+    },
+    { $group: { _id: { $toLower: { $trim: { input: "$customer.email" } } }, firstOrderAt: { $min: "$createdAt" } } },
+    { $match: { firstOrderAt: { $gte: start } } },
+    { $count: "customers" },
+  ];
+}
+
 function humanVisitMatch({ start, end }) {
   return {
     createdAt: { $gte: start, $lt: end },
@@ -213,8 +233,18 @@ export async function buildMonthlyReportData(period, { models = DEFAULT_MODELS, 
   const range = periodRange(period);
   const prevRange = periodRange(previous);
 
-  const [salesRows, prevSalesRows, productRows, newUsers, prevNewUsers, visitRows, prevVisitRows, pageRows] =
-    await Promise.all([
+  const [
+    salesRows,
+    prevSalesRows,
+    productRows,
+    newUsers,
+    prevNewUsers,
+    visitRows,
+    prevVisitRows,
+    pageRows,
+    firstTimeRows,
+    prevFirstTimeRows,
+  ] = await Promise.all([
       models.Order.aggregate(salesPipeline(range)),
       models.Order.aggregate(salesPipeline(prevRange)),
       models.Order.aggregate(topProductsPipeline(range)),
@@ -223,6 +253,8 @@ export async function buildMonthlyReportData(period, { models = DEFAULT_MODELS, 
       models.VisitEvent.aggregate(visitsPipeline(range)),
       models.VisitEvent.aggregate(visitsPipeline(prevRange)),
       models.VisitEvent.aggregate(topProductPagesPipeline(range)),
+      models.Order.aggregate(firstTimeCustomersPipeline(range)),
+      models.Order.aggregate(firstTimeCustomersPipeline(prevRange)),
     ]);
 
   let names = new Map();
@@ -243,7 +275,12 @@ export async function buildMonthlyReportData(period, { models = DEFAULT_MODELS, 
       quantity: Number(row.quantity) || 0,
       revenue: Number(row.revenue) || 0,
     })),
-    customers: { newUsers: Number(newUsers) || 0, previousNewUsers: Number(prevNewUsers) || 0 },
+    customers: {
+      newUsers: Number(newUsers) || 0,
+      previousNewUsers: Number(prevNewUsers) || 0,
+      firstTimeBuyers: Number(firstTimeRows?.[0]?.customers) || 0,
+      previousFirstTimeBuyers: Number(prevFirstTimeRows?.[0]?.customers) || 0,
+    },
     visits: visitsFromRows(visitRows),
     previousVisits: visitsFromRows(prevVisitRows),
     topProductPages: (pageRows || []).map((row) => {

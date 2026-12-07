@@ -532,8 +532,14 @@ export async function sendOrderCustomerEmail({ order, user }) {
     heading: "Siparişiniz başarıyla alındı",
     intro:
       "Siparişinizi teslim aldık. Hazırlık ve sevkiyat sürecinde önemli güncellemeleri sizinle paylaşacağız.",
-    bodyHtml,
-    footerNote: `${legalNote ? `${escapeHtml(legalNote)}<br />` : ""}Bu e-posta otomatik olarak oluşturulmuştur. Siparişinizle ilgili desteğe ihtiyaç duyarsanız bize resmi iletişim kanallarımızdan ulaşabilirsiniz.`,
+    bodyHtml: legalNote
+      ? `${bodyHtml}
+    <div style="margin-top:22px;padding:16px;border:1px solid #bae6fd;border-radius:16px;background:${BRAND_SURFACE}">
+      <div style="font-size:13px;font-weight:700;color:${BRAND_COLOR};margin-bottom:6px">Sözleşme belgeleriniz</div>
+      <div style="font-size:14px;line-height:1.7;color:#334155">${escapeHtml(legalNote)}</div>
+    </div>`
+      : bodyHtml,
+    footerNote: `Bu e-posta otomatik olarak oluşturulmuştur. Siparişinizle ilgili desteğe ihtiyaç duyarsanız bize resmi iletişim kanallarımızdan ulaşabilirsiniz.`,
   });
 
   const text = [

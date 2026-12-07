@@ -64,6 +64,7 @@ describe("order legal attachments", () => {
     expect(mail.attachments).toHaveLength(2);
     expect(mail.text).toContain("ekinde yer almaktadır");
     expect(mail.html).toContain("ekinde yer almaktadır");
+    expect(mail.html).toContain("Sözleşme belgeleriniz");
   });
 
   it("keeps sendEmail backward compatible without attachments", async () => {

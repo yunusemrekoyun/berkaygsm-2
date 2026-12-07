@@ -109,6 +109,37 @@ describe("connectDB", () => {
     expect(mocks.notifyAlert.mock.calls[0][0].dedupeKey).toBe("mongo:disconnect-storm");
   });
 
+  it("alerts once when the connection stays down after a disconnect", async () => {
+    vi.useFakeTimers();
+    try {
+      connectSucceeds();
+      const { connectDB, STILL_DOWN_ALERT_MS } = await loadDb();
+      await connectDB();
+
+      // Reconnects in time: no alert.
+      mocks.connection.readyState = 0;
+      mocks.handlers.disconnected();
+      vi.advanceTimersByTime(STILL_DOWN_ALERT_MS / 2);
+      mocks.connection.readyState = 1;
+      mocks.handlers.reconnected();
+      vi.advanceTimersByTime(STILL_DOWN_ALERT_MS);
+      expect(mocks.notifyAlert).not.toHaveBeenCalled();
+
+      // Stays down: one alert.
+      mocks.connection.readyState = 0;
+      mocks.handlers.disconnected();
+      mocks.handlers.disconnected();
+      vi.advanceTimersByTime(STILL_DOWN_ALERT_MS + 1);
+      expect(mocks.notifyAlert).toHaveBeenCalledTimes(1);
+      expect(mocks.notifyAlert.mock.calls[0][0]).toMatchObject({
+        level: "critical",
+        dedupeKey: "mongo:down",
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("connects exactly once with explicit options, even under concurrent calls", async () => {
     connectSucceeds();
     const { connectDB, MONGO_CONNECT_OPTIONS } = await loadDb();

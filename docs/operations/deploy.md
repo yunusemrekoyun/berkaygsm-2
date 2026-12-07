@@ -61,6 +61,11 @@ npm run deploy -- --status
     alert mails.
   - `ALERT_MAX_PER_HOUR` (default 20): cap on app alerts per hour; the same
     alert is sent at most once per 10 minutes.
+  - `ALERT_EMAIL_MAX_PER_HOUR` (default 6) and `ALERT_EMAIL_MAX_PER_DAY`
+    (default 40): stricter caps for alert e-mails only. They go through the
+    shop's Gmail account, which also sends order mails (plain Gmail allows
+    about 500 mails a day), so an error storm must not use up that quota.
+    Alerts over the cap are logged and counted in the next alert mail.
   - `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID`: optional second alert channel.
   - `APP_ENV_NAME`: optional tag in alert subjects (for example `staging`).
   - `REPORT_EMAIL_CC`: copy of the monthly report (it goes to
@@ -79,7 +84,8 @@ Three layers, all mailing `ALERT_EMAIL`:
 1. **App alerts** (`src/server/services/alertService.js`): unhandled server
    errors and 5xx responses (including failed payment starts), payments parked
    for manual review and orphan payments, database connect failures and
-   repeated disconnects (3 in 10 minutes), a failed monthly report. Code that
+   repeated disconnects (3 in 10 minutes) or no reconnect within 2 minutes,
+   a failed monthly report. Code that
    calls outside services reports failures with `notifyIntegrationFailure`
    (MNG, SMS). A broken SMTP account cannot mail about itself: `sendEmail`
    logs `Mail send failed`, and the host monitor watches for that line.
@@ -104,9 +110,22 @@ Three layers, all mailing `ALERT_EMAIL`:
    `https://www.ceplife.com/api/health` looking for `"ok":true`, alerting the
    same address.
 
-nginx access logs use the `ceplife_timed` format
+Cases where the app alert alone is not enough:
+
+- A crash (uncaught exception) ends the process before the app's alert mail
+  can go out. It is reported by the host monitor's "Uygulama yeniden başladı"
+  mail when the container restarts.
+- A database that goes down and stays down fires only one disconnect event.
+  The app sends "Veritabanı bağlantısı geri gelmedi" after 2 minutes without
+  a reconnect, and `/api/health` fails, which the host monitor reports after
+  2 runs.
+
+nginx access logs of the shop vhost go to `/var/log/nginx/ceplife.access.log`
+(media: `media.ceplife.access.log`) in the `ceplife_timed` format
 (`ops/nginx/ceplife-log-format.conf`, installed in `/etc/nginx/conf.d/`):
-host, total time (`rt=`) and time spent in the app (`urt=`).
+the standard combined format followed by `host=`, total time (`rt=`) and time
+spent in the app (`urt=`). The default logrotate rule (`/var/log/nginx/*.log`)
+covers both files.
 
 ## One-time server setup
 

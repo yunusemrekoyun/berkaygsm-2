@@ -75,6 +75,11 @@ export function buildMonthlyReportEmail(report) {
         metricRow("Ciro", formatMoney(sales.revenue), formatChange(sales.revenue, previousSales.revenue)),
         metricRow("Ortalama sepet", formatMoney(sales.averageOrder), formatChange(sales.averageOrder, previousSales.averageOrder)),
         metricRow("Yeni üye", formatCount(customers.newUsers), formatChange(customers.newUsers, customers.previousNewUsers)),
+        metricRow(
+          "İlk kez alışveriş yapan müşteri",
+          formatCount(customers.firstTimeBuyers || 0),
+          formatChange(customers.firstTimeBuyers || 0, customers.previousFirstTimeBuyers || 0)
+        ),
         metricRow("Site ziyareti", formatCount(visits.sessions), formatChange(visits.sessions, previousVisits.sessions)),
         metricRow("Tekil ziyaretçi", formatCount(visits.visitors), formatChange(visits.visitors, previousVisits.visitors)),
       ].join("")
@@ -150,6 +155,7 @@ export function buildMonthlyReportEmail(report) {
     `Ödenen sipariş: ${formatCount(sales.orders)} (${previousLabel}: ${formatCount(previousSales.orders)})`,
     `Ciro: ${formatMoney(sales.revenue)} (${previousLabel}: ${formatMoney(previousSales.revenue)})`,
     `Yeni üye: ${formatCount(customers.newUsers)}`,
+    `İlk kez alışveriş yapan müşteri (üye ve misafir): ${formatCount(customers.firstTimeBuyers || 0)}`,
     `Site ziyareti: ${formatCount(visits.sessions)}, tekil ziyaretçi: ${formatCount(visits.visitors)}`,
     "",
     "En çok satan ürünler:",

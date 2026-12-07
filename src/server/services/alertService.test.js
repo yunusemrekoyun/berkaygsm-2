@@ -76,6 +76,52 @@ describe("alertService", () => {
     expect(results).toEqual([true, true, true, false, false]);
   });
 
+  it("caps alert e-mails per hour separately and reports skipped ones later", async () => {
+    const d = deps({ env: { ...env, ALERT_MAX_PER_HOUR: "100", ALERT_EMAIL_MAX_PER_HOUR: "2" } });
+    const results = [];
+    for (let i = 0; i < 4; i += 1) {
+      results.push(await notifyAlert({ title: "t", dedupeKey: `e${i}` }, { ...d, now: 10_000 + i }));
+    }
+    expect(results).toEqual([true, true, false, false]);
+    expect(d.sendEmailImpl).toHaveBeenCalledTimes(2);
+
+    // An hour later the budget is free again and the skipped alerts are counted.
+    await expect(
+      notifyAlert({ title: "t", dedupeKey: "e-late" }, { ...d, now: 10_000 + 61 * 60_000 })
+    ).resolves.toBe(true);
+    expect(d.sendEmailImpl.mock.calls[2][0].text).toMatch(/2 benzer uyarı bastırıldı/);
+  });
+
+  it("caps alert e-mails per day while telegram keeps working", async () => {
+    const d = deps({
+      env: {
+        ...env,
+        ...telegramEnv,
+        ALERT_MAX_PER_HOUR: "100",
+        ALERT_EMAIL_MAX_PER_HOUR: "100",
+        ALERT_EMAIL_MAX_PER_DAY: "3",
+      },
+    });
+    // One alert every 2 hours: never hits the hourly cap, only the daily one.
+    for (let i = 0; i < 5; i += 1) {
+      await notifyAlert({ title: "t", dedupeKey: `d${i}` }, { ...d, now: 1_000_000 + i * 2 * 3_600_000 });
+    }
+    expect(d.sendEmailImpl).toHaveBeenCalledTimes(3);
+    expect(d.fetchImpl).toHaveBeenCalledTimes(5);
+
+    // 24h after the first mail one slot frees up.
+    await notifyAlert({ title: "t", dedupeKey: "d-next" }, { ...d, now: 1_000_000 + 24 * 3_600_000 + 1 });
+    expect(d.sendEmailImpl).toHaveBeenCalledTimes(4);
+  });
+
+  it("uses default e-mail caps of 6 per hour", async () => {
+    const d = deps({ env: { ALERT_EMAIL: "dev@example.com" } });
+    for (let i = 0; i < 10; i += 1) {
+      await notifyAlert({ title: "t", dedupeKey: `h${i}` }, { ...d, now: 50_000 + i });
+    }
+    expect(d.sendEmailImpl).toHaveBeenCalledTimes(6);
+  });
+
   it("never throws when every transport fails", async () => {
     const d = deps({
       env: { ...env, ...telegramEnv },

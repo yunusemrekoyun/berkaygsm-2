@@ -16,7 +16,12 @@ import { buildAlertEmail, formatAlertDetails, alertLevelLabel } from "./mail/ale
 
 const DEDUPE_WINDOW_MS = 10 * 60 * 1000;
 const HOURLY_WINDOW_MS = 60 * 60 * 1000;
+const DAILY_WINDOW_MS = 24 * 60 * 60 * 1000;
 const DEFAULT_MAX_PER_HOUR = 20;
+// E-mail shares the shop's SMTP quota with order mails (plain Gmail allows
+// about 500 a day), so it gets its own, much stricter budget.
+const DEFAULT_MAX_EMAIL_PER_HOUR = 6;
+const DEFAULT_MAX_EMAIL_PER_DAY = 40;
 const REQUEST_TIMEOUT_MS = 5000;
 const MAX_TELEGRAM_LENGTH = 3500; // Telegram limit is 4096
 
@@ -27,18 +32,28 @@ const state =
     sentTimestamps: [],
     suppressedSinceLast: 0,
     bursts: new Map(),
+    emailSentTimestamps: [],
+    emailSkipped: 0,
   });
 if (!state.bursts) state.bursts = new Map();
+if (!state.emailSentTimestamps) state.emailSentTimestamps = [];
+if (!Number.isFinite(state.emailSkipped)) state.emailSkipped = 0;
+
+function positiveNumber(value, fallback) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 0 ? n : fallback;
+}
 
 function getConfig(env = process.env) {
   const alertEmail = String(env.ALERT_EMAIL || "").trim();
   const token = String(env.TELEGRAM_BOT_TOKEN || "").trim();
   const chatId = String(env.TELEGRAM_CHAT_ID || "").trim();
-  const maxPerHour = Number(env.ALERT_MAX_PER_HOUR || DEFAULT_MAX_PER_HOUR);
   return {
     alertEmail,
     telegram: token && chatId ? { token, chatId } : null,
-    maxPerHour: Number.isFinite(maxPerHour) && maxPerHour > 0 ? maxPerHour : DEFAULT_MAX_PER_HOUR,
+    maxPerHour: positiveNumber(env.ALERT_MAX_PER_HOUR, DEFAULT_MAX_PER_HOUR),
+    maxEmailPerHour: positiveNumber(env.ALERT_EMAIL_MAX_PER_HOUR, DEFAULT_MAX_EMAIL_PER_HOUR),
+    maxEmailPerDay: positiveNumber(env.ALERT_EMAIL_MAX_PER_DAY, DEFAULT_MAX_EMAIL_PER_DAY),
     environment: String(env.APP_ENV_NAME || "").trim(),
   };
 }
@@ -101,11 +116,36 @@ export function resetAlertState() {
   state.sentTimestamps = [];
   state.suppressedSinceLast = 0;
   state.bursts.clear();
+  state.emailSentTimestamps = [];
+  state.emailSkipped = 0;
+}
+
+/**
+ * Reserves one slot in the e-mail budget (per hour and per day). Returns
+ * false when either limit is reached; the alert is then counted as skipped
+ * and reported in the next e-mail that does go out.
+ */
+function takeEmailBudget(config, now) {
+  state.emailSentTimestamps = state.emailSentTimestamps.filter((ts) => now - ts < DAILY_WINDOW_MS);
+  const lastHour = state.emailSentTimestamps.filter((ts) => now - ts < HOURLY_WINDOW_MS).length;
+  if (lastHour >= config.maxEmailPerHour || state.emailSentTimestamps.length >= config.maxEmailPerDay) {
+    return false;
+  }
+  state.emailSentTimestamps.push(now);
+  return true;
 }
 
 async function sendViaEmail(config, alert, { sendEmailImpl, mailConfigured }) {
   if (!config.alertEmail || !mailConfigured) return false;
-  const mail = buildAlertEmail({ ...alert, environment: config.environment });
+  const now = Number.isFinite(alert.now) ? alert.now : Date.now();
+  if (!takeEmailBudget(config, now)) {
+    state.emailSkipped += 1 + (alert.suppressed || 0);
+    logger.warn({ alertTitle: alert.title }, "alert: e-mail budget reached, alert not mailed");
+    return false;
+  }
+  const suppressed = (alert.suppressed || 0) + state.emailSkipped;
+  state.emailSkipped = 0;
+  const mail = buildAlertEmail({ ...alert, suppressed, environment: config.environment });
   const result = await sendEmailImpl({ to: config.alertEmail, ...mail });
   return Boolean(result?.ok);
 }
