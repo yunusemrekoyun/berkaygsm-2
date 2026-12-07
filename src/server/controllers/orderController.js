@@ -1,81 +1,47 @@
-import Order from "../models/Order.js";
-import { runInMongoTransaction } from "../db/transaction.js";
-import {
-  consumeCouponAfterSuccess,
-  restoreCouponAfterReversal,
-} from "../utils/couponEngine.js";
+/**
+ * Order HTTP handlers (customer, public tracking and admin status changes).
+ * The order logic lives in src/server/services/order/; this module also
+ * re-exports the pieces other modules (Paynet flow, tests) import from here.
+ */
 import { findLatestPrintJobForOrder } from "../services/printJobService.js";
-import {
-  sendOrderShippedEmail,
-} from "../services/emailService.js";
-import { sendOrderCancelledEmail } from "../services/mail/orderStatus.js";
-import {
-  ensureShipmentCreated,
-  markShipmentManual,
-  sendOnce,
-} from "../services/orderShipmentService.js";
-import { getTransitionError } from "../../utils/orderStatusTransitions.js";
 import { logger } from "../utils/logger.js";
 import {
-  buildOrderCouponContext,
-  buildOrderStockUsageEntries,
-  deriveOrderAccountingState,
-  pickAccountingStockUsageSnapshot,
-  shouldOrderHaveAccountingEffects,
-} from "../utils/orderAccounting.js";
+  shapeCustomerOrder,
+  shapeOrder,
+  shapePublicOrder,
+} from "../services/order/orderShaping.js";
 import {
+  findAdminOrder,
+  findCustomerOrder,
+  findPublicTrackOrder,
+  listCustomerOrders,
+} from "../services/order/orderQueries.js";
+import { changeOrderStatus } from "../services/order/orderStatusService.js";
+
+export { runInMongoTransaction } from "../db/transaction.js";
+export {
   PAYMENT_CURRENCY,
-  fail,
   normalizeCode,
   roundCurrency,
 } from "../services/order/orderCommon.js";
-import {
+export {
   matchesPublicTrackingEmail,
   normalizePublicOrderNumber,
   shapeCustomerOrder,
   shapeOrder,
   shapePublicOrder,
 } from "../services/order/orderShaping.js";
-import { summarizeOrderItems } from "../services/order/orderCartInput.js";
-import {
-  applyOrderStockAccounting,
+export { summarizeOrderItems } from "../services/order/orderCartInput.js";
+export {
   buildPreparedStockUsageEntries,
   buildReservedStockEntryMap,
   deductStockEntriesBestEffort,
   releaseReservedStock,
   reservePreparedStock,
-  restoreStockUsageSnapshot,
   validateCombinedTrackedStock,
 } from "../services/order/orderStockAccounting.js";
-import { buildOrderPreparation } from "../services/order/orderPreparation.js";
-import {
-  finalizeOrder,
-  syncOrderPrintJobsSafely,
-} from "../services/order/orderFinalization.js";
-import {
-  findAdminOrder,
-  findCustomerOrder,
-  findOrderByIdOrNumber,
-  findPublicTrackOrder,
-  listCustomerOrders,
-} from "../services/order/orderQueries.js";
-
-function toBoolean(value) {
-  if (value === undefined) return undefined;
-  if (typeof value === "boolean") return value;
-  if (typeof value === "string") return value.toLowerCase() === "true";
-  return Boolean(value);
-}
-
-function setOrderAccounting(order, values = {}) {
-  if (!order || typeof order !== "object") return;
-  order.accounting = {
-    ...(order.accounting && typeof order.accounting === "object"
-      ? order.accounting.toObject?.() || order.accounting
-      : {}),
-    ...values,
-  };
-}
+export { buildOrderPreparation } from "../services/order/orderPreparation.js";
+export { finalizeOrder } from "../services/order/orderFinalization.js";
 
 /**
  * POST /api/orders
@@ -108,27 +74,6 @@ export async function createOrder(req, res) {
     res.status(500).json({ message: err.message || "Sipariş oluşturulamadı" });
   }
 }
-
-export {
-  buildOrderPreparation,
-  buildPreparedStockUsageEntries,
-  buildReservedStockEntryMap,
-  deductStockEntriesBestEffort,
-  finalizeOrder,
-  validateCombinedTrackedStock,
-  reservePreparedStock,
-  releaseReservedStock,
-  shapeOrder,
-  summarizeOrderItems,
-  matchesPublicTrackingEmail,
-  shapeCustomerOrder,
-  shapePublicOrder,
-  normalizePublicOrderNumber,
-  normalizeCode,
-  roundCurrency,
-  PAYMENT_CURRENCY,
-  runInMongoTransaction,
-};
 
 /** GET /api/orders/mine  */
 export async function myOrders(req, res) {
@@ -184,312 +129,19 @@ export async function adminGetOrder(req, res) {
   }
 }
 
-/**
- * Throws unless `order` may move to `nextStatus`. `expectedStatus` is the
- * status the admin saw; a mismatch means someone else changed it meanwhile.
- */
-function assertStatusChange(order, nextStatus, expectedStatus) {
-  const current = String(order?.status || "").toLowerCase();
-  if (expectedStatus !== undefined && expectedStatus !== null && expectedStatus !== "") {
-    if (String(expectedStatus).toLowerCase() !== current) {
-      fail(409, "Sipariş durumu bu arada değişmiş. Listeyi yenileyip tekrar deneyin.", {
-        code: "STATUS_CHANGED",
-      });
-    }
-  }
-  const transitionError = getTransitionError(current, nextStatus);
-  if (transitionError) {
-    fail(409, transitionError, { code: "INVALID_TRANSITION" });
-  }
-}
-
-async function loadAdminOrderPayload(orderId) {
-  const order = await Order.findById(orderId).populate(
-    "user",
-    "firstName lastName email phone"
-  );
-  if (!order) return null;
-  const printJob = await findLatestPrintJobForOrder(order._id);
-  return shapeOrder(order, printJob);
-}
-
-/**
- * Before an order becomes "shipped" it needs an MNG shipment (or the admin's
- * explicit "shipped without MNG" choice). Returns an error payload when the
- * shipment could not be created; the order status is then left unchanged.
- */
-async function prepareShipmentForStatusChange(order, shipmentMode) {
-  const result =
-    shipmentMode === "manual"
-      ? await markShipmentManual(order)
-      : await ensureShipmentCreated(order);
-  if (result.ok) return null;
-  const pending = result.status === 409;
-  return {
-    status: pending ? 409 : 422,
-    body: {
-      message: pending
-        ? result.error
-        : `Kargo kaydı oluşturulamadı, sipariş durumu değiştirilmedi. ${result.error}`,
-      code: pending ? "SHIPMENT_PENDING" : "SHIPMENT_FAILED",
-      order: await loadAdminOrderPayload(order._id),
-    },
-  };
-}
-
-/** Customer e-mails after a committed status change; each is sent once. */
-async function sendStatusChangeNotifications(order, { previousStatus }) {
-  const status = String(order.status || "").toLowerCase();
-  if (status === previousStatus) return;
-  const user = order.user && typeof order.user === "object" ? order.user : null;
-
-  if (status === "shipped") {
-    if (!order.tracking?.shippedAt) {
-      await Order.updateOne(
-        { _id: order._id },
-        { $set: { "tracking.shippedAt": new Date() } }
-      );
-    }
-    await sendOnce(order, "shippedAt", () =>
-      sendOrderShippedEmail({
-        order,
-        user,
-        barcode: order.tracking?.barcode,
-        trackingUrl: order.tracking?.trackingUrl,
-        manual: order.shipment?.manual === true,
-      })
-    );
-  }
-
-  if (status === "cancelled") {
-    await sendOnce(order, "cancelledAt", () => sendOrderCancelledEmail({ order, user }));
-  }
-}
-
 /** Admin: PATCH /api/orders/:id/status */
 export async function updateOrderStatus(req, res) {
   try {
-    const {
-      status,
-      paymentMethod,
-      paymentTxnId,
-      markPaid,
-      fromStatus,
-      shipmentMode,
-    } = req.body || {};
-    const nextStatusRaw =
-      status !== undefined ? String(status).toLowerCase() : undefined;
-
-    if (nextStatusRaw !== undefined) {
-      const current = await findOrderByIdOrNumber(req.params.id);
-      if (!current) {
-        fail(404, "Sipariş bulunamadı");
-      }
-      assertStatusChange(current, nextStatusRaw, fromStatus);
-      if (nextStatusRaw === "shipped") {
-        const shipmentError = await prepareShipmentForStatusChange(current, shipmentMode);
-        if (shipmentError) {
-          return res.status(shipmentError.status).json(shipmentError.body);
-        }
-      }
+    const result = await changeOrderStatus(req.params.id, req.body || {});
+    if (result.shipmentError) {
+      return res
+        .status(result.shipmentError.status)
+        .json(result.shipmentError.body);
     }
-
-    const updateResult = await runInMongoTransaction(async (session, tx) => {
-      const order = await findOrderByIdOrNumber(req.params.id, session);
-      if (!order) {
-        fail(404, "Sipariş bulunamadı");
-      }
-
-      const rollbackSteps = [];
-      const accountingState = deriveOrderAccountingState(order);
-      const previousStatus = String(order.status || "").toLowerCase();
-
-      if (nextStatusRaw !== undefined) {
-        // Re-checked on the fresh copy: a parallel request may have won.
-        assertStatusChange(order, nextStatusRaw, fromStatus);
-        if (nextStatusRaw === "shipped" && order.shipment?.status !== "created") {
-          fail(409, "Kargo kaydı bulunamadı. Lütfen tekrar deneyin.", {
-            code: "SHIPMENT_MISSING",
-          });
-        }
-        order.status = nextStatusRaw;
-      }
-
-      if (paymentMethod !== undefined) {
-        order.payment.method = String(paymentMethod) || "online";
-      }
-
-      if (paymentTxnId !== undefined) {
-        order.payment.txnId = String(paymentTxnId);
-      }
-
-      const markPaidBool = toBoolean(markPaid);
-
-      if (markPaidBool === true || nextStatusRaw === "paid") {
-        order.payment.paidAt = order.payment.paidAt || new Date();
-        order.payment.status = "success";
-      }
-      if (markPaidBool === false) {
-        order.payment.paidAt = null;
-        order.payment.status = "pending";
-      }
-
-      const nextShouldApplyAccounting = shouldOrderHaveAccountingEffects(order);
-      const stockEntries = buildOrderStockUsageEntries(order);
-      const existingAccountingStockUsage = Array.isArray(order.accounting?.stockUsage)
-        ? order.accounting.stockUsage
-        : [];
-      const couponContext = buildOrderCouponContext(order);
-      const orderUserId = order.user?._id?.toString?.() || order.user?.toString?.() || order.user;
-
-      let nextStockApplied = accountingState.stockApplied;
-      let nextCouponConsumed = accountingState.couponConsumed;
-      let nextAccountingStockUsage = pickAccountingStockUsageSnapshot({
-        existingUsage: existingAccountingStockUsage,
-        fallbackUsage: stockEntries,
-      });
-
-      const registerRollback = (callback) => {
-        if (tx?.atomic === false && typeof callback === "function") {
-          rollbackSteps.push(callback);
-        }
-      };
-
-      try {
-        if (nextShouldApplyAccounting && !accountingState.stockApplied) {
-          const stockResult = await applyOrderStockAccounting(order, {
-            session,
-            stockEntries,
-          });
-          nextStockApplied = stockResult.applied;
-          nextAccountingStockUsage = pickAccountingStockUsageSnapshot({
-            existingUsage: existingAccountingStockUsage,
-            appliedUsage: stockResult.stockEntries,
-            fallbackUsage: stockEntries,
-          });
-          registerRollback(async () => {
-            if (stockResult.stockEntries.length) {
-              await restoreStockUsageSnapshot(stockResult.stockEntries);
-            }
-          });
-        }
-
-        if (!nextShouldApplyAccounting && accountingState.stockApplied) {
-          await restoreStockUsageSnapshot(stockEntries, session);
-          nextStockApplied = false;
-          nextAccountingStockUsage = pickAccountingStockUsageSnapshot({
-            existingUsage: existingAccountingStockUsage,
-            fallbackUsage: stockEntries,
-          });
-          registerRollback(async () => {
-            if (stockEntries.length) {
-              await applyOrderStockAccounting(order, { stockEntries });
-            }
-          });
-        }
-
-        if (
-          nextShouldApplyAccounting &&
-          couponContext?.couponId &&
-          !accountingState.couponConsumed
-        ) {
-          await consumeCouponAfterSuccess({
-            userId: orderUserId,
-            couponContext,
-            orderId: order._id,
-            session,
-          });
-          nextCouponConsumed = true;
-          registerRollback(async () => {
-            await restoreCouponAfterReversal({
-              userId: orderUserId,
-              couponContext,
-            });
-          });
-        }
-
-        if (
-          !nextShouldApplyAccounting &&
-          couponContext?.couponId &&
-          accountingState.couponConsumed
-        ) {
-          await restoreCouponAfterReversal({
-            userId: orderUserId,
-            couponContext,
-            session,
-          });
-          nextCouponConsumed = false;
-          registerRollback(async () => {
-            await consumeCouponAfterSuccess({
-              userId: orderUserId,
-              couponContext,
-              orderId: order._id,
-            });
-          });
-        }
-
-        setOrderAccounting(order, {
-          stockApplied: nextStockApplied,
-          couponConsumed: nextCouponConsumed,
-          stockUsage: nextAccountingStockUsage,
-          accountedAt: nextShouldApplyAccounting
-            ? accountingState.accountedAt || order.payment?.paidAt || new Date()
-            : accountingState.accountedAt || null,
-          revertedAt:
-            !nextShouldApplyAccounting &&
-            (accountingState.stockApplied || accountingState.couponConsumed)
-              ? new Date()
-              : order.accounting?.revertedAt || null,
-        });
-
-        if (session) {
-          order.$session(session);
-        }
-        await order.save();
-      } catch (error) {
-        if (tx?.atomic === false) {
-          for (let index = rollbackSteps.length - 1; index >= 0; index -= 1) {
-            try {
-              await rollbackSteps[index]();
-            } catch (rollbackError) {
-              logger.error(
-                {
-                  orderId: order._id?.toString?.() || "",
-                  err: rollbackError?.message || String(rollbackError),
-                },
-                "order status: rollback of side effects failed"
-              );
-            }
-          }
-        }
-        throw error;
-      }
-
-      await syncOrderPrintJobsSafely(order, { session });
-      return {
-        orderId: order._id?.toString?.() || "",
-        previousStatus,
-      };
-    });
-
-    const order = await Order.findById(updateResult?.orderId || "").populate(
-      "user",
-      "firstName lastName email phone"
-    );
-    if (!order) return res.status(404).json({ message: "Sipariş bulunamadı" });
-
-    try {
-      await sendStatusChangeNotifications(order, {
-        previousStatus: updateResult.previousStatus,
-      });
-    } catch (notifyError) {
-      logger.error(
-        { orderId: order._id?.toString?.(), err: notifyError?.message },
-        "order status: customer notification failed"
-      );
+    if (result.notFound) {
+      return res.status(404).json({ message: "Sipariş bulunamadı" });
     }
-
-    res.json({ order: await loadAdminOrderPayload(order._id) });
+    res.json({ order: result.order });
   } catch (error) {
     if (error?.status) {
       const payload = { message: error.message || "Sipariş güncellenemedi" };
