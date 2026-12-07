@@ -16,6 +16,12 @@ import {
   OFFICIAL_SUPPORT_EMAIL,
 } from "../../config/siteContact.js";
 import { formatPaymentMethodLabel } from "../../utils/paymentLabels.js";
+import LegalDocumentModal from "../legal/LegalDocumentModal.jsx";
+import {
+  LEGAL_DOCUMENT_KEYS,
+  buildLegalDocument,
+  legalContextFromOrder,
+} from "../../server/legal/documents.js";
 
 const ORDER_STATUS_META = {
   pending: {
@@ -150,6 +156,16 @@ export default function CustomerOrderDetailsModal({
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [legalDoc, setLegalDoc] = useState(null);
+
+  const openLegalDocument = (key) => {
+    if (!order) return;
+    setLegalDoc(
+      buildLegalDocument(key, legalContextFromOrder(order), {
+        version: order?.legalConsent?.version,
+      })
+    );
+  };
 
   useEffect(() => {
     if (!orderId) return undefined;
@@ -523,6 +539,26 @@ export default function CustomerOrderDetailsModal({
                           {OFFICIAL_PHONE}
                         </a>
                       </p>
+                      <p className="flex flex-wrap gap-x-4 gap-y-1 pt-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openLegalDocument(LEGAL_DOCUMENT_KEYS.distanceSales)
+                          }
+                          className="text-accent underline"
+                        >
+                          Sözleşmeyi görüntüle
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openLegalDocument(LEGAL_DOCUMENT_KEYS.preInformation)
+                          }
+                          className="text-accent underline"
+                        >
+                          Ön bilgilendirme formu
+                        </button>
+                      </p>
                     </div>
                   </section>
                 </aside>
@@ -531,6 +567,7 @@ export default function CustomerOrderDetailsModal({
           </div>
         </div>
       </div>
+      <LegalDocumentModal document={legalDoc} onClose={() => setLegalDoc(null)} />
     </div>
   );
 }

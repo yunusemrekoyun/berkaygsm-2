@@ -13,6 +13,11 @@ import {
 
 const BRAND_NAME = "CepLife";
 const BRAND_LOGO_SRC = "/ceplife-logo-cropped.png";
+const LEGAL_LINKS = [
+  { to: "/satici-bilgileri", label: "Satıcı Bilgileri" },
+  { to: "/mesafeli-satis-sozlesmesi", label: "Mesafeli Satış Sözleşmesi" },
+  { to: "/on-bilgilendirme-formu", label: "Ön Bilgilendirme Formu" },
+];
 
 export default function Footer() {
   const t = useStaticTranslation();
@@ -84,6 +89,18 @@ export default function Footer() {
           >
             {links.cookiePreferences || "Çerez Tercihleri"}
           </button>
+        </nav>
+
+        {/* Yasal bilgiler */}
+        <nav
+          aria-label="Yasal bilgiler"
+          className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2 pt-5 text-sm text-secondary"
+        >
+          {LEGAL_LINKS.map((link) => (
+            <Link key={link.to} to={link.to} className="hover:text-accent">
+              {link.label}
+            </Link>
+          ))}
         </nav>
 
         {/* Copyright */}
