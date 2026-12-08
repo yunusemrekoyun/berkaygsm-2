@@ -416,6 +416,13 @@ export async function initializePaynetPayment(req, res) {
     const note = String(req.body?.note || "").trim();
     const guestCustomer = normalizeCustomerSnapshot(req.body?.guestCustomer || null);
     const isGuestCheckout = !req.userId;
+    // Guest checkout never sends a token. A Bearer token that did not resolve
+    // to a user (usually expired) must not fall back to guest checkout: a 401
+    // lets the client refresh the session and retry.
+    const sentBearer = /^Bearer\s+\S/i.test(String(req.headers?.authorization || ""));
+    if (isGuestCheckout && sentBearer) {
+      fail(401, "Oturumunuzun süresi doldu, lütfen tekrar deneyin");
+    }
 
     if (isGuestCheckout) {
       if (req.body?.addressId) {

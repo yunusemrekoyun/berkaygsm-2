@@ -196,6 +196,7 @@ async function initialize({
   ip = "203.0.113.7",
   expectedTotal,
   note,
+  headers = {},
 } = {}) {
   const res = makeRes();
   const req = {
@@ -210,7 +211,7 @@ async function initialize({
     },
     userId: null,
     ip,
-    headers: {},
+    headers,
   };
   // Same chain as the route: the body is validated (and stripped) first.
   let passed = false;
@@ -303,6 +304,12 @@ describe("initialize", () => {
 
     const res = await initialize({ identityNumber: "" });
     expect(res.statusCode).toBe(200);
+  });
+
+  it("answers 401 (so the client refreshes) when a sent token did not resolve to a user", async () => {
+    const res = await initialize({ headers: { authorization: "Bearer expired.jwt.token" } });
+    expect(res.statusCode).toBe(401);
+    expect(PaynetSession.all()).toHaveLength(0);
   });
 
   it("caps bursts of payment sessions from one client IP", async () => {
