@@ -54,10 +54,14 @@ restore_into() {
   local file="$1" target="$2"; shift 2
   require_cmd mongorestore
   log "restoring $(basename "$file") -> database '${target}'"
-  mongorestore --config="$uri_conf" --archive="$file" --gzip \
-    --nsInclude="${source_db}.*" \
-    --nsFrom="${source_db}.*" --nsTo="${target}.*" \
-    "$@" 2>&1 | grep -E "document\(s\) restored|error|failed" || true
+  # `|| true` covers grep only: with pipefail the pipeline's status is
+  # mongorestore's, so a failed restore is reported instead of exiting 0.
+  if ! mongorestore --config="$uri_conf" --archive="$file" --gzip \
+      --nsInclude="${source_db}.*" \
+      --nsFrom="${source_db}.*" --nsTo="${target}.*" \
+      "$@" 2>&1 | { grep -iE "document\(s\) restored|error|failed" || true; }; then
+    die "mongorestore FAILED for database '${target}'; it may be partly restored (with --drop, collections may be missing). For the live DB, restore the safety dump just taken in ${BACKUP_DB_DIR}."
+  fi
 }
 
 cmd="${1:-}"; shift || true
