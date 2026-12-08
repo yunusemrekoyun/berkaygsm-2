@@ -17,7 +17,7 @@ export default function AdminStocks() {
 
   async function load() {
     try {
-      const data = await productApi.list({ page, limit: PAGE_SIZE, search: query || undefined });
+      const data = await productApi.list({ page, limit: PAGE_SIZE, search: query || undefined, includeHidden: true });
       const rows = Array.isArray(data?.products) ? data.products : Array.isArray(data) ? data : [];
       setItems(rows);
       setTotal(Number(data?.pagination?.total ?? rows.length));

@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { Plus, Search, X } from "lucide-react";
+import { matchesSearchText } from "../../../utils/searchText.js";
 
 export default function EntityPicker({
   label,
@@ -24,12 +25,9 @@ export default function EntityPicker({
   );
 
   const filtered = useMemo(() => {
-    const lower = query.trim().toLowerCase();
     return options
       .filter((option) => !selectedIds.has(option.id))
-      .filter((option) =>
-        !lower ? true : option.label.toLowerCase().includes(lower)
-      )
+      .filter((option) => matchesSearchText(option.label, query))
       .slice(0, 25);
   }, [options, query, selectedIds]);
 

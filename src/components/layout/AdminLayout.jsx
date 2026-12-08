@@ -26,7 +26,6 @@ import {
   Bell,
   AlertTriangle,
   Loader2,
-  Search,
   Home,
   LogOut,
   Sparkles,
@@ -426,13 +425,6 @@ function TopBar({ breadcrumbs, onMenuToggle, me, onLogout }) {
         </div>
 
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-          <div className="hidden lg:flex items-center gap-2 rounded-full border border-[var(--color-border-admin)] bg-[var(--color-bg-card)] px-3 py-1.5">
-            <Search className="h-4 w-4 text-[var(--color-text-admin-muted)]" />
-            <input
-              placeholder="Yönetim panelinde ara…"
-              className="w-48 border-0 bg-transparent text-sm outline-none placeholder:text-[var(--color-text-admin-muted)]"
-            />
-          </div>
           <AdminNotificationMenu />
           <UserMenu me={me} onLogout={onLogout} />
         </div>

@@ -3,6 +3,7 @@ import AdminModal from "../common/AdminModal";
 import { Plus, Trash2, ChevronDown, Search } from "lucide-react";
 import { DEFAULT_LANG } from "../../../constants/lang.js";
 import AppImage from "../../ui/AppImage.jsx";
+import { matchesSearchText } from "../../../utils/searchText.js";
 
 const currency = new Intl.NumberFormat("tr-TR", {
   style: "currency",
@@ -498,10 +499,8 @@ function ProductCombobox({ value, options, onChange, autoFocus = false }) {
   const selected = options.find((o) => o.id === value) || null;
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return options.slice(0, 60);
     return options
-      .filter((o) => o.label.toLowerCase().includes(q))
+      .filter((o) => matchesSearchText(o.label, query))
       .slice(0, 60);
   }, [query, options]);
 

@@ -143,7 +143,7 @@ function RingStat({
   return (
     <div className="flex items-center gap-4">
       <div
-        className="grid place-items-center rounded-full"
+        className="grid shrink-0 place-items-center rounded-full"
         style={{
           width: size,
           height: size,
@@ -161,7 +161,7 @@ function RingStat({
           <div className="text-lg font-semibold text-primary">{pct}%</div>
         </div>
       </div>
-      <div className="space-y-0.5">
+      <div className="min-w-0 space-y-0.5">
         <div className="text-sm text-text-admin-muted">{label}</div>
         <div className="text-xs text-secondary">{caption}</div>
       </div>
@@ -382,7 +382,7 @@ export default function AdminDashboard() {
             </ResponsiveContainer>
           </ChartShell>
 
-          <div className="mt-4 grid grid-cols-2 gap-2 text-sm text-text-admin-muted">
+          <div className="mt-4 grid grid-cols-1 gap-4 text-sm text-text-admin-muted sm:grid-cols-2 xl:grid-cols-1">
             <RingStat
               value={summary.conversionRate || 0}
               label="Dönüşüm"

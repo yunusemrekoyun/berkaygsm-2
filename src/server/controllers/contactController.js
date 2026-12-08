@@ -15,6 +15,7 @@ import {
 } from "../utils/cloudinaryUpload.js";
 import { resolveMediaFolder } from "../media/config.js";
 import { extractSingleAsset } from "../utils/uploadPayload.js";
+import { buildSearchCondition } from "../utils/searchPattern.js";
 import { sendContactMessageAdminEmail } from "../services/emailService.js";
 import { createAdminNotification } from "../services/adminNotificationService.js";
 import {
@@ -455,16 +456,13 @@ export async function listMessages(req, res) {
     if (status === "new") filter.status = "new";
     else if (status === "resolved") filter.status = "resolved";
 
-    if (search) {
-      const regex = new RegExp(
-        search.slice(0, 100).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
-        "i"
-      );
+    const searchCond = buildSearchCondition(search);
+    if (searchCond) {
       filter.$or = [
-        { name: regex },
-        { email: regex },
-        { subject: regex },
-        { message: regex },
+        { name: searchCond },
+        { email: searchCond },
+        { subject: searchCond },
+        { message: searchCond },
       ];
     }
 

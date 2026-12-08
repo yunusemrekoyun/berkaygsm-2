@@ -1,6 +1,7 @@
 "use client";
 
 // src/pages/HomePage.jsx
+import { PLACEHOLDER_IMAGE } from "../utils/imageSrc.js";
 import { useEffect, useMemo, useState } from "react";
 import Hero from "../components/Hero";
 import Categories from "../components/categories/Categories";
@@ -340,7 +341,7 @@ export default function HomePage({
 function mapProductsToHomeCards(products) {
   if (!products?.length) return [];
   return products.map((product) => ({
-    image: product.images?.[0]?.url || "/shop-1.jpg",
+    image: product.images?.[0]?.url || PLACEHOLDER_IMAGE,
     title: product.name,
     subtitle: product.category?.name || "",
     price: product.price,
@@ -352,7 +353,7 @@ function mapProductsToHomeCards(products) {
 
 function mapSetsToCards(sets, { untitledSet, includesMoreLabel } = {}) {
   return (sets || []).map((s) => {
-    const image = s.images?.[0]?.url || "/set-placeholder.jpg";
+    const image = s.images?.[0]?.url || PLACEHOLDER_IMAGE;
     const title = s.name || untitledSet || "İsimsiz Set";
     const desc = s.description || "";
     const to = `/set/${s.slug || s.id}`;

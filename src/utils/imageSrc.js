@@ -4,6 +4,10 @@ const DATA_RE = /^data:/i;
 const ROOT_RE = /^\//;
 const DEFAULT_MANAGED_MEDIA_HOST = "media.ceplife.com";
 
+// Neutral fallback for products, sets and categories without an image.
+// Must point to a file that exists in public/.
+export const PLACEHOLDER_IMAGE = "/placeholder.png";
+
 function sanitizeString(value) {
   if (typeof value !== "string") return "";
   const trimmed = value.trim();

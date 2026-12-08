@@ -1,3 +1,4 @@
+import { PLACEHOLDER_IMAGE } from "../../utils/imageSrc.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCart } from "../../hooks/useCart";
 import { Heart } from "lucide-react";
@@ -49,7 +50,7 @@ export default function ProductDetail({ product = {} }) {
     const imgs = (product.images || [])
       .map((img) => img?.url || img)
       .filter(Boolean);
-    if (imgs.length === 0) return ["/pd-1.jpg"];
+    if (imgs.length === 0) return [PLACEHOLDER_IMAGE];
     return imgs;
   }, [product.images]);
 

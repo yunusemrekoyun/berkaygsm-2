@@ -1,3 +1,4 @@
+import { PLACEHOLDER_IMAGE } from "../utils/imageSrc.js";
 import { useEffect, useMemo, useState } from "react";
 import { CartContext } from "./CartContext";
 import { shippingApi } from "../api/shipping";
@@ -389,7 +390,7 @@ export default function CartProvider({ children }) {
         lineId,
         id: baseId,
         title: product.name || product.title,
-        image: product.images?.[0]?.url || "/pd-1.jpg",
+        image: product.images?.[0]?.url || PLACEHOLDER_IMAGE,
         slug: product.slug || null,
         basePrice: Number(product.price ?? product.finalPrice) || 0,
         price: Number(product.finalPrice ?? product.price) || 0,

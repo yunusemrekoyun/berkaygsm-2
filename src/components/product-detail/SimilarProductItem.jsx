@@ -1,3 +1,4 @@
+import { PLACEHOLDER_IMAGE } from "../../utils/imageSrc.js";
 import { Link } from "react-router-dom";
 import DiscountBadge from "../ui/DiscountBadge.jsx";
 import AppImage from "../ui/AppImage.jsx";
@@ -27,7 +28,7 @@ export default function SimilarProductItem({
     >
       <div className="relative aspect-[4/5] w-full overflow-hidden bg-surface-light/60">
         <AppImage
-          src={image || "/shop-1.jpg"}
+          src={image || PLACEHOLDER_IMAGE}
           alt={title}
           width={900}
           height={1125}
