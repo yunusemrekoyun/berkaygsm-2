@@ -340,6 +340,11 @@ async function loadCustomer({ userId, customerSnapshot = null }) {
   };
 }
 
+function maxOpenSessionsPerIp() {
+  const value = Number(process.env.PAYNET_MAX_OPEN_SESSIONS_PER_IP || 3);
+  return Number.isFinite(value) && value >= 1 ? Math.floor(value) : 3;
+}
+
 // ─── exported handlers ────────────────────────────────────────────────────────
 
 export async function initializePaynetPayment(req, res) {
@@ -417,6 +422,24 @@ export async function initializePaynetPayment(req, res) {
         sessionId: String(existingSession._id),
         summary: prepared.summary,
       });
+    }
+
+    // Every pending session holds stock; cap how many one client keeps open
+    // so a script cannot reserve the whole stock with changing cart details.
+    const clientIp = String(req.ip || "").slice(0, 64);
+    if (clientIp) {
+      const openForIp = await PaynetSession.countDocuments({
+        status: "pending",
+        order: null,
+        expiresAt: { $gt: now },
+        "legalConsent.ip": clientIp,
+      });
+      if (openForIp >= maxOpenSessionsPerIp()) {
+        fail(
+          429,
+          "Çok fazla açık ödeme oturumu var. Lütfen mevcut ödemenizi tamamlayın veya birkaç dakika sonra tekrar deneyin."
+        );
+      }
     }
 
     const { user, customer } = await loadCustomer({
@@ -537,21 +560,34 @@ export async function initializePaynetPayment(req, res) {
           await releaseReservedStock(reservationEntries);
         }
 
-        // Race condition: another request created a session with the same fingerprint
-        // at the same time. Find and return it.
+        // Race condition: another request created a session with the same
+        // fingerprint at the same time. The transaction is aborted by now, so
+        // the lookup happens outside it (below).
         if (isDuplicateKeyError(error)) {
-          const existing = await PaynetSession.findOne({
-            fingerprintKey,
-            status: "pending",
-            order: null,
-            expiresAt: { $gt: new Date() },
-          }).session(mongoSession);
-
-          if (existing?.paymentUrl) return existing;
+          throw Object.assign(new Error("PAYNET_SESSION_DUPLICATE"), {
+            paynetDuplicate: true,
+            cause: error,
+          });
         }
 
         throw error;
       }
+    }).catch(async (error) => {
+      if (!error?.paynetDuplicate) throw error;
+      const existing = await PaynetSession.findOne({
+        fingerprintKey,
+        status: "pending",
+        order: null,
+        expiresAt: { $gt: new Date() },
+      })
+        .sort({ createdAt: -1 })
+        .lean();
+      if (!existing?.paymentUrl) throw error.cause || error;
+      logger.warn(
+        { referanceNo, fingerprintKey, orphanPaymentUrl: paynetResult?.paymentUrl || null },
+        "paynet: duplicate initialize, reusing existing session"
+      );
+      return { ...existing, reused: true };
     });
 
     return res.json({
@@ -559,7 +595,7 @@ export async function initializePaynetPayment(req, res) {
         provider: "paynet",
         mode: config.sandbox ? "sandbox" : "live",
         paymentUrl: paynetSession.paymentUrl,
-        reused: false,
+        reused: paynetSession.reused === true,
       },
       sessionId: String(paynetSession._id),
       summary: prepared.summary,
@@ -587,7 +623,9 @@ export async function initializePaynetPayment(req, res) {
     }
 
     if (error?.status) {
-      const payload = { message: error.message || "Ödeme başlatılamadı" };
+      const payload = {
+        message: error.publicMessage || error.message || "Ödeme başlatılamadı",
+      };
       if (error.extra) payload.details = error.extra;
       return res.status(error.status).json(payload);
     }

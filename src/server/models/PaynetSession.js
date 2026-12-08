@@ -242,6 +242,7 @@ const PaynetSessionSchema = new mongoose.Schema(
 
 PaynetSessionSchema.index({ createdAt: -1 });
 PaynetSessionSchema.index({ user: 1, status: 1, expiresAt: -1 });
+PaynetSessionSchema.index({ "legalConsent.ip": 1, status: 1, expiresAt: 1 });
 PaynetSessionSchema.index(
   { fingerprintKey: 1 },
   {

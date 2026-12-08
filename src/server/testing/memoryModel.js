@@ -254,6 +254,7 @@ export function createMemoryModel({ name = "Model", defaults = () => ({}), schem
         return doc ? project(clone(doc), state.select) : null;
       }),
     findById: (id) => query(() => clone(store.get(String(id)) || null)),
+    countDocuments: (filter = {}) => query(() => findAll(filter).length),
     exists: (filter = {}) =>
       query(() => {
         const [doc] = findAll(filter, { limit: 1 });

@@ -278,6 +278,36 @@ describe("initialize", () => {
     const res = await initialize({ identityNumber: "" });
     expect(res.statusCode).toBe(200);
   });
+
+  it("caps the open payment sessions one client IP can hold", async () => {
+    for (const email of ["a@example.com", "b@example.com", "c@example.com"]) {
+      expect((await initialize({ email })).statusCode).toBe(200);
+    }
+    expect(stockQty()).toBe(2);
+    const res = await initialize({ email: "d@example.com" });
+    expect(res.statusCode).toBe(429);
+    expect(stockQty()).toBe(2);
+    expect(PaynetSession.all()).toHaveLength(3);
+  });
+
+  it("reuses the winning session when two identical initializes race", async () => {
+    const realCreate = PaynetSession.create;
+    const createSpy = vi.spyOn(PaynetSession, "create").mockImplementationOnce(async ([doc]) => {
+      // The parallel request commits first with the same fingerprint.
+      PaynetSession.insert({ ...doc, referanceNo: "WINNER", paymentUrl: "https://paynet.test/winner" });
+      throw Object.assign(new Error("E11000 duplicate key error"), { code: 11000 });
+    });
+    try {
+      const res = await initialize();
+      expect(res.statusCode).toBe(200);
+      expect(res.body.payment).toMatchObject({ paymentUrl: "https://paynet.test/winner", reused: true });
+      // The loser's reservation was handed back; only the winner holds stock.
+      expect(stockQty()).toBe(5);
+    } finally {
+      createSpy.mockRestore();
+      PaynetSession.create = realCreate;
+    }
+  });
 });
 
 describe("callback success", () => {
