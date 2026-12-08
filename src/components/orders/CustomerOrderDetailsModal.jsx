@@ -207,7 +207,10 @@ export default function CustomerOrderDetailsModal({
         setOrder(data);
       } catch (err) {
         if (!mounted) return;
-        console.error("customer order detail error:", err);
+        // A wrong code or e-mail is an expected 404, not a bug worth logging.
+        if (err?.status !== 404) {
+          console.error("customer order detail error:", err);
+        }
         setError(getApiErrorMessage(err, "Sipariş detayları yüklenemedi."));
       } finally {
         if (mounted) setLoading(false);

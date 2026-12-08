@@ -192,6 +192,7 @@ export default function ColorSelector({
               type="button"
               disabled={disabled}
               onClick={() => handleTogglePalette(entry.value)}
+              title={entry.labels?.tr || entry.name}
               className={[
                 "group flex items-center gap-2 rounded-xl border px-3 py-2 text-left text-xs transition",
                 active

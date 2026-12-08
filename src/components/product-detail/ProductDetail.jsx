@@ -2,7 +2,7 @@ import { PLACEHOLDER_IMAGE } from "../../utils/imageSrc.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCart } from "../../hooks/useCart";
 import { Heart } from "lucide-react";
-import { hasAuthSession } from "../../api/client";
+import { ensureSessionRestored, hasAuthSession } from "../../api/client";
 import { userDetailsApi } from "../../api/userDetails";
 import { useLocation, useNavigate } from "react-router-dom";
 import DiscountBadge from "../ui/DiscountBadge.jsx";
@@ -150,7 +150,7 @@ export default function ProductDetail({ product = {} }) {
     let mounted = true;
     (async () => {
       if (!productId) return;
-      if (!hasAuthSession()) {
+      if (!(await ensureSessionRestored())) {
         if (mounted) setIsFav(false);
         return;
       }

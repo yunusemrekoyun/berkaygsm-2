@@ -10,7 +10,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { reviewApi } from "../../api/reviews";
-import { hasAuthSession } from "../../api/client";
+import useHasAuthSession from "../../hooks/useHasAuthSession";
 import { loginUrlFor } from "../../utils/safeRedirect.js";
 import { useStorefrontLang } from "../../context/LangContext.jsx";
 import {
@@ -64,7 +64,7 @@ export default function ReviewSectionCard({
   const [formError, setFormError] = useState(null);
   const [hasSubmitted, setHasSubmitted] = useState(false);
 
-  const isAuthenticated = hasAuthSession();
+  const isAuthenticated = useHasAuthSession();
   const averageRating = useMemo(() => Number(stats.avgRating || 0), [stats]);
   const totalReviews = stats.count || 0;
   const fallbackDisplayName =

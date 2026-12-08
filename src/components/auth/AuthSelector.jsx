@@ -13,12 +13,15 @@ import {
   refreshAccessToken,
   getUser,
 } from "../../api/client";
+import useHasAuthSession from "../../hooks/useHasAuthSession";
 
 export default function AuthSelector() {
   const [ready, setReady] = useState(false);
-  const [isLogged, setIsLogged] = useState(() =>
-    Boolean(getAccessToken() || getUser())
-  );
+  // null until the session check below decides; until then the stored login
+  // (false during hydration, so the first render matches the server) is used.
+  const hasStoredSession = useHasAuthSession();
+  const [loggedState, setIsLogged] = useState(null);
+  const isLogged = loggedState ?? hasStoredSession;
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const paramsKey = useMemo(() => params.toString(), [params]);

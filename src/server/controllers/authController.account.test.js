@@ -400,6 +400,15 @@ describe("register consents", () => {
   });
 });
 
+describe("refresh without a cookie", () => {
+  it("answers a guest with no token instead of a 401", async () => {
+    const res = createRes();
+    await refresh({ cookies: {} }, res);
+    expect(res.status).not.toHaveBeenCalled();
+    expect(res.json).toHaveBeenCalledWith({ accessToken: null });
+  });
+});
+
 describe("refresh after a password reset", () => {
   const signRefresh = async (payload) => {
     const jwt = (await import("jsonwebtoken")).default;
