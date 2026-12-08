@@ -343,6 +343,43 @@ async function loadCustomer({ userId, customerSnapshot = null }) {
   };
 }
 
+export const PRICE_CHANGED_MESSAGE =
+  "Sepetinizdeki fiyatlar güncellendi. Lütfen sözleşmeyi ve toplamı tekrar kontrol edin.";
+
+/**
+ * Returns { expectedTotal, total } when the client sent the total it showed
+ * and the server's total differs by more than a kuruş; null otherwise.
+ */
+export function comparePreparedTotal(expectedTotal, summary) {
+  if (expectedTotal === undefined || expectedTotal === null || expectedTotal === "") {
+    return null;
+  }
+  const expected = Number(expectedTotal);
+  const total = Number(summary?.total);
+  if (!Number.isFinite(expected) || !Number.isFinite(total)) return null;
+  if (Math.abs(expected - total) <= 0.01) return null;
+  return { expectedTotal: expected, total };
+}
+
+async function loadOwnReservedStockEntries({ userId = null, guestEmail = "" }) {
+  const email = normalizeEmail(guestEmail);
+  if (!userId && !email) return [];
+  const owner = userId ? { user: userId } : { user: null, "customer.email": email };
+  const sessions = await PaynetSession.find({
+    ...owner,
+    status: "pending",
+    order: null,
+    "stockReservation.state": "reserved",
+  })
+    .select("stockReservation")
+    .lean();
+  return (sessions || []).flatMap((session) =>
+    Array.isArray(session?.stockReservation?.entries)
+      ? session.stockReservation.entries
+      : []
+  );
+}
+
 // ─── exported handlers ────────────────────────────────────────────────────────
 
 export async function initializePaynetPayment(req, res) {
@@ -378,13 +415,39 @@ export async function initializePaynetPayment(req, res) {
       }
     }
 
-    const prepared = await buildOrderPreparation({
+    const preparationInput = {
       userId: req.userId || null,
       addressId: req.body?.addressId,
       addressSnapshot: req.body?.addressSnapshot || null,
       items: req.body?.items || [],
       couponCode: couponCode || null,
+    };
+    // Stock held by the caller's own open sessions counts as available here,
+    // so paying again for the same cart reaches the session reuse below
+    // instead of failing on stock the customer is holding.
+    const ownReservedEntries = await loadOwnReservedStockEntries({
+      userId: req.userId || null,
+      guestEmail: guestCustomer?.email || "",
     });
+    const prepared = await buildOrderPreparation({
+      ...preparationInput,
+      reservedStockEntries: ownReservedEntries,
+    });
+
+    // The checkout summary and the accepted contract show the client's total;
+    // never charge a different amount than the one the customer agreed to.
+    const priceChange = comparePreparedTotal(req.body?.expectedTotal, prepared.summary);
+    if (priceChange) {
+      logger.warn(
+        { userId: req.userId || null, ...priceChange },
+        "paynet: initialize rejected, cart total changed"
+      );
+      return res.status(409).json({
+        code: "PRICE_CHANGED",
+        message: PRICE_CHANGED_MESSAGE,
+        summary: prepared.summary,
+      });
+    }
 
     const sessionItems = normalizeSessionItems(prepared.details.orderItems);
     fingerprintKey = buildFingerprintKey({
@@ -420,6 +483,13 @@ export async function initializePaynetPayment(req, res) {
         sessionId: String(existingSession._id),
         summary: prepared.summary,
       });
+    }
+
+    // A new session needs its own stock: check again without the caller's
+    // open reservations (the reservation below is atomic either way, this just
+    // fails before a Paynet link is created).
+    if (ownReservedEntries.length) {
+      await buildOrderPreparation(preparationInput);
     }
 
     // Every pending session holds stock; cap open sessions per customer and

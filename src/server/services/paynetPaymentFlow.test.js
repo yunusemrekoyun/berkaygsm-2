@@ -182,6 +182,7 @@ async function initialize({
   identityNumber,
   addressLine = "Merkez",
   ip = "203.0.113.7",
+  expectedTotal,
 } = {}) {
   const res = makeRes();
   await initializePaynetPayment(
@@ -192,6 +193,7 @@ async function initialize({
         guestCustomer: { fullName: "Ayşe Yılmaz", email, phone: "05321234567" },
         legalConsent,
         identityNumber,
+        expectedTotal,
       },
       userId: null,
       ip,
@@ -329,6 +331,50 @@ describe("initialize", () => {
     for (const email of ["a@example.com", "b@example.com", "c@example.com", "d@example.com", "e@example.com"]) {
       expect((await initialize({ email })).statusCode).toBe(200);
     }
+  });
+
+  it("refuses to charge a total that differs from the one the customer accepted", async () => {
+    catalog.price = 125;
+    const res = await initialize({ expectedTotal: 100 });
+    expect(res.statusCode).toBe(409);
+    expect(res.body).toMatchObject({ code: "PRICE_CHANGED", summary: { total: 125 } });
+    expect(PaynetSession.all()).toHaveLength(0);
+    expect(stockQty()).toBe(5);
+
+    const ok = await initialize({ expectedTotal: 125 });
+    expect(ok.statusCode).toBe(200);
+  });
+
+  it("reuses the customer's own session when they pay again for the last unit", async () => {
+    setStock(1);
+    // Like the real preparation: stock the caller already holds counts as available.
+    buildOrderPreparation.mockImplementation(async ({ addressSnapshot, reservedStockEntries = [] }) => {
+      const held = reservedStockEntries.reduce((sum, entry) => sum + Number(entry.qty || 0), 0);
+      if (stockQty() + held < 1) {
+        throw Object.assign(new Error("Ürün için yeterli stok yok"), { status: 400 });
+      }
+      const prepared = preparedFor();
+      prepared.details.addressSnap = { ...prepared.details.addressSnap, addressLine: addressSnapshot.addressLine };
+      return prepared;
+    });
+
+    const first = await initialize();
+    expect(first.statusCode).toBe(200);
+    expect(stockQty()).toBe(0);
+
+    const again = await initialize();
+    expect(again.statusCode).toBe(200);
+    expect(again.body.payment).toMatchObject({ reused: true });
+    expect(PaynetSession.all()).toHaveLength(1);
+
+    // A different checkout still needs free stock of its own.
+    const other = await initialize({ addressLine: "Başka adres" });
+    expect(other.statusCode).toBe(400);
+    expect(PaynetSession.all()).toHaveLength(1);
+
+    // Someone else's held stock never counts for this customer.
+    const stranger = await initialize({ email: "baska@example.com" });
+    expect(stranger.statusCode).toBe(400);
   });
 
   it("reuses the winning session when two identical initializes race", async () => {
