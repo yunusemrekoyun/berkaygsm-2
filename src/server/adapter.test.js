@@ -292,3 +292,42 @@ describe("adapter upload routes", () => {
   });
 });
 
+
+describe("adapter cookies", () => {
+  it("keeps one Set-Cookie line per cookie call, even for the same name on two paths", async () => {
+    const res = await runHandlers(jsonRequest({}), {
+      handlers: [
+        (req, r) => {
+          r.clearCookie("refreshToken", { path: "/api/auth", httpOnly: true, sameSite: "strict" });
+          r.clearCookie("refreshToken", { path: "/api/auth/refresh", httpOnly: true, sameSite: "strict" });
+          return r.json({ ok: true });
+        },
+      ],
+    });
+    const lines = res.headers.getSetCookie();
+    expect(lines).toHaveLength(2);
+    expect(lines.some((l) => l.includes("Path=/api/auth;") || l.endsWith("Path=/api/auth"))).toBe(true);
+    expect(lines.some((l) => l.includes("Path=/api/auth/refresh"))).toBe(true);
+    for (const line of lines) {
+      expect(line).toMatch(/^refreshToken=;/);
+      expect(line).toMatch(/Max-Age=0/);
+      expect(line).toMatch(/HttpOnly/);
+      expect(line).toMatch(/SameSite=Strict/i);
+    }
+  });
+
+  it("writes a session cookie with max-age in seconds", async () => {
+    const res = await runHandlers(jsonRequest({}), {
+      handlers: [
+        (req, r) => {
+          r.cookie("refreshToken", "abc", { path: "/api/auth", httpOnly: true, secure: true, maxAge: 30 * 1000 });
+          return r.json({ ok: true });
+        },
+      ],
+    });
+    const [line] = res.headers.getSetCookie();
+    expect(line).toMatch(/^refreshToken=abc;/);
+    expect(line).toMatch(/Max-Age=30/);
+    expect(line).toMatch(/Secure/);
+  });
+});

@@ -149,6 +149,21 @@ export async function parseBody(request, { limit = DEFAULT_BODY_LIMIT_BYTES } = 
   }
 }
 
+export function serializeCookie(name, value, options = {}) {
+  const maxAge =
+    typeof options.maxAge === "number" ? Math.floor(options.maxAge / 1000) : undefined;
+  const sameSite = String(options.sameSite || "lax").toLowerCase();
+  return cookie.serialize(name, value ?? "", {
+    httpOnly: options.httpOnly ?? false,
+    secure: options.secure ?? false,
+    sameSite: ["strict", "lax", "none"].includes(sameSite) ? sameSite : "lax",
+    ...(options.domain ? { domain: options.domain } : {}),
+    path: options.path || "/",
+    ...(maxAge !== undefined ? { maxAge } : {}),
+    ...(maxAge === 0 ? { expires: new Date(0) } : {}),
+  });
+}
+
 class ResponseMock {
   constructor() {
     this.statusCode = 200;
@@ -220,21 +235,11 @@ class ResponseMock {
       response = new NextResponse(null, { status: this.statusCode, headers: this.headers });
     }
 
+    // One Set-Cookie line per call. response.cookies.set() keys cookies by
+    // name only, so clearing the same cookie on two paths (logout) kept just
+    // the last line and the real refresh cookie was never removed.
     this.cookies.forEach(({ name, value, options }) => {
-      const normalizedMaxAge =
-        typeof options.maxAge === "number"
-          ? Math.floor(options.maxAge / 1000)
-          : undefined;
-      response.cookies.set({
-        name,
-        value,
-        httpOnly: options.httpOnly ?? false,
-        secure: options.secure ?? false,
-        sameSite: options.sameSite || "lax",
-        ...(options.domain ? { domain: options.domain } : {}),
-        path: options.path || "/",
-        maxAge: normalizedMaxAge,
-      });
+      response.headers.append("Set-Cookie", serializeCookie(name, value, options));
     });
 
     return response;
