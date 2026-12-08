@@ -9,10 +9,18 @@ import {
 } from "../constants/lang.js";
 
 const HEX_REGEX = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i;
+// A capitalised word made only of a-f letters ("Bed", "Cafe", "Fade") is a
+// name, not a code. Codes without "#" have digits or one case ("fff", "FFFFFF").
+const HEX_LETTER_WORD = /^[A-F][a-f]+$/;
+
+function isHexLetterWord(value) {
+  return HEX_LETTER_WORD.test(value);
+}
 
 export function isHexColor(value) {
   if (typeof value !== "string") return false;
-  return HEX_REGEX.test(value.trim());
+  const trimmed = value.trim();
+  return HEX_REGEX.test(trimmed) && !isHexLetterWord(trimmed);
 }
 
 function expandHex(hex) {
@@ -139,16 +147,23 @@ export function registerColorNames(list = [], { silent = false } = {}) {
 
   registryState.names = next;
   registryState.version += 1;
-  if (!silent) {
-    registryState.listeners.forEach((listener) => {
-      try {
-        listener();
-      } catch {
-        // A broken subscriber must not stop the others.
-      }
-    });
-  }
+  if (!silent) notifyColorNames();
   return true;
+}
+
+/**
+ * Tells subscribers to read the registry again, e.g. after a silent
+ * registration during render. Subscribers using useColorNamesVersion only
+ * re-render when the version moved since their last render.
+ */
+export function notifyColorNames() {
+  registryState.listeners.forEach((listener) => {
+    try {
+      listener();
+    } catch {
+      // A broken subscriber must not stop the others.
+    }
+  });
 }
 
 /** The registered custom names as a list (for admin screens). */
@@ -229,6 +244,7 @@ export function colorCodeToHex(value) {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
   if (!trimmed) return null;
+  if (isHexLetterWord(trimmed)) return null;
   const hex = canonicalHexColor(trimmed);
   if (hex) return hex;
   const withAlpha = trimmed.match(HEX_ALPHA_REGEX);

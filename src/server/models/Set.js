@@ -4,6 +4,7 @@ import {
   assignSlugWithHistory,
   previousSlugsField,
 } from "../utils/slugHistory.js";
+import { toNFC } from "../utils/unicodeText.js";
 
 function toSlug(text) {
   const tr = String(text || "")
@@ -41,7 +42,7 @@ const SetProductSchema = new mongoose.Schema(
 
 const SetTranslationSchema = new mongoose.Schema(
   {
-    name: { type: String, trim: true, maxlength: 160 },
+    name: { type: String, trim: true, maxlength: 160, set: toNFC },
     description: { type: String, trim: true },
   },
   { _id: false }
@@ -49,7 +50,7 @@ const SetTranslationSchema = new mongoose.Schema(
 
 const SetSchema = new mongoose.Schema(
   {
-    name: { type: String, required: true, trim: true, maxlength: 160 },
+    name: { type: String, required: true, trim: true, maxlength: 160, set: toNFC },
     slug: { type: String, required: true, unique: true, lowercase: true },
     previousSlugs: previousSlugsField,
     description: { type: String, default: "" },
