@@ -394,6 +394,11 @@ async function loadOwnReservedStockEntries({ userId = null, guestEmail = "" }) {
   );
 }
 
+const PAID_CART_MESSAGE =
+  "Bu sepet için ödemeniz alınmış görünüyor. Lütfen siparişlerinizi kontrol edin.";
+// How far back a paid-but-unfinished session for the same cart blocks a new link.
+const PAID_CART_LOOKBACK_MS = 24 * 60 * 60 * 1000;
+
 // ─── exported handlers ────────────────────────────────────────────────────────
 
 export async function initializePaynetPayment(req, res) {
@@ -538,8 +543,19 @@ export async function initializePaynetPayment(req, res) {
       filter: { fingerprintKey },
       throttle: false,
     });
-    if (settled.finalized || settled.parked) {
-      fail(409, "Bu sepet için ödemeniz alınmış görünüyor. Lütfen siparişlerinizi kontrol edin.");
+    if (settled.finalized || settled.parked || settled.paidSeen) {
+      fail(409, PAID_CART_MESSAGE);
+    }
+    // An earlier session for this cart that Paynet showed as paid but whose
+    // order is not written yet (or is parked) no longer holds fingerprintKey.
+    const paidEarlier = await PaynetSession.exists({
+      lastFingerprintKey: fingerprintKey,
+      status: { $in: ["callback_received", "manual_review"] },
+      order: null,
+      createdAt: { $gte: new Date(now.getTime() - PAID_CART_LOOKBACK_MS) },
+    });
+    if (paidEarlier) {
+      fail(409, PAID_CART_MESSAGE);
     }
     if (settled.waiting || settled.failed) {
       fail(503, "Ödeme sağlayıcısına şu anda ulaşılamıyor, lütfen biraz sonra tekrar deneyin.");
@@ -638,6 +654,7 @@ export async function initializePaynetPayment(req, res) {
               mode: config.sandbox ? "sandbox" : "live",
               status: "pending",
               fingerprintKey,
+              lastFingerprintKey: fingerprintKey,
               user: req.userId || null,
               customer,
               identityNumber: normalizeIdentityNumber(identityNumber),

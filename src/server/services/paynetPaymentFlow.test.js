@@ -1158,6 +1158,24 @@ describe("expiry asks Paynet first", () => {
     expect(again.statusCode).toBe(409);
     expect(Order.all()).toHaveLength(1);
   });
+  it("refuses a new payment when Paynet showed the expired session paid but the order is not written yet", async () => {
+    const { referanceNo } = await expiredSession();
+    const old = latestSession();
+    PaynetSession.store.get(String(old._id)).expiresAt = new Date(Date.now() - 1000);
+    // Expiry check sees the payment, the verification call right after times out.
+    checkPaynetTransaction
+      .mockImplementationOnce(async () => ({ row: paidRow(referanceNo), rows: [paidRow(referanceNo)] }))
+      .mockRejectedValue(Object.assign(new Error("timeout"), { code: "PAYNET_TIMEOUT" }));
+
+    const first = await initialize();
+    expect(first.statusCode).toBe(409);
+    expect(PaynetSession.get(old._id).status).toBe("callback_received");
+
+    const retry = await initialize();
+    expect(retry.statusCode).toBe(409);
+    expect(PaynetSession.all()).toHaveLength(1);
+    expect(Order.all()).toHaveLength(0);
+  });
 });
 
 describe("callback processing errors", () => {

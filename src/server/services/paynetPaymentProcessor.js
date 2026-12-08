@@ -512,7 +512,7 @@ function isTransientUnavailable(verification) {
  * @param {boolean} [options.throttle=true] - skip sessions checked within RECHECK_INTERVAL_MS
  */
 export async function settleDuePendingPaynetSessions({ now = new Date(), limit = 25, filter = {}, throttle = true } = {}) {
-  const stats = { scanned: 0, expired: 0, released: 0, finalized: 0, parked: 0, waiting: 0, failed: 0 };
+  const stats = { scanned: 0, expired: 0, released: 0, finalized: 0, parked: 0, paidSeen: 0, waiting: 0, failed: 0 };
   const query = { ...filter, status: "pending", order: null, expiresAt: { $lte: now } };
   if (throttle) {
     query.$or = [
@@ -541,6 +541,9 @@ export async function settleDuePendingPaynetSessions({ now = new Date(), limit =
           { referanceNo: session.referanceNo, outcome: verification.outcome },
           "paynet: expiring session shows a payment at Paynet; processing it"
         );
+        // Counted whatever happens next: the customer has paid for this
+        // session even if the order cannot be written yet.
+        stats.paidSeen += 1;
         const recorded = await recordSuccessSignal(session, {
           rawData: null,
           xactId: verification.txnId || "",

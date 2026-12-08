@@ -184,6 +184,13 @@ const PaynetSessionSchema = new mongoose.Schema(
       default: null,
       trim: true,
     },
+    // Same value as fingerprintKey at creation, but never cleared: finds an
+    // earlier paid session for the same cart after fingerprintKey is released.
+    lastFingerprintKey: {
+      type: String,
+      default: null,
+      trim: true,
+    },
     user: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -246,6 +253,7 @@ PaynetSessionSchema.index({ createdAt: -1 });
 PaynetSessionSchema.index({ user: 1, status: 1, expiresAt: -1 });
 PaynetSessionSchema.index({ ipBucket: 1, status: 1, createdAt: -1 });
 PaynetSessionSchema.index({ "customer.email": 1, status: 1, expiresAt: -1 });
+PaynetSessionSchema.index({ lastFingerprintKey: 1, status: 1, createdAt: -1 });
 PaynetSessionSchema.index(
   { fingerprintKey: 1 },
   {
