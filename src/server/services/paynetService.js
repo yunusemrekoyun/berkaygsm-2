@@ -69,6 +69,29 @@ async function requestPaynetJson({ endpoint, secretKey, payload, referanceNo, xa
   }
 }
 
+// Paynet return codes (doc.paynet.com.tr, "Dönüş kodları"): 0 successful,
+// 100 oldsuccessful (an earlier successful answer), 1 unsuccessful,
+// 12 nodata; 7 unauthorized, 8 servererror, 10 timeout, 11 badrequest say
+// nothing about the payment itself.
+const PAYNET_OK_CODES = new Set([0, 100]);
+const PAYNET_NOT_PAID_CODES = new Set([1, 12]);
+
+function providerCodeOf(data) {
+  const raw = data?.code;
+  if (raw === undefined || raw === null || String(raw).trim() === "") return null;
+  const code = Number(raw);
+  return Number.isFinite(code) ? code : NaN;
+}
+
+export function isPaynetOkCode(code) {
+  return PAYNET_OK_CODES.has(code);
+}
+
+/** True when a transaction-check answer means "there is no payment". */
+export function isPaynetNotPaidCode(code) {
+  return PAYNET_NOT_PAID_CODES.has(code);
+}
+
 function buildPaynetAuthHeaders(secretKey) {
   return {
     "Content-Type": "application/json",
@@ -266,6 +289,15 @@ export async function createPaynetMailOrder({
     );
   }
 
+  const createCode = providerCodeOf(data);
+  if (createCode !== null && !isPaynetOkCode(createCode)) {
+    logger.error(providerSummary(), "paynet: mailorder create returned an error code");
+    throw Object.assign(
+      new Error("Ödeme sağlayıcısı isteği reddetti, lütfen daha sonra tekrar deneyin."),
+      { code: "PAYNET_REJECTED", status: 502 }
+    );
+  }
+
   const paymentUrl = String(
     data?.payment_url || data?.url || data?.redirect_url || data?.paymentUrl || data?.paymentURL || ""
   ).trim();
@@ -340,12 +372,15 @@ export async function checkPaynetTransaction({
     });
   }
 
-  if (Number(data?.code) !== 0) {
-    // HTTP 200 with a business rejection: the provider answered but returned
-    // no usable result for this reference.
+  const providerCode = providerCodeOf(data);
+  if (!isPaynetOkCode(providerCode)) {
+    // HTTP 200 with a non-success code. Only "unsuccessful" and "nodata" say
+    // something about the payment; the rest (unauthorized, server error,
+    // timeout, bad request, unknown) mean the check itself failed. The
+    // provider code travels with the error so callers can tell them apart.
     throw Object.assign(
       new Error(data?.message || data?.error || "Paynet transaction check reddedildi"),
-      { code: "PAYNET_CHECK_REJECTED" }
+      { code: "PAYNET_CHECK_REJECTED", providerCode }
     );
   }
 

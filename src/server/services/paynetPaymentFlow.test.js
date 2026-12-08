@@ -1092,10 +1092,10 @@ describe("expiry asks Paynet first", () => {
     expect(Order.all()).toHaveLength(0);
   });
 
-  it("treats a provider answer without a usable row as no payment", async () => {
+  it.each([1, 12])("treats provider code %i (unsuccessful / nodata) as no payment", async (providerCode) => {
     const { later } = await expiredSession();
     checkPaynetTransaction.mockRejectedValue(
-      Object.assign(new Error("Not found"), { code: "PAYNET_CHECK_REJECTED" })
+      Object.assign(new Error("Not found"), { code: "PAYNET_CHECK_REJECTED", providerCode })
     );
 
     await settleDuePendingPaynetSessions({ now: later });
@@ -1103,6 +1103,22 @@ describe("expiry asks Paynet first", () => {
     expect(latestSession().status).toBe("expired");
     expect(stockQty()).toBe(5);
   });
+
+  it.each([7, 8, 10, 11, null])(
+    "keeps the session and its stock when the check fails with provider code %s",
+    async (providerCode) => {
+      const { later } = await expiredSession();
+      checkPaynetTransaction.mockRejectedValue(
+        Object.assign(new Error("check failed"), { code: "PAYNET_CHECK_REJECTED", providerCode })
+      );
+
+      const stats = await settleDuePendingPaynetSessions({ now: later });
+
+      expect(stats.waiting).toBe(1);
+      expect(latestSession().status).toBe("pending");
+      expect(stockQty()).toBe(4);
+    }
+  );
 
   it("keeps the stock while Paynet is unreachable and parks the session after 30 minutes", async () => {
     const { _id, later } = await expiredSession();

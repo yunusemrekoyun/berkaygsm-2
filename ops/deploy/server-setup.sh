@@ -136,8 +136,13 @@ log "site kontrolü: ${code} (trafik hâlâ PM2 :3000 üzerinde)"
 
 sample="$(find "${MEDIA_DIR}/private" -type f -print -quit 2>/dev/null || true)"
 if [[ -n "$sample" ]]; then
-  pcode="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 \
-    --resolve media.ceplife.com:443:127.0.0.1 "https://media.ceplife.com/${sample#"${MEDIA_DIR}"/}" || true)"
+  # nginx reload is asynchronous: old workers can answer for a moment.
+  for _ in 1 2 3 4 5; do
+    pcode="$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 \
+      --resolve media.ceplife.com:443:127.0.0.1 "https://media.ceplife.com/${sample#"${MEDIA_DIR}"/}" || true)"
+    [[ "$pcode" == "404" ]] && break
+    sleep 1
+  done
   [[ "$pcode" == "404" ]] || die "media /private/ hâlâ erişilebilir (HTTP ${pcode}); ${MEDIA_SITE} elle düzenlenmeli"
   log "media /private/ kapalı (${pcode})"
 fi

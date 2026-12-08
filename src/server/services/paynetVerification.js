@@ -128,6 +128,7 @@ export async function verifyPaynetPayment({ referanceNo, xactId = "" }) {
       outcome: VERIFICATION_OUTCOMES.UNAVAILABLE,
       error: error?.message || String(error),
       errorCode: error?.code || null,
+      providerCode: error?.providerCode ?? null,
     };
   }
 }

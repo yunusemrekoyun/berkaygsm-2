@@ -27,6 +27,7 @@ import {
   verifyPaynetPayment,
 } from "./paynetVerification.js";
 import { finalizePaidPaynetSession } from "./paynetOrderFinalizer.js";
+import { isPaynetNotPaidCode } from "./paynetService.js";
 import { sendPaymentReviewAdminEmail } from "./mail/paymentReview.js";
 import { notifyAlert } from "./alertService.js";
 import { createAdminNotification } from "./adminNotificationService.js";
@@ -486,13 +487,16 @@ export async function recheckStalePaynetSessions({ now = new Date(), limit = 10 
 
 // ─── expiry of pending sessions ──────────────────────────────────────────────
 
-// Transport failures (timeout, network, unreadable answer): Paynet may well
-// hold a payment we cannot see right now.
+// The check failed (timeout, network, unreadable answer, or a Paynet error
+// code such as unauthorized/server error): Paynet may well hold a payment we
+// cannot see right now. Only an answer whose code means "unsuccessful" or
+// "no data" lets an expiring session without a success signal be closed.
 function isTransientUnavailable(verification) {
   if (verification.outcome !== VERIFICATION_OUTCOMES.UNAVAILABLE) return false;
-  // A provider that answered but returned no usable row for a session that
-  // never got a success signal: no payment exists (same as no transaction).
-  return verification.errorCode !== "PAYNET_CHECK_REJECTED";
+  return !(
+    verification.errorCode === "PAYNET_CHECK_REJECTED" &&
+    isPaynetNotPaidCode(verification.providerCode)
+  );
 }
 
 /**

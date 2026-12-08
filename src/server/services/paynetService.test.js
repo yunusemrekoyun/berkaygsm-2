@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { checkPaynetTransaction, createPaynetMailOrder } from "./paynetService.js";
+import { checkPaynetTransaction, createPaynetMailOrder, isPaynetNotPaidCode } from "./paynetService.js";
 
 const mocks = vi.hoisted(() => ({
   logger: { error: vi.fn(), info: vi.fn() },
@@ -204,11 +204,35 @@ describe("Paynet HTTP requests", () => {
     });
   });
 
-  it("marks HTTP 200 with a non-zero code as a check rejection", async () => {
+  it("marks HTTP 200 with a non-zero code as a check rejection and keeps the provider code", async () => {
     fetch.mockResolvedValue(Response.json({ code: 5, message: "Not found" }));
     await expect(checkPaynetTransaction({ referenceNo: "pn_test" })).rejects.toMatchObject({
       code: "PAYNET_CHECK_REJECTED",
+      providerCode: 5,
     });
+    fetch.mockResolvedValue(Response.json({ code: "12", message: "nodata" }));
+    await expect(checkPaynetTransaction({ referenceNo: "pn_test" })).rejects.toMatchObject({
+      code: "PAYNET_CHECK_REJECTED",
+      providerCode: 12,
+    });
+    fetch.mockResolvedValue(Response.json({ message: "no code" }));
+    await expect(checkPaynetTransaction({ referenceNo: "pn_test" })).rejects.toMatchObject({
+      code: "PAYNET_CHECK_REJECTED",
+      providerCode: null,
+    });
+  });
+
+  it("reads rows for code 100 (oldsuccessful) like code 0", async () => {
+    fetch.mockResolvedValue(Response.json({ code: 100, Data: [row] }));
+    await expect(checkPaynetTransaction({ referenceNo: "pn_test" })).resolves.toMatchObject({ row });
+  });
+
+  it("classifies only unsuccessful and nodata as not paid", () => {
+    expect(isPaynetNotPaidCode(1)).toBe(true);
+    expect(isPaynetNotPaidCode(12)).toBe(true);
+    for (const code of [0, 7, 8, 10, 11, 100, 5, null, NaN]) {
+      expect(isPaynetNotPaidCode(code)).toBe(false);
+    }
   });
 
   it("does not turn an API business rejection into a successful transaction", async () => {
@@ -227,6 +251,13 @@ describe("Paynet HTTP requests", () => {
     const error = await createPaynetMailOrder(mailorder).catch(error => error);
     expect(error.message).toBe("Paynet ödeme sayfası URL'si alınamadı.");
     expect(error.message).not.toContain("private@example.com");
+  });
+
+  it("rejects a mailorder answer with an error code even when it carries a URL", async () => {
+    fetch.mockResolvedValue(Response.json({ code: 7, message: "unauthorized", url: "https://pay.example/x" }));
+    await expect(createPaynetMailOrder(mailorder)).rejects.toMatchObject({ code: "PAYNET_REJECTED", status: 502 });
+    fetch.mockResolvedValue(Response.json({ code: 0, url: "https://pay.example/x" }));
+    await expect(createPaynetMailOrder(mailorder)).resolves.toMatchObject({ paymentUrl: "https://pay.example/x" });
   });
 
   it("turns a mailorder rejection into a controlled 502 without the provider text", async () => {
