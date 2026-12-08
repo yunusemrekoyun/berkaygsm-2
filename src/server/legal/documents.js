@@ -145,6 +145,22 @@ export function normaliseLegalContext(input = {}) {
 }
 
 /**
+ * Satır tutarı, sipariş anındaki fiyat kaydından (indirimler kuruş bazında
+ * satıra dağıtıldığı için) yeniden kurulur; yuvarlanmış birim fiyat x adet
+ * ara toplamla bir kuruş farklı çıkabilir. Kayıt yoksa undefined döner.
+ */
+function lineTotalFromPricing(item) {
+  const pricing = item?.pricing;
+  if (!pricing || pricing.baseUnitPrice == null) return undefined;
+  const base = Number(pricing.baseUnitPrice);
+  if (!Number.isFinite(base)) return undefined;
+  const qty = Math.max(1, Math.round(num(item?.qty) || 1));
+  const amount =
+    base * qty - num(pricing.standard?.amount) - num(pricing.stacked?.amount);
+  return Math.round(amount * 100) / 100;
+}
+
+/**
  * Sipariş kaydından (API'nin döndürdüğü order nesnesi) sözleşme verisi üretir.
  */
 export function legalContextFromOrder(order) {
@@ -168,7 +184,9 @@ export function legalContextFromOrder(order) {
       variant: item?.variant,
       qty: item?.qty,
       unitPrice: item?.unitPrice,
+      lineTotal: lineTotalFromPricing(item),
     })),
+    subtotal: order.subtotal,
     discountTotal,
     shippingFee: order.shipping,
     shippingName: order.shippingName,

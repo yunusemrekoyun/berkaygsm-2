@@ -145,6 +145,26 @@ describe("legalContextFromOrder", () => {
     expect(text).toMatch(/Toplam \(KDV dahil\): .*270,00/);
   });
 
+  it("uses the stored subtotal and line totals so the rows match the charged total", () => {
+    const ctx = legalContextFromOrder({
+      ...order,
+      items: [
+        {
+          name: "Kılıf",
+          qty: 3,
+          unitPrice: 92.91,
+          pricing: { baseUnitPrice: 99.9, standard: null, stacked: { amount: 20.98 } },
+        },
+      ],
+      subtotal: 278.72,
+      total: 278.72,
+      pricing: {},
+    });
+    expect(ctx.items[0].lineTotal).toBe(278.72);
+    expect(ctx.subtotal).toBe(278.72);
+    expect(ctx.total).toBe(278.72);
+  });
+
   it("falls back to the current version when the order has none", () => {
     expect(resolveLegalDocumentVersion(undefined)).toBe(LEGAL_DOCUMENT_VERSION);
     expect(resolveLegalDocumentVersion("1999-01-v0")).toBe(LEGAL_DOCUMENT_VERSION);
