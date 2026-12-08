@@ -15,6 +15,10 @@ export function formatTrPhoneForInput(value) {
   if (!raw.trim()) return "";
 
   const digits = raw.replace(/\D/g, "");
+  // Ülke kodu yarım kaldıysa yerel hane sayma: "9" yazılırken "+9" olarak
+  // beklet, "+90"dan geri silinince kalan "+9" ise alanı boşaltsın.
+  if (digits === "9") return raw.trim().startsWith("+") ? "" : "+9";
+
   const local = normalizeTrPhoneDigits(raw);
 
   if (!local) {

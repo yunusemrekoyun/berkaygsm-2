@@ -32,6 +32,18 @@ export function normalizeTrPhoneLocal(input) {
 }
 
 /**
+ * İsteğe bağlı telefon alanı için: boşsa ya da çözümlenebilen bir numaraysa
+ * true döner. "+90532" gibi eksik numaraları reddeder.
+ * @param {unknown} input
+ * @returns {boolean}
+ */
+export function isOptionalTrPhoneValid(input) {
+  if (input === null || input === undefined) return true;
+  if (!String(input).trim()) return true;
+  return normalizeTrPhoneLocal(input) !== null;
+}
+
+/**
  * Türk cep telefonunu "5XXXXXXXXX" (10 hane) biçimine çevirir.
  * Cep numarası değilse veya çözümlenemezse null döner.
  * @param {unknown} input

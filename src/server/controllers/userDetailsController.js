@@ -10,6 +10,9 @@ import {
 } from "../utils/cloudinaryUpload.js";
 import { resolveMediaFolder } from "../media/config.js";
 import { extractSingleAsset } from "../utils/uploadPayload.js";
+import { isOptionalTrPhoneValid } from "../../utils/phone.js";
+
+const INVALID_PHONE_MESSAGE = "Geçerli bir telefon numarası girin.";
 import { isSafePublicId } from "../media/assetId.js";
 import { shapeUser } from "../utils/userPresenter.js";
 import {
@@ -251,6 +254,10 @@ export async function updateMyDetails(req, res) {
       maintenanceAnnouncementsEnabled,
     } = req.body;
 
+    if (phone !== undefined && !isOptionalTrPhoneValid(phone)) {
+      return res.status(400).json({ message: INVALID_PHONE_MESSAGE });
+    }
+
     const user = await User.findById(userId);
     if (!user) return res.status(404).json({ message: "Kullanıcı bulunamadı" });
 
@@ -410,6 +417,10 @@ export async function createAddress(req, res) {
       isDefault = false,
     } = req.body || {};
 
+    if (!isOptionalTrPhoneValid(phone)) {
+      return res.status(400).json({ message: INVALID_PHONE_MESSAGE });
+    }
+
     const newAddress = {
       label: String(label),
       fullName: String(fullName),
@@ -461,6 +472,10 @@ export async function updateAddress(req, res) {
       addressLine,
       isDefault,
     } = req.body || {};
+
+    if (phone !== undefined && !isOptionalTrPhoneValid(phone)) {
+      return res.status(400).json({ message: INVALID_PHONE_MESSAGE });
+    }
 
     if (label !== undefined) addr.label = String(label);
     if (fullName !== undefined) addr.fullName = String(fullName);
