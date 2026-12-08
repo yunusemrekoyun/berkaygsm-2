@@ -89,6 +89,10 @@ export function getPaynetConfig() {
   };
 }
 
+// Shown to customers instead of the configuration detail (which is logged).
+export const PAYNET_UNAVAILABLE_MESSAGE =
+  "Ödeme şu anda kullanılamıyor. Lütfen daha sonra tekrar deneyin.";
+
 export function assertPaynetConfigured() {
   const config = getPaynetConfig();
   if (!config.secretKey) {
@@ -97,6 +101,7 @@ export function assertPaynetConfigured() {
     );
     err.status = 503;
     err.code = "PAYNET_NOT_CONFIGURED";
+    err.publicMessage = PAYNET_UNAVAILABLE_MESSAGE;
     throw err;
   }
   if (!config.publicBaseUrl) {
@@ -105,6 +110,7 @@ export function assertPaynetConfigured() {
     );
     err.status = 503;
     err.code = "PAYNET_CALLBACK_BASE_URL_MISSING";
+    err.publicMessage = PAYNET_UNAVAILABLE_MESSAGE;
     throw err;
   }
   if (!config.publicBaseUrl.startsWith("https://")) {
@@ -113,6 +119,7 @@ export function assertPaynetConfigured() {
     );
     err.status = 503;
     err.code = "PAYNET_CALLBACK_BASE_URL_INVALID";
+    err.publicMessage = PAYNET_UNAVAILABLE_MESSAGE;
     throw err;
   }
   return config;
