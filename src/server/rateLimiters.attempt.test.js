@@ -33,11 +33,25 @@ describe("accountPasswordGuard", () => {
     expect(await accountPasswordGuard.isBlocked("v6owner@example.com", "2001:db8:9:9::1")).toBe(false);
   });
 
-  it("still blocks an account guessed from many IPs", async () => {
+  it("still blocks an account guessed from many IPs, but not a clean client", async () => {
     for (let i = 0; i < 101; i += 1) await accountPasswordGuard.hit("spread@example.com", `10.0.${i}.1`);
+    // Every guessing IP is out once the account-wide cap is reached ...
+    expect(await accountPasswordGuard.isBlocked("spread@example.com", "10.0.5.1")).toBe(true);
+    // ... while the owner on a clean IP can still try the right password.
+    expect(await accountPasswordGuard.isBlocked("spread@example.com", "203.0.113.5")).toBe(false);
+    // A new IP gets exactly one try.
+    await accountPasswordGuard.hit("spread@example.com", "203.0.113.5");
     expect(await accountPasswordGuard.isBlocked("spread@example.com", "203.0.113.5")).toBe(true);
     await accountPasswordGuard.reset("spread@example.com", "203.0.113.5");
     expect(await accountPasswordGuard.isBlocked("spread@example.com", "203.0.113.5")).toBe(false);
+  });
+
+  it("alerts once when the account-wide cap is first exceeded", async () => {
+    const { notifyAlert } = await import("./services/alertService.js");
+    notifyAlert.mockClear();
+    for (let i = 0; i < 103; i += 1) await accountPasswordGuard.hit("alerted@example.com", `10.1.${i}.1`);
+    expect(notifyAlert).toHaveBeenCalledTimes(1);
+    expect(notifyAlert.mock.calls[0][0].details.account).toBe("alerted@example.com");
   });
 });
 

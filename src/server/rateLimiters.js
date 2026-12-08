@@ -269,6 +269,8 @@ export function createAttemptLimiter({ name, windowMs, max }) {
   return {
     max,
     windowMs,
+    /** Attempts recorded for the key in the current window. */
+    count,
     /** True when the key already used up its attempts in the current window. */
     async isBlocked(value) {
       return (await count(value)) >= max;
@@ -342,15 +344,34 @@ function accountIpKey(account, ip) {
   return `${value}|${ipBucket(ip) || "unresolved"}`;
 }
 
-/** Failed password checks for an account, counted per (account, IP) and per account. */
+/**
+ * Failed password checks for an account, counted per (account, IP) and per account.
+ * Once the account-wide cap is reached only clients that already failed in
+ * this window are blocked: a clean IP (the real owner) can still sign in, and
+ * spread-out guessing gets at most one try per new IP.
+ */
 export const accountPasswordGuard = {
   async isBlocked(account, ip) {
-    if (await accountPasswordFailureLimiter.isBlocked(accountIpKey(account, ip))) return true;
-    return accountPasswordGlobalLimiter.isBlocked(account);
+    const key = accountIpKey(account, ip);
+    if (await accountPasswordFailureLimiter.isBlocked(key)) return true;
+    if (!(await accountPasswordGlobalLimiter.isBlocked(account))) return false;
+    return (await accountPasswordFailureLimiter.count(key)) > 0;
   },
   async hit(account, ip) {
     await accountPasswordFailureLimiter.hit(accountIpKey(account, ip));
-    await accountPasswordGlobalLimiter.hit(account);
+    const global = await accountPasswordGlobalLimiter.hit(account);
+    if (global.count === accountPasswordGlobalLimiter.max + 1) {
+      void notifyAlert({
+        level: "warning",
+        title: "Bir hesaba çok sayıda IP'den hatalı şifre denemesi",
+        details: {
+          account: String(account || "").trim().toLowerCase(),
+          failures: global.count,
+          windowMinutes: Math.round(accountPasswordWindow / 60000),
+        },
+        dedupeKey: `account-password-global:${hashAttemptKey(account)}`,
+      });
+    }
   },
   async reset(account, ip) {
     await accountPasswordFailureLimiter.reset(accountIpKey(account, ip));
