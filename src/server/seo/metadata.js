@@ -152,7 +152,7 @@ export const STATIC_PAGE_SEO = Object.freeze({
   "/mesafeli-satis-sozlesmesi": {
     title: "Mesafeli Satış Sözleşmesi",
     description:
-      "CepLife'tan yapılan alışverişlerde geçerli mesafeli satış sözleşmesi: teslimat, cayma hakkı, iade ve şikâyet süreçleri.",
+      "CepLife'tan yapılan alışverişlerde geçerli mesafeli satış sözleşmesi: teslimat, cayma hakkı ve şikâyet süreçleri.",
   },
   "/on-bilgilendirme-formu": {
     title: "Ön Bilgilendirme Formu",

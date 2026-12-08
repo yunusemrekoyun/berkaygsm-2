@@ -266,3 +266,13 @@ describe("delivery liability wording", () => {
     }
   });
 });
+
+describe("returns wording", () => {
+  it("leaves return details to the store's own Kargo & İade page", () => {
+    for (const build of [buildPreInformationForm, buildDistanceSalesContract]) {
+      const text = textOf(build());
+      expect(text).toContain("www.ceplife.com/shipping-returns");
+      expect(text).not.toMatch(/iade kargo bedeli/i);
+    }
+  });
+});

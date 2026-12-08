@@ -22,6 +22,8 @@ export const LEGAL_DOCUMENT_TITLES = Object.freeze({
 export const DISPATCH_BUSINESS_DAYS = 3;
 export const CARRIER_NAME = "MNG Kargo";
 export const WITHDRAWAL_DAYS = 14;
+// Mağazanın kendi iade koşulları (admin > Kargo & İade); sözleşme ayrıntı için buraya yönlendirir.
+export const RETURNS_PAGE_URL = `${SELLER_INFO.website}/shipping-returns`;
 
 const PAYMENT_METHOD_TEXT =
   "Kredi kartı / banka kartı ile online ödeme (Paynet güvenli ödeme altyapısı)";
@@ -310,6 +312,9 @@ function withdrawalBlocks() {
     text(
       `Cayma hakkını kullanmak için süre dolmadan önce ${SELLER_INFO.email} adresine e-posta göndermek veya ${SELLER_INFO.phone} numarasından Satıcı'ya ulaşmak yeterlidir. Bildirimde sipariş numarası ile ad soyad bilgisinin yer alması süreci hızlandırır.`
     ),
+    text(
+      `İade gönderimleri için Satıcı'nın öngördüğü taşıyıcı ${CARRIER_NAME}'dur; diğer ayrıntılar sitedeki Kargo & İade sayfasında (${RETURNS_PAGE_URL}) yer alır.`
+    ),
   ];
 }
 
@@ -326,20 +331,6 @@ function withdrawalExceptionBlocks() {
       "Elektronik ortamda anında ifa edilen hizmetler ve anında teslim edilen gayrimaddi ürünler,",
       "Çabuk bozulabilen veya son kullanma tarihi geçebilecek ürünler.",
     ]),
-  ];
-}
-
-function returnBlocks() {
-  return [
-    text(
-      `Cayma bildiriminden sonra Alıcı, ürünü en geç 10 (on) gün içinde faturası ve varsa aksesuarlarıyla birlikte Satıcı'ya geri gönderir. İade gönderimi Satıcı'nın bildireceği iade kodu ile ${CARRIER_NAME} üzerinden yapıldığında iade kargo bedeli Satıcı'ya aittir.`
-    ),
-    text(
-      `Satıcı, cayma bildiriminin kendisine ulaştığı tarihten itibaren en geç ${WITHDRAWAL_DAYS} gün içinde, varsa teslimat masrafları da dahil olmak üzere tahsil edilen tüm bedeli, ödemenin yapıldığı kart veya ödeme aracına tek seferde ve masrafsız olarak iade eder. Bedelin kart hesabına yansıma süresi bankaya göre değişebilir.`
-    ),
-    text(
-      "Ürünün olağan kullanımı dışında kullanılmasından kaynaklanan değer kaybından Alıcı sorumludur. Ürünün işleyişini, teknik özelliklerini ve kullanım talimatlarına uygun olup olmadığını anlamak için yapılan makul incelemeler değer kaybı sayılmaz."
-    ),
   ];
 }
 
@@ -399,10 +390,9 @@ export function buildPreInformationForm(input) {
         heading: "7. Cayma hakkının kullanılamayacağı durumlar",
         blocks: withdrawalExceptionBlocks(),
       },
-      { heading: "8. İade süreci", blocks: returnBlocks() },
-      { heading: "9. Şikâyet ve başvuru yolları", blocks: complaintBlocks() },
+      { heading: "8. Şikâyet ve başvuru yolları", blocks: complaintBlocks() },
       {
-        heading: "10. Onay",
+        heading: "9. Onay",
         blocks: [
           text(
             "Alıcı, ödeme sayfasındaki onay kutusunu işaretleyerek bu formu okuduğunu, Satıcı bilgileri, ürünlerin temel nitelikleri, KDV dahil satış fiyatı, ödeme ve teslimat koşulları ile cayma hakkı konusunda bilgilendirildiğini elektronik ortamda kabul eder."
@@ -469,19 +459,15 @@ export function buildDistanceSalesContract(input) {
         blocks: withdrawalExceptionBlocks(),
       },
       {
-        heading: "Madde 8 – İade ve bedel iadesi",
-        blocks: returnBlocks(),
-      },
-      {
-        heading: "Madde 9 – Ayıplı ürün",
+        heading: "Madde 8 – Ayıplı ürün",
         blocks: [
           text(
-            "Teslim edilen ürünün ayıplı olması hâlinde Alıcı, 6502 sayılı Kanun'un 11. maddesi uyarınca sözleşmeden dönme, ayıp oranında bedel indirimi isteme, ücretsiz onarım isteme veya ayıpsız misli ile değişim isteme haklarından birini kullanabilir. Ayıplı ürünün iade kargo bedeli Satıcı'ya aittir."
+            "Teslim edilen ürünün ayıplı olması hâlinde Alıcı, 6502 sayılı Kanun'un 11. maddesi uyarınca sözleşmeden dönme, ayıp oranında bedel indirimi isteme, ücretsiz onarım isteme veya ayıpsız misli ile değişim isteme haklarından birini kullanabilir."
           ),
         ],
       },
       {
-        heading: "Madde 10 – Kişisel veriler",
+        heading: "Madde 9 – Kişisel veriler",
         blocks: [
           text(
             "Alıcı'nın kişisel verileri, siparişin alınması, teslimi ve faturalandırılması amacıyla 6698 sayılı Kişisel Verilerin Korunması Kanunu'na uygun olarak işlenir. Ayrıntılı bilgi sitedeki Gizlilik Politikası'nda yer alır."
@@ -489,11 +475,11 @@ export function buildDistanceSalesContract(input) {
         ],
       },
       {
-        heading: "Madde 11 – Uyuşmazlıkların çözümü",
+        heading: "Madde 10 – Uyuşmazlıkların çözümü",
         blocks: complaintBlocks(),
       },
       {
-        heading: "Madde 12 – Yürürlük",
+        heading: "Madde 11 – Yürürlük",
         blocks: [
           text(
             "Alıcı, ödeme sayfasındaki onay kutusunu işaretleyip siparişi tamamladığında bu sözleşmenin tüm koşullarını kabul etmiş sayılır. Sözleşme, siparişin onaylandığı anda yürürlüğe girer; onaylanan sürüm sipariş kaydı ile birlikte saklanır ve Alıcı'nın talebi hâlinde kendisine iletilir."
