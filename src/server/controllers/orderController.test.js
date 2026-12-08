@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  createOrder,
   matchesPublicTrackingEmail,
   shapeCustomerOrder,
   shapePublicOrder,
@@ -208,5 +209,25 @@ describe("accepted contract version in the customer order shape", () => {
 
   it("is null for orders placed before the checkout consent", () => {
     expect(shapeCustomerOrder({ _id: "6617f5b8f31ad8a471111114", items: [] }).legalConsent).toBeNull();
+  });
+});
+
+describe("createOrder (retired direct order route)", () => {
+  it("answers 410 so the call is not reported as a server error", async () => {
+    const res = {
+      statusCode: 0,
+      body: null,
+      status(code) {
+        this.statusCode = code;
+        return this;
+      },
+      json(body) {
+        this.body = body;
+        return this;
+      },
+    };
+    await createOrder({ body: {} }, res);
+    expect(res.statusCode).toBe(410);
+    expect(res.body.code).toBe("DIRECT_ORDER_CREATION_DISABLED");
   });
 });

@@ -60,7 +60,9 @@ export { finalizeOrder } from "../services/order/orderFinalization.js";
  */
 export async function createOrder(req, res) {
   try {
-    return res.status(503).json({
+    // 410, not 5xx: this is a retired route, not a server failure, so it must
+    // not raise an operational alert.
+    return res.status(410).json({
       code: "DIRECT_ORDER_CREATION_DISABLED",
       message:
         "Doğrudan sipariş oluşturma kapalı. Checkout akışı Paynet ödeme oturumu üzerinden ilerlemeli.",
