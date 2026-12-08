@@ -5,6 +5,7 @@ import {
   formatPricingTableHtml,
   formatPricingText,
   getCouponRow,
+  getOrderStatusLabel,
 } from "./orderSummary.js";
 
 const order = {
@@ -62,5 +63,17 @@ describe("order item lines", () => {
 
   it("falls back to unit price x qty without a price record", () => {
     expect(formatOrderItemsText([{ name: "Kablo", qty: 2, unitPrice: 50 }])).toContain("100,00");
+  });
+});
+
+describe("getOrderStatusLabel", () => {
+  it("shows the current order state even when the payment succeeded", () => {
+    const paid = { status: "success" };
+    expect(getOrderStatusLabel({ status: "shipped", payment: paid })).toBe("Kargoya verildi");
+    expect(getOrderStatusLabel({ status: "completed", payment: paid })).toBe("Tamamlandı");
+    expect(getOrderStatusLabel({ status: "cancelled", payment: paid })).toBe("İptal edildi");
+    expect(getOrderStatusLabel({ status: "paid", payment: paid })).toBe("Ödeme alındı");
+    expect(getOrderStatusLabel({ status: "pending", payment: paid })).toBe("Ödeme alındı");
+    expect(getOrderStatusLabel({ status: "pending" })).toBe("Onay bekleniyor");
   });
 });

@@ -5,13 +5,13 @@ import { BRAND_COLOR } from "./brand.js";
 import { orderLineTotal } from "../order/lineTotal.js";
 
 export function getOrderStatusLabel(order) {
-  if (order?.status === "paid" || order?.payment?.status === "success") {
-    return "Ödeme alındı";
-  }
-  if (order?.status === "pending") return "Onay bekleniyor";
-  if (order?.status === "shipped") return "Kargoya verildi";
-  if (order?.status === "completed") return "Tamamlandı";
-  if (order?.status === "cancelled") return "İptal edildi";
+  const status = order?.status;
+  // Later states win over "paid": a shipped paid order is shown as shipped.
+  if (status === "shipped") return "Kargoya verildi";
+  if (status === "completed") return "Tamamlandı";
+  if (status === "cancelled") return "İptal edildi";
+  if (status === "paid" || order?.payment?.status === "success") return "Ödeme alındı";
+  if (status === "pending") return "Onay bekleniyor";
   return "İşleme alındı";
 }
 
