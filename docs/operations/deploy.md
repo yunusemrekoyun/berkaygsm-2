@@ -41,10 +41,9 @@ npm run deploy -- --rollback   # previous release back in seconds, no build
 npm run deploy -- --status
 ```
 
-`update.sh` connects with plain `ssh` to `CEPLIFE_SSH` (default
-`root@72.60.181.136`) several times per run. With password login, open one
-master connection first and point `~/.ssh/config` (or a key) at it so the run
-does not ask for the password on every step.
+`update.sh` opens one plain `ssh` connection to `CEPLIFE_SSH` (default
+`root@72.60.181.136`) per run, so password login asks once. An `~/.ssh/config`
+entry with a key (`IdentityFile`, `IdentitiesOnly yes`) avoids that prompt.
 
 ## Configuration
 
@@ -131,7 +130,8 @@ does not ask for the password on every step.
   - `MNG_SYNC_URL`: default `https://www.ceplife.com/api/cron/mng-sync`.
   - Install as root from a checkout: `bash ops/backup/install.sh` (daily
     backup, 04:00) and `bash ops/cron/install.sh`
-    (`ceplife-mng-sync.timer`, every 30 minutes; needs `CRON_SECRET`).
+    (`ceplife-mng-sync.timer`, every 30 minutes; needs `CRON_SECRET` or
+    `MNG_CRON_SECRET`).
 
 ## Monitoring
 
@@ -192,6 +192,12 @@ nginx access logs of the shop vhost go to `/var/log/nginx/ceplife.access.log`
 the standard combined format followed by `host=`, total time (`rt=`) and time
 spent in the app (`urt=`). The default logrotate rule (`/var/log/nginx/*.log`)
 covers both files.
+
+Status 2026-12-08: this format is in the repo files only; the live vhosts
+still use nginx's default format. To enable it, take a fresh `/etc/nginx`
+backup, `install -m 644 ops/nginx/ceplife-log-format.conf /etc/nginx/conf.d/`,
+add `access_log /var/log/nginx/ceplife.access.log ceplife_timed;` to the vhost
+(keep `proxy_pass http://ceplife_app;`), then `nginx -t && systemctl reload nginx`.
 
 ## One-time maintenance scripts
 

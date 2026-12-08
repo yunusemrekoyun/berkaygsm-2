@@ -12,7 +12,8 @@ response headers and the complete body. No TLS version override is applied.
 | `PAYNET_NETWORK_ERROR` | 502 | Fetch or response-body reading failed. |
 | `PAYNET_INVALID_RESPONSE` | 502 | The response was not valid JSON. |
 | `PAYNET_HTTP_ERROR` | 502 | Transaction check answered with a non-OK HTTP status. |
-| `PAYNET_REJECTED` | 502 | Mailorder create answered with a non-OK HTTP status. |
+| `PAYNET_CHECK_REJECTED` | 502 | Transaction check answered HTTP 200 with a provider code other than 0 (success) or 100 (earlier success); the code travels as `providerCode`. |
+| `PAYNET_REJECTED` | 502 | Mailorder create answered with a non-OK HTTP status, or HTTP 200 with a provider code other than 0/100. |
 | `PAYNET_NO_PAYMENT_URL` | 502 | Mailorder create returned no payment URL. |
 
 For the last two the log line (`paynet: mailorder create rejected` /
@@ -27,12 +28,16 @@ may have failed or never arrived.
 
 - Paynet shows the payment: it is processed like a success callback (order
   created, or parked for review on an amount or reference mismatch).
-- No transaction (or the provider answers without a usable row): the session
-  expires and its stock is released.
-- Paynet unreachable (timeout, network, invalid answer, any HTTP error status
-  such as 5xx/429/401 on the transaction check): the session stays
+- No transaction: HTTP 200 with code 1 (unsuccessful) or 12 (no data), or
+  code 0 with no rows or no successful row: the session expires and its stock
+  is released.
+- Paynet cannot tell (timeout, network, invalid answer, any HTTP error status
+  such as 5xx/429/401, or HTTP 200 with code 7 unauthorized, 8 server error,
+  10 timeout, 11 bad request, a missing or an unknown code): the session stays
   pending and keeps its stock; it is checked again every minute and parked as
   `PAYNET_UNVERIFIABLE` 30 minutes after the TTL, which alerts the owner.
+  Code meanings come from Paynet's public docs and were not confirmed with
+  Paynet support (2026-12-08); the code errs on the side of keeping stock.
 
 The server callback answers HTTP 500 when processing fails (for example the
 database is unreachable), so Paynet can deliver it again.
@@ -93,17 +98,13 @@ Releases go out with `npm run gate` and `npm run deploy` (see
 behind host nginx; the previous release stays available for
 `npm run deploy -- --rollback`.
 
-Before deployment, verify the source revision and diff against the running
-version. Record the previous `current` target and retain that release.
-Run the tests and build with the intended runtime and configuration. Never
-build directly in the active standalone directory.
-
-The deploy script switches `current` and reloads PM2, but has no automatic
-health check or rollback. It keeps only the latest five release directories.
-After a change, check the application, logs and payment flow. If rollback is
-needed, restore the recorded previous standalone target and reload the same
-PM2 application as `ceplife`. Recheck the running directory and application
-health. Do not use a stale PM2 entry under another user.
+Before deployment, check the diff against the live commit
+(`npm run deploy -- --status` shows `current-sha`); `npm run gate` runs lint,
+tests and a production build. The deploy builds a new image, waits for
+`/api/health`, switches nginx only when the new slot is healthy, and keeps the
+previous slot for `npm run deploy -- --rollback`. After a change, check the
+application, logs (`docker logs --tail 100 ceplife-<blue|green>`) and the
+payment flow.
 
 ## Local checks
 
