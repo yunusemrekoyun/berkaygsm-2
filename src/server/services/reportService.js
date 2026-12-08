@@ -299,14 +299,14 @@ export function getReportRecipients(env = process.env) {
   return { to, cc: cc && cc !== to ? cc : "" };
 }
 
-// Claims the month for sending. Returns { claimed, state } where state is the
-// existing run state when it could not be claimed.
+// Claims the month for sending. Returns { claimed, attempts, state }: attempts
+// counts this try; state is the existing run state when it could not be claimed.
 async function claimPeriod(Run, period, { force, now }) {
   const existing = await Run.findOne({ period }).lean();
   if (!existing) {
     try {
       await Run.create({ period, state: "sending", startedAt: now, attempts: 1 });
-      return { claimed: true };
+      return { claimed: true, attempts: 1 };
     } catch (error) {
       if (error?.code === 11000) return { claimed: false, state: "sending" };
       throw error;
@@ -323,7 +323,9 @@ async function claimPeriod(Run, period, { force, now }) {
     { $set: { state: "sending", startedAt: now, lastError: "" }, $inc: { attempts: 1 } },
     { new: true }
   ).lean();
-  return updated ? { claimed: true } : { claimed: false, state: "sending" };
+  return updated
+    ? { claimed: true, attempts: Number(updated.attempts) || 1 }
+    : { claimed: false, state: "sending" };
 }
 
 /**
@@ -377,13 +379,20 @@ export async function runMonthlyReport({
   );
 
   if (!result?.ok) {
-    logger.error({ period: target, err: result?.error || null }, "report: monthly report not sent");
-    void notifyAlert({
-      level: "warning",
-      title: "Aylık rapor gönderilemedi",
-      details: { period: target, error: result?.error || null },
-      dedupeKey: `report:monthly:${target}`,
-    });
+    logger.error(
+      { period: target, attempt: claim.attempts, err: result?.error || null },
+      "report: monthly report not sent"
+    );
+    // Only the first failed try of a month mails; systemd retries and sends
+    // its own failure mail (OnFailure=) after the last try.
+    if ((claim.attempts || 1) <= 1) {
+      void notifyAlert({
+        level: "warning",
+        title: "Aylık rapor gönderilemedi",
+        details: { period: target, error: result?.error || null, attempt: claim.attempts || 1 },
+        dedupeKey: `report:monthly:${target}`,
+      });
+    }
     return { status: "failed", period: target, reason: result?.error || "send-failed" };
   }
   logger.info({ period: target }, "report: monthly report sent");

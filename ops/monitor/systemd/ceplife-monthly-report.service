@@ -3,7 +3,9 @@ Description=Send the CepLife monthly report e-mail
 Wants=network-online.target
 After=network-online.target
 OnFailure=ceplife-monitor-failure@%n.service
-# Up to 4 tries, 30 minutes apart, before the failure mail.
+# Up to 4 tries, 30 minutes apart, before the failure mail. The app mails
+# once on the first failed try (with its error); this unit's OnFailure= mail
+# follows after the last try.
 StartLimitIntervalSec=4h
 StartLimitBurst=4
 

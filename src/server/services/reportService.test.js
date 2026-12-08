@@ -225,6 +225,19 @@ describe("runMonthlyReport", () => {
     await expect(runMonthlyReport(deps)).resolves.toMatchObject({ status: "sent" });
   });
 
+  it("alerts only on the first failed try of a month", async () => {
+    const models = fakeModels(novemberData);
+    const sendEmailImpl = vi.fn(async () => ({ ok: false, error: "smtp down" }));
+    const deps = { models, sendEmailImpl, env, now: DEC_1_0900 };
+
+    for (let i = 0; i < 4; i += 1) {
+      await expect(runMonthlyReport(deps)).resolves.toMatchObject({ status: "failed" });
+    }
+    expect(sendEmailImpl).toHaveBeenCalledTimes(4);
+    expect(models.runs.get("2026-11").attempts).toBe(4);
+    expect(notifyAlert).toHaveBeenCalledTimes(1);
+  });
+
   it("does not send while another run is in progress", async () => {
     const models = fakeModels(novemberData);
     models.runs.set("2026-11", { period: "2026-11", state: "sending", startedAt: new Date(DEC_1_0900.getTime() - 60_000) });
