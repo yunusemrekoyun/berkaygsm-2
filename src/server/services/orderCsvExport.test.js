@@ -61,6 +61,8 @@ describe("order CSV export", () => {
   it("quotes special characters and neutralises formulas", () => {
     expect(escapeCsvCell('a "b"')).toBe('"a ""b"""');
     expect(escapeCsvCell("=HYPERLINK(1)")).toBe("'=HYPERLINK(1)");
+    expect(escapeCsvCell("Ali,=X()")).toBe('"Ali,=X()"');
+    expect(escapeCsvCell("a\tb")).toBe('"a\tb"');
     expect(escapeCsvCell("line\nbreak")).toBe('"line\nbreak"');
     expect(escapeCsvCell(null)).toBe("");
   });

@@ -46,8 +46,12 @@ function formatCsvDate(value) {
 /** Quotes a cell when needed and neutralises spreadsheet formula injection. */
 export function escapeCsvCell(value) {
   let text = value === undefined || value === null ? "" : String(value);
+  // Amounts with a decimal comma ("123,45") stay bare so Excel reads numbers.
+  if (/^-?\d+(,\d+)?$/.test(text)) return text;
   if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
-  if (/[";\r\n]/.test(text)) text = `"${text.replace(/"/g, '""')}"`;
+  // Commas and tabs are quoted too: a reader splitting on them must not turn
+  // a fragment such as ",=HYPERLINK(...)" into its own formula cell.
+  if (/[";,\t\r\n]/.test(text)) text = `"${text.replace(/"/g, '""')}"`;
   return text;
 }
 
