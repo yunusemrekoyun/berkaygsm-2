@@ -86,6 +86,8 @@ const {
   getPaynetPaymentStatus,
 } = await import("../controllers/paynetController.js");
 const { expireDuePaynetSessions } = await import("./paynetSessionLifecycle.js");
+const { validateBody } = await import("../middleware/validate.js");
+const { paynetInitializeSchema } = await import("../validation/schemas.js");
 const {
   recheckStalePaynetSessions,
   convertReviewSessionToOrder,
@@ -183,24 +185,30 @@ async function initialize({
   addressLine = "Merkez",
   ip = "203.0.113.7",
   expectedTotal,
+  note,
 } = {}) {
   const res = makeRes();
-  await initializePaynetPayment(
-    {
-      body: {
-        items: [{ kind: "product", id: String(PRODUCT_ID), qty: 1 }],
-        addressSnapshot: { fullName: "Ayşe Yılmaz", phone: "05321234567", city: "Kütahya", addressLine },
-        guestCustomer: { fullName: "Ayşe Yılmaz", email, phone: "05321234567" },
-        legalConsent,
-        identityNumber,
-        expectedTotal,
-      },
-      userId: null,
-      ip,
-      headers: {},
+  const req = {
+    body: {
+      items: [{ kind: "product", id: String(PRODUCT_ID), qty: 1 }],
+      addressSnapshot: { fullName: "Ayşe Yılmaz", phone: "05321234567", city: "Kütahya", addressLine },
+      guestCustomer: { fullName: "Ayşe Yılmaz", email, phone: "05321234567" },
+      legalConsent,
+      identityNumber,
+      expectedTotal,
+      note,
     },
-    res
-  );
+    userId: null,
+    ip,
+    headers: {},
+  };
+  // Same chain as the route: the body is validated (and stripped) first.
+  let passed = false;
+  validateBody(paynetInitializeSchema)(req, res, () => {
+    passed = true;
+  });
+  if (!passed) return res;
+  await initializePaynetPayment(req, res);
   return res;
 }
 

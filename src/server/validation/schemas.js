@@ -168,6 +168,9 @@ export const paynetInitializeSchema = orderCreateBaseSchema
   .extend({
     // Checked in the controller so the customer gets one clear message.
     legalConsent: z.any().optional(),
+    // The total shown at checkout; the controller rejects the payment when
+    // the server total differs. Not coerced: "" or null must mean "no check".
+    expectedTotal: z.union([z.number(), z.string()]).optional().nullable(),
     identityNumber: optionalTrimmed(
       z
         .string()

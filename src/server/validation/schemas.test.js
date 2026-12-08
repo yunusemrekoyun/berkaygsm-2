@@ -49,6 +49,13 @@ describe("order / payment schemas", () => {
       paynetInitializeSchema.safeParse({ ...base, identityNumber: "123" }).error.issues[0].message
     ).toBe("TC kimlik numarası 11 haneli olmalı");
   });
+
+  it("keeps the expected total so the controller can compare it", () => {
+    expect(paynetInitializeSchema.parse({ ...base, expectedTotal: 123.45 }).expectedTotal).toBe(123.45);
+    expect(paynetInitializeSchema.parse({ ...base, expectedTotal: "99.90" }).expectedTotal).toBe("99.90");
+    expect(paynetInitializeSchema.parse({ ...base, expectedTotal: null }).expectedTotal).toBeNull();
+    expect(paynetInitializeSchema.parse(base).expectedTotal).toBeUndefined();
+  });
 });
 
 describe("stock schemas", () => {
