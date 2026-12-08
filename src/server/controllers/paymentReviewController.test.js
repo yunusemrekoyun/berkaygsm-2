@@ -27,8 +27,6 @@ const rows = [
 ];
 
 const findById = vi.fn();
-const sendPaymentResolvedCustomerEmail = vi.fn(async () => ({ ok: true }));
-vi.mock("../services/mail/paymentReview.js", () => ({ sendPaymentResolvedCustomerEmail }));
 vi.mock("../models/PaynetSession.js", () => ({
   default: {
     findById: (...args) => {
@@ -142,23 +140,11 @@ describe("review actions", () => {
       { params: { id: "64b000000000000000000001" }, body: { note: "İade edildi" }, userId: "u1" },
       res
     );
-    expect(res.body).toEqual({ ok: true, customerNotified: true });
+    expect(res.body).toEqual({ ok: true });
     expect(resolvePaynetReviewSession).toHaveBeenCalledWith("64b000000000000000000001", {
       note: "İade edildi",
       adminId: "u1",
     });
-    expect(sendPaymentResolvedCustomerEmail).toHaveBeenCalledWith({ session: resolved });
-  });
-
-  it("still succeeds when the customer e-mail fails after resolving", async () => {
-    resolvePaynetReviewSession.mockResolvedValue({ referanceNo: "REF1" });
-    sendPaymentResolvedCustomerEmail.mockRejectedValueOnce(new Error("smtp down"));
-    const res = makeRes();
-    await resolvePaynetReviewSessionHandler(
-      { params: { id: "64b000000000000000000001" }, body: { note: "İade edildi" } },
-      res
-    );
-    expect(res.body).toEqual({ ok: true, customerNotified: false });
   });
 
   it("says the session is busy when it is still under review but locked", async () => {

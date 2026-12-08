@@ -149,7 +149,7 @@ export default function SuccessPage() {
   const message = paymentFailed
     ? formatPaymentFailureMessage(reasonParam)
     : paymentReview
-      ? "Ödemeniz kontrol ediliyor, sonucu e-posta ile bildireceğiz."
+      ? "Ödemeniz kontrol ediliyor. Gerekirse sizinle iletişime geçeceğiz; tekrar ödeme yapmanıza gerek yok."
       : paymentPending
         ? slow
           ? "Ödemenizin onayı beklenenden uzun sürüyor. Onaylandığında siparişiniz oluşturulacak ve size e-posta ile bilgi vereceğiz. Tekrar ödeme yapmanıza gerek yok."

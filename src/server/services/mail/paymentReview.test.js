@@ -8,9 +8,7 @@ vi.mock("../emailService.js", async (importOriginal) => ({
 
 const {
   buildOrderAttentionEmail,
-  buildPaymentResolvedCustomerEmail,
   buildPaymentReviewEmail,
-  sendPaymentResolvedCustomerEmail,
   sendPaymentReviewAdminEmail,
 } = await import("./paymentReview.js");
 
@@ -62,29 +60,5 @@ describe("payment review e-mails", () => {
     await sendPaymentReviewAdminEmail({ session: { referanceNo: "pn_2", lastError: { code: "ORPHAN_PAYMENT" }, orphan: true } });
     expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ to: "owner@example.com" }));
     delete process.env.MAIL_ADMIN_INBOX;
-  });
-
-  it("tells the customer the review is closed without an order", async () => {
-    const session = {
-      referanceNo: "pn_2",
-      pricing: { total: 100 },
-      verification: { paidAmount: 90 },
-      customer: { fullName: "Ayşe Yılmaz", email: "ayse@example.com" },
-    };
-    const mail = buildPaymentResolvedCustomerEmail({ session });
-    expect(mail.subject).toBe("Ödemenizin incelemesi tamamlandı");
-    expect(mail.text).toContain("Merhaba Ayşe Yılmaz,");
-    expect(mail.text).toContain("Bu ödeme için sipariş oluşturulmadı.");
-    expect(mail.text).toContain("pn_2");
-    expect(`${mail.html}${mail.text}`).not.toMatch(/Berkay/i);
-
-    sendEmail.mockClear();
-    await sendPaymentResolvedCustomerEmail({ session });
-    expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({ to: "ayse@example.com" }));
-
-    sendEmail.mockClear();
-    const skipped = await sendPaymentResolvedCustomerEmail({ session: { ...session, orphan: true } });
-    expect(skipped.skipped).toBe(true);
-    expect(sendEmail).not.toHaveBeenCalled();
   });
 });

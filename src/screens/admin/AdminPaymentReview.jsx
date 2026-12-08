@@ -178,9 +178,7 @@ export default function AdminPaymentReview() {
     run(
       session.id,
       () => paymentReviewApi.resolveSession(session.id, note),
-      session.customer?.email
-        ? "Kayıt çözüldü olarak işaretlendi. Müşteriye bilgilendirme e-postası gönderildi."
-        : "Kayıt çözüldü olarak işaretlendi. Müşterinin e-postası olmadığı için kendisine ayrıca haber verin."
+      "Kayıt çözüldü olarak işaretlendi. Müşteriye otomatik e-posta gitmez; gerekirse kendisine siz haber verin."
     );
   };
 

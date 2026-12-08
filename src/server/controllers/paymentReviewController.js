@@ -8,7 +8,6 @@ import {
   RECHECK_MIN_AGE_MS,
   convertReviewSessionToOrder,
 } from "../services/paynetPaymentProcessor.js";
-import { sendPaymentResolvedCustomerEmail } from "../services/mail/paymentReview.js";
 import { logger } from "../utils/logger.js";
 
 const NOTE_MAX = 1000;
@@ -123,18 +122,9 @@ export async function resolvePaynetReviewSessionHandler(req, res) {
     "paynet: review session marked resolved"
   );
 
-  // After the commit; a mail problem never changes the result.
-  let customerNotified = false;
-  try {
-    const mail = await sendPaymentResolvedCustomerEmail({ session: resolved });
-    customerNotified = mail?.ok === true;
-  } catch (error) {
-    logger.error(
-      { referanceNo: resolved.referanceNo, err: error?.message || String(error) },
-      "paynet: resolved-payment customer e-mail failed"
-    );
-  }
-  return res.json({ ok: true, customerNotified });
+  // No automatic customer e-mail: the owner contacts the customer when needed
+  // (a test or mistyped address must never get a payment e-mail).
+  return res.json({ ok: true });
 }
 
 const FLAGGED_FILTER = {
