@@ -163,6 +163,18 @@ function project(doc, select) {
  *   model: inserted documents are cast through its schema, so they carry the
  *   exact defaults (including null sub-documents) the database would store.
  */
+// Millisecond clocks let two inserts share a createdAt, which makes
+// "newest first" sorts flaky. Stamps that land in the same (or a just-used)
+// millisecond are bumped so they stay strictly increasing; a clock moved far
+// back on purpose (fake timers) is respected.
+let lastStamp = 0;
+function nextStamp() {
+  let ts = Date.now();
+  if (ts <= lastStamp && lastStamp - ts < 1000) ts = lastStamp + 1;
+  lastStamp = ts;
+  return new Date(ts);
+}
+
 export function createMemoryModel({ name = "Model", defaults = () => ({}), schemaModel = null } = {}) {
   const store = new Map();
 
@@ -175,7 +187,7 @@ export function createMemoryModel({ name = "Model", defaults = () => ({}), schem
   function insert(raw) {
     const doc = { ...defaults(), ...castThroughSchema(raw) };
     if (!doc._id) doc._id = new mongoose.Types.ObjectId();
-    const now = new Date();
+    const now = nextStamp();
     doc.createdAt = doc.createdAt || now;
     doc.updatedAt = now;
     store.set(String(doc._id), doc);
