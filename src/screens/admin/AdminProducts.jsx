@@ -3,6 +3,7 @@ import { PlusCircle, RefreshCw, Search, TrendingUp } from "lucide-react";
 import { categoryApi } from "../../api/categories";
 import { productApi } from "../../api/products";
 import { stocksApi } from "../../api/stocks"; // ✅ yeni: stokları buradan okuyacağız
+import { syncProductStocks } from "./productStockSync.js";
 import ProductTable from "../../components/admin/products/ProductTable";
 import ProductForm from "../../components/admin/products/ProductForm";
 import ProductTranslationModal from "../../components/admin/products/ProductTranslationModal.jsx";
@@ -162,88 +163,6 @@ function hasStockChanged(stockLines, originalInventory) {
     return originalQty !== (Number(line.qtyOnHand) || 0);
   });
 }
-
-const stockLineKey = (line) =>
-  [line?.color ?? "", line?.size ?? "", line?.attributeValue ?? ""].join("||");
-
-/**
- * originalInventory: stok formunun açıldığı andaki miktarlar. Sunucu yalnızca
- * farkı uygular; bu sırada siparişlerin/ödeme rezervasyonlarının düştüğü
- * adetler ezilmez.
- */
-const normalizeStockLines = (stockLines = [], originalInventory = null) => {
-  if (!Array.isArray(stockLines)) return [];
-  const originalMap = new Map();
-  (Array.isArray(originalInventory) ? originalInventory : []).forEach((item) => {
-    originalMap.set(stockLineKey(item), Number(item?.stock) || 0);
-  });
-  const map = new Map();
-  stockLines.forEach((line) => {
-    const key = [
-      line?.color ?? "",
-      line?.size ?? "",
-      line?.attributeValue ?? "",
-    ].join("||");
-    if (map.has(key)) return;
-    map.set(key, {
-      color: line?.color ?? null,
-      size: line?.size ?? null,
-      attributeValue: line?.attributeValue ?? null,
-      qtyOnHand: Number(line?.qtyOnHand) || 0,
-      sku: line?.sku,
-      note: line?.note,
-      isActive: line?.isActive,
-      ...(originalMap.has(key) ? { originalQtyOnHand: originalMap.get(key) } : {}),
-    });
-  });
-  return Array.from(map.values());
-};
-
-const syncProductStocks = async (ownerId, stockLines = [], originalInventory = null) => {
-  if (!ownerId || !Array.isArray(stockLines)) {
-    return { ok: true, count: 0, recovered: false };
-  }
-
-  const normalized = normalizeStockLines(stockLines, originalInventory);
-
-  await stocksApi
-    .replace({
-      ownerModel: "Product",
-      owner: ownerId,
-      items: normalized,
-    })
-    .catch(() => null);
-
-  const verify = await stocksApi
-    .listByOwner("Product", ownerId)
-    .catch(() => null);
-  const existing = Array.isArray(verify?.items)
-    ? verify.items
-    : Array.isArray(verify?.stocks)
-    ? verify.stocks
-    : [];
-  if (existing.length || normalized.length === 0) {
-    return { ok: true, count: existing.length, recovered: false };
-  }
-
-  for (const line of normalized) {
-    await stocksApi.upsert(
-      stocksApi.helpers.forProduct({
-        owner: ownerId,
-        color: line.color,
-        size: line.size,
-        attributeValue: line.attributeValue,
-        qtyOnHand: Number(line.qtyOnHand || 0),
-        sku: line.sku || undefined,
-        note: line.note || "",
-        isActive: line.isActive !== false,
-        mode: "set",
-      })
-    );
-  }
-
-  return { ok: true, count: normalized.length, recovered: true };
-};
 
 export default function AdminProducts() {
   const confirm = useConfirm();
