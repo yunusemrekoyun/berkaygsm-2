@@ -87,6 +87,9 @@ npm run deploy -- --status
   - Host monitor thresholds: `MONITOR_DISK_PERCENT` (85),
     `MONITOR_MIN_AVAILABLE_MB` (300), `MONITOR_BACKUP_MAX_AGE_HOURS` (30),
     `MONITOR_TLS_MIN_DAYS` (14).
+  - `LOW_STOCK_THRESHOLD` (default 3): a product whose stock drops to or
+    below this raises an admin low-stock notification; empty, non-integer or
+    negative values fall back to 3.
   - `SENTRY_DSN` is no longer read.
   - `PAYNET_MAX_OPEN_SESSIONS_PER_CUSTOMER` (default 5): open payment
     sessions (each holds stock) one account or guest e-mail may have at the
