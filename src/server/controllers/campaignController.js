@@ -27,6 +27,7 @@ import {
   composeResponseTranslations,
 } from "../utils/i18n.js";
 import { logger } from "../utils/logger.js";
+import { filterSellableSets } from "../services/products/setAvailability.js";
 
 const isValidObjectId = (value) =>
   typeof value === "string" && /^[0-9a-fA-F]{24}$/.test(value);
@@ -259,6 +260,12 @@ function shapeCampaign(
   return base;
 }
 
+// The public campaign page lists only products the shop itself shows.
+const STOREFRONT_PRODUCT_FILTER = Object.freeze({
+  isActive: true,
+  listedInCatalog: { $ne: false },
+});
+
 async function resolveProductCampaignItems(campaign, lang) {
   const target = campaign.target || {};
   const directProductIds = new Set(
@@ -302,7 +309,7 @@ async function resolveProductCampaignItems(campaign, lang) {
 
   if (categoryFilterIds.length) {
     const products = await Product.find(
-      { category: { $in: categoryFilterIds } },
+      { category: { $in: categoryFilterIds }, ...STOREFRONT_PRODUCT_FILTER },
       { _id: 1 }
     ).lean();
     products.forEach((product) => directProductIds.add(product._id.toString()));
@@ -321,6 +328,7 @@ async function resolveProductCampaignItems(campaign, lang) {
 
   const products = await Product.find({
     _id: { $in: finalProductIds.map((id) => toObjectId(id)) },
+    ...STOREFRONT_PRODUCT_FILTER,
   })
     .populate("category")
     .lean();
@@ -372,14 +380,18 @@ async function resolveSetCampaignItems(campaign, lang) {
   }
   if (!finalSetIds.length) return [];
 
-  const sets = await SetModel.find({
-    _id: { $in: finalSetIds.map((id) => toObjectId(id)) },
-  })
-    .populate({
-      path: "products.product",
-      populate: { path: "category" },
+  // Hidden sets and sets with a deactivated component are not sellable.
+  const sets = filterSellableSets(
+    await SetModel.find({
+      _id: { $in: finalSetIds.map((id) => toObjectId(id)) },
+      show: true,
     })
-    .lean();
+      .populate({
+        path: "products.product",
+        populate: { path: "category" },
+      })
+      .lean()
+  );
   const componentProducts = sets
     .flatMap((set) =>
       (set.products || []).map((entry) => entry.product).filter(Boolean)
@@ -887,7 +899,8 @@ export async function resolveCampaign(req, res) {
     }
     const lang = normalizeLang(req.query.lang || DEFAULT_LANG);
     const campaign = await Campaign.findById(id);
-    if (!campaign) {
+    // Public route: an inactive campaign is not resolved for anyone.
+    if (!campaign || campaign.isActive === false) {
       return res.status(404).json({ message: "Kampanya bulunamadı" });
     }
     const targetType = campaign.target?.type || "PRODUCTS";
