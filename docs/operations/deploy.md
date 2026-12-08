@@ -41,6 +41,11 @@ npm run deploy -- --rollback   # previous release back in seconds, no build
 npm run deploy -- --status
 ```
 
+`update.sh` connects with plain `ssh` to `CEPLIFE_SSH` (default
+`root@72.60.181.136`) several times per run. With password login, open one
+master connection first and point `~/.ssh/config` (or a key) at it so the run
+does not ask for the password on every step.
+
 ## Configuration
 
 - `/srv/ceplife/shared/.env` is the only env file. Each deploy renders, root-only:
@@ -163,11 +168,12 @@ app has already sent its own alert.
    is sent once per month; `?force=1` sends it again, `?preview=1` returns the
    HTML without sending, `?period=YYYY-MM` picks another month. By hand:
    `/opt/ceplife-ops/monitor/ceplife-monthly-report.sh [force]`.
-3. **Outside check (recommended, set up by hand):** the host monitor cannot
-   report a server that is down. Add a free external uptime check (for
-   example UptimeRobot, 5-minute keyword monitor) on
-   `https://www.ceplife.com/api/health` looking for `"ok":true`, alerting the
-   same address.
+3. **Outside check (set up by hand, in place since 2026-12-08):** the host
+   monitor cannot report a server that is down. A free UptimeRobot HTTP
+   monitor on the shop's account checks `https://www.ceplife.com/api/health`
+   every 5 minutes; that endpoint answers 503 when the database is down, so no
+   keyword match is needed. The free plan alerts only the account's own
+   address.
 
 Cases where the app alert alone is not enough:
 
@@ -214,6 +220,16 @@ a resolve hook (`ops/runtime/nextResolveHook.mjs`) so services that import
 the live site shows changed stock after its own revalidate window (60-300 s)
 or the next deploy.
 
+## Server security
+
+- SSH: root with password, plus a backup key kept off the repo by the
+  developer. fail2ban guards sshd with `ops/security/ceplife-sshd.local`
+  (5 failures in 10 minutes ban the IP for 30 minutes; install steps are in
+  the file). Unban: `fail2ban-client set sshd unbanip <ip>`. If SSH is
+  unreachable, Hostinger's browser console (hPanel, VPS, "Web konsolu") still
+  works.
+- `/srv/ceplife/shared/.env` is root:ceplife 640; rendered env files are 600.
+
 ## One-time server setup
 
 `ops/deploy/server-setup.sh` (as root) does the following:
@@ -230,3 +246,8 @@ or the next deploy.
 It does not move traffic. The first `npm run deploy` does that: it moves
 traffic from PM2 to the blue slot, then stops and disables PM2 (its files stay).
 Until the next deploy, `--rollback` brings PM2 back from its saved process list.
+
+The first deploy ran on 2026-12-08 (blue slot). The old PM2 release folders
+(`/srv/ceplife/releases`, about 9 GB) and source copies (`/root/berkaygsm-clone`,
+`/home/ceplife/app-src`) are still on disk; remove them after a second deploy,
+when rollback no longer targets PM2.

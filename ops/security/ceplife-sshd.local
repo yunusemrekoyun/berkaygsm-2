@@ -1,0 +1,14 @@
+# SSH brute-force protection. Install as root:
+#   apt-get install -y fail2ban
+#   install -m 644 ops/security/ceplife-sshd.local /etc/fail2ban/jail.d/
+#   systemctl restart fail2ban && fail2ban-client status sshd
+# Ubuntu 24.04 logs sshd under ssh.service, not sshd.service, so the journal
+# match is set explicitly; without it the jail sees no failures.
+[sshd]
+enabled  = true
+backend  = systemd
+mode     = normal
+journalmatch = _SYSTEMD_UNIT=ssh.service + _COMM=sshd
+maxretry = 5
+findtime = 10m
+bantime  = 30m
