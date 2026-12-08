@@ -282,6 +282,7 @@ export async function listHeroes(req, res) {
   try {
     const lang = normalizeLang(req.query.lang || DEFAULT_LANG);
     const includeInactive =
+      req.user?.role === "admin" &&
       String(req.query.includeInactive || "").toLowerCase() === "true";
     const filter = includeInactive ? {} : { isActive: true };
     const heroes = await Hero.find(filter).sort({ sortOrder: 1, createdAt: -1 });

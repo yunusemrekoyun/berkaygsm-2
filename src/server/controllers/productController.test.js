@@ -32,8 +32,9 @@ vi.mock("../services/products/productSetUsageService.js", () => ({
 }));
 
 const controller = await import("./productController.js");
+const { listProductsPage } = await import("../services/products/productQueryService.js");
 
-function call(handler, { body = {}, query = {}, params = {} } = {}) {
+function call(handler, { body = {}, query = {}, params = {}, user = null } = {}) {
   const res = {
     statusCode: 200,
     payload: undefined,
@@ -46,7 +47,7 @@ function call(handler, { body = {}, query = {}, params = {} } = {}) {
       return this;
     },
   };
-  return handler({ body, query, params }, res).then(() => res);
+  return handler({ body, query, params, user }, res).then(() => res);
 }
 
 beforeEach(() => {
@@ -156,5 +157,41 @@ describe("productController", () => {
     expect(filter._id.$in.map(String)).toEqual(["64b000000000000000000001"]);
     expect(adjustType).toBe("fixed");
     expect(value).toBe(5);
+  });
+});
+
+describe("hidden products", () => {
+  it("ignores includeHidden for anonymous visitors", async () => {
+    listProductsPage.mockResolvedValue({ products: [] });
+    await call(controller.listProducts, { query: { includeHidden: "true" } });
+    expect(listProductsPage.mock.calls[0][0].includeHidden).toBe(false);
+    await call(controller.listProducts, {
+      query: { includeHidden: "true" },
+      user: { role: "admin" },
+    });
+    expect(listProductsPage.mock.calls[1][0].includeHidden).toBe(true);
+  });
+
+  it("returns 404 for a hidden product even with includeHidden", async () => {
+    mocks.product = { _id: "p1", isActive: false, listedInCatalog: true, images: [] };
+    const res = await call(controller.getProduct, {
+      params: { idOrSlug: "p1" },
+      query: { includeHidden: "true" },
+    });
+    expect(res.statusCode).toBe(404);
+    const admin = await call(controller.getProduct, {
+      params: { idOrSlug: "p1" },
+      user: { role: "admin" },
+    });
+    expect(admin.statusCode).toBe(200);
+  });
+
+  it("answers an unknown category with 404, not 500", async () => {
+    listProductsPage.mockRejectedValue(
+      Object.assign(new Error("Kategori bulunamadı"), { status: 404 })
+    );
+    const res = await call(controller.listProducts, { query: { category: "yok" } });
+    expect(res.statusCode).toBe(404);
+    expect(res.payload.message).toBe("Kategori bulunamadı");
   });
 });

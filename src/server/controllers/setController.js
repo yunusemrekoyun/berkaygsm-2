@@ -276,7 +276,9 @@ export async function listSets(req, res) {
   try {
     const lang = normalizeLang(req.query.lang || DEFAULT_LANG);
     const search = String(req.query.search || "").trim();
-    const includeHidden = parseBool(req.query.includeHidden, false);
+    // Hidden sets are for the admin screens only.
+    const includeHidden =
+      req.user?.role === "admin" && parseBool(req.query.includeHidden, false);
     const view = String(req.query.view || "").trim().toLowerCase();
     const isCardView = view === "card";
     const limit = Math.min(
@@ -335,6 +337,9 @@ export async function getSet(req, res) {
       ? await Set.findById(idOrSlug)
       : await Set.findOne({ slug: idOrSlug });
     if (!set) return res.status(404).json({ message: "Set bulunamadı" });
+    if (set.show === false && req.user?.role !== "admin") {
+      return res.status(404).json({ message: "Set bulunamadı" });
+    }
     await set.populate([
       { path: "category", select: "name slug" },
       { path: "products.product" },

@@ -400,7 +400,7 @@ export const routes = [
   ),
 
   // sets
-  route("GET", ["sets"], [listSets]),
+  route("GET", ["sets"], [optionalAuth, listSets]),
   route(
     "POST",
     ["sets"],
@@ -410,7 +410,7 @@ export const routes = [
       upload: { type: "array", field: "images", limits: { ...imageUploadLimits, maxFiles: 8 } },
     }
   ),
-  route("GET", ["sets", ":idOrSlug"], [getSet]),
+  route("GET", ["sets", ":idOrSlug"], [optionalAuth, getSet]),
   route(
     "PUT",
     ["sets", ":idOrSlug"],
@@ -561,7 +561,7 @@ export const routes = [
   ),
 
   // heroes
-  route("GET", ["heroes"], [listHeroes]),
+  route("GET", ["heroes"], [optionalAuth, listHeroes]),
   route(
     "POST",
     ["heroes"],

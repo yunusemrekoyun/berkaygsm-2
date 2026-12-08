@@ -71,11 +71,12 @@ export async function listProducts(req, res) {
       Math.max(1, Math.floor(Number(req.query.limit) || 20))
     );
     const searchCondition = buildSearchCondition(req.query.search);
-    const includeHidden = parseBool(req.query.includeHidden, false);
+    const isAdmin = Boolean(req.user?.role === "admin");
+    // Hidden/unlisted products are for the admin screens only.
+    const includeHidden = isAdmin && parseBool(req.query.includeHidden, false);
     const category = req.query.category;
     const view = String(req.query.view || "").trim().toLowerCase();
     const isCardView = view === "card";
-    const isAdmin = Boolean(req.user?.role === "admin");
 
     const result = await listProductsPage({
       lang,
@@ -89,6 +90,7 @@ export async function listProducts(req, res) {
     });
     res.json(result);
   } catch (err) {
+    if (err?.status === 404) return res.status(404).json({ message: err.message });
     res.status(500).json({ message: err.message || "Listeleme başarısız" });
   }
 }
@@ -97,7 +99,6 @@ export async function getProduct(req, res) {
   try {
     const lang = normalizeLang(req.query.lang || DEFAULT_LANG);
     const { idOrSlug } = req.params;
-    const includeHidden = parseBool(req.query.includeHidden, false);
     const isAdmin = Boolean(req.user?.role === "admin");
 
     const product = await findProductByIdOrSlug(idOrSlug, {
@@ -105,11 +106,8 @@ export async function getProduct(req, res) {
     });
 
     if (!product) return res.status(404).json({ message: "Ürün bulunamadı" });
-    if (
-      !includeHidden &&
-      !isAdmin &&
-      (!product.isActive || !product.listedInCatalog)
-    ) {
+    // includeHidden is honoured for admins only, who see every product anyway.
+    if (!isAdmin && (!product.isActive || !product.listedInCatalog)) {
       return res.status(404).json({ message: "Ürün bulunamadı" });
     }
     const presented = await presentProductDetail(product, lang);

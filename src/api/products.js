@@ -145,7 +145,7 @@ export const productApi = {
       lang: lang ?? DEFAULT_LANG,
       includeHidden: includeHidden ? "true" : undefined,
     });
-    const data = await http(`/products/${identifier}${qs}`, { auth });
+    const data = await http(`/products/${identifier}${qs}`, { auth: auth || includeHidden });
     return extractProduct(data);
   },
 
