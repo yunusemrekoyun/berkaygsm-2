@@ -73,7 +73,11 @@ fi
 
 # --- 2. Google Drive copy -----------------------------------------------------
 if [[ -z "$remote" ]]; then
+  # No Drive configured (optional): the local dump is the whole run, so record
+  # it as a success; otherwise the host monitor reports "no backup" forever.
   log "BACKUP_RCLONE_REMOTE is not set; Drive upload skipped"
+  date -Is >"${BACKUP_STATE_DIR}/last-success"
+  log "backup complete (local only)"
   exit 0
 fi
 require_cmd rclone

@@ -90,7 +90,8 @@ npm run deploy -- --status
     wrong passwords before login/password change is blocked for 15 minutes.
 - Backup and cron (host jobs, read from the same `.env`):
   - `BACKUP_RCLONE_REMOTE`: rclone target for the Drive copy (unset: no Drive
-    copy, logged). `BACKUP_LOCAL_KEEP_DAYS` (30), `BACKUP_REMOTE_KEEP_DAYS`
+    copy, logged; the local dump then counts as the successful backup the
+    host monitor checks). `BACKUP_LOCAL_KEEP_DAYS` (30), `BACKUP_REMOTE_KEEP_DAYS`
     (90), `BACKUP_DB_NAME` (default: from `MONGODB_URI`).
   - `BACKUP_ALERT_EMAIL` / `CRON_ALERT_EMAIL`: optional overrides of
     `ALERT_EMAIL` for backup and cron failure mails.
