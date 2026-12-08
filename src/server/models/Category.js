@@ -4,6 +4,7 @@ import {
   assignSlugWithHistory,
   previousSlugsField,
 } from "../utils/slugHistory.js";
+import { toNFC } from "../utils/unicodeText.js";
 
 function toSlug(text) {
   const tr = String(text || "")
@@ -29,14 +30,14 @@ const ImageSchema = new mongoose.Schema(
 
 const CategoryTranslationSchema = new mongoose.Schema(
   {
-    name: { type: String, trim: true },
+    name: { type: String, trim: true, set: toNFC },
   },
   { _id: false }
 );
 
 const CategorySchema = new mongoose.Schema(
   {
-    name: { type: String, required: true, trim: true },
+    name: { type: String, required: true, trim: true, set: toNFC },
     slug: { type: String, required: true, unique: true, lowercase: true },
     previousSlugs: previousSlugsField,
     parent: {

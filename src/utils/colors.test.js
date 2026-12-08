@@ -10,6 +10,7 @@ import {
   getColorNamesVersion,
   getRegisteredColorNames,
   looksLikeColorCode,
+  notifyColorNames,
   registerColorNames,
   resolveColorName,
   subscribeColorNames,
@@ -97,6 +98,8 @@ describe("resolveColorName", () => {
     expect(resolveColorName("#3C3C3C")).toMatchObject({ label: "Kömür Grisi", source: "nearest" });
     expect(resolveColorName("#0A0A0A").label).toBe("Siyah");
     expect(resolveColorName("#1D3355").label).toBe("Lacivert");
+    // The live catalogue's burgundy.
+    expect(resolveColorName("#4D1821")).toMatchObject({ label: "Bordo", source: "nearest" });
   });
 
   it("a named custom colour still reports the suggested nearest name", () => {
@@ -108,8 +111,13 @@ describe("resolveColorName", () => {
   });
 
   it("a plain word stored as the colour is shown as it is", () => {
-    expect(resolveColorName("Bordo")).toMatchObject({ label: "Bordo", source: "text" });
+    expect(resolveColorName("Gece Mavisi")).toMatchObject({ label: "Gece Mavisi", source: "text" });
     expect(resolveColorName("  Gece Mavisi ")).toMatchObject({ label: "Gece Mavisi" });
+    // Words made of a-f letters are words, not codes.
+    for (const word of ["Cafe", "Bed", "Fade", "Dada", "Decade"]) {
+      expect(resolveColorName(word)).toMatchObject({ label: word, source: "text" });
+      expect(getColorInfo(word)).toMatchObject({ swatch: "", isHex: false });
+    }
   });
 
   it("an unusable code falls back to a generic word", () => {
@@ -119,7 +127,8 @@ describe("resolveColorName", () => {
 
   it("keeps the swatch code for drawing the dot", () => {
     expect(getColorInfo("#4d1821")).toMatchObject({ swatch: "#4D1821", isHex: true, value: "#4D1821" });
-    expect(getColorInfo("Bordo")).toMatchObject({ swatch: "", isHex: false });
+    expect(getColorInfo("Gece Mavisi")).toMatchObject({ swatch: "", isHex: false });
+    expect(getColorInfo("Bordo")).toMatchObject({ swatch: "#6D1A2B", label: "Bordo" });
   });
 });
 
@@ -148,13 +157,17 @@ describe("colour codes", () => {
     expect(colorCodeToHex("rgb(77,24,33)")).toBe("#4D1821");
     expect(colorCodeToHex("hsl(0, 0%, 100%)")).toBe("#FFFFFF");
     expect(colorCodeToHex("Bordo")).toBeNull();
+    expect(colorCodeToHex("fff")).toBe("#FFFFFF");
+    expect(colorCodeToHex("FFFFFF")).toBe("#FFFFFF");
+    expect(colorCodeToHex("Cafe")).toBeNull();
+    expect(colorCodeToHex("Bed")).toBeNull();
   });
 
   it("looksLikeColorCode tells codes from names", () => {
     for (const code of ["#fff", "#4D1821", "4d1821", "rgb(1,2,3)", "#12", "0x4d1821"]) {
       expect(looksLikeColorCode(code)).toBe(true);
     }
-    for (const name of ["Bordo", "Gece Mavisi", "Kırık Beyaz", "", null]) {
+    for (const name of ["Bordo", "Gece Mavisi", "Kırık Beyaz", "Cafe", "Fade", "", null]) {
       expect(looksLikeColorCode(name)).toBe(false);
     }
   });
@@ -190,12 +203,17 @@ describe("registry", () => {
 
     registerColorNames([{ value: "#3C3C3C", labels: { tr: "Füme" } }], { silent: true });
     expect(listener).toHaveBeenCalledTimes(1);
-    expect(formatColorLabel("#4D1821")).toBe("Kömür Grisi");
+    expect(formatColorLabel("#4D1821")).toBe("Bordo");
     expect(formatColorLabel("#3C3C3C")).toBe("Füme");
+
+    // A silent registration is announced later with notifyColorNames().
+    notifyColorNames();
+    expect(listener).toHaveBeenCalledTimes(2);
 
     unsubscribe();
     registerColorNames([]);
-    expect(listener).toHaveBeenCalledTimes(1);
+    notifyColorNames();
+    expect(listener).toHaveBeenCalledTimes(2);
   });
 });
 

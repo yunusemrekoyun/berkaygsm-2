@@ -210,7 +210,7 @@ export default function ColorSelector({
                   <Check className="h-3.5 w-3.5 text-white drop-shadow" />
                 ) : null}
               </span>
-              <span className="truncate">{entry.name}</span>
+              <span className="truncate">{entry.labels?.tr || entry.name}</span>
             </button>
           );
         })}

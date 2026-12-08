@@ -124,6 +124,11 @@ export const COLOR_PALETTE = [
     value: "#B80F0A",
     labels: { en: "Crimson", tr: "Koyu Kırmızı", de: "Karminrot" },
   },
+  {
+    name: "Burgundy",
+    value: "#6D1A2B",
+    labels: { en: "Burgundy", tr: "Bordo", de: "Burgund" },
+  },
 ];
 
 export const COLOR_VALUE_LOOKUP = new Map(

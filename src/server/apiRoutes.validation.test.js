@@ -299,11 +299,31 @@ describe("PUT /color-names", () => {
   });
 
   it("reading and deleting names need no body schema; writes are admin only", () => {
-    expect(findRoute("GET", ["color-names"])).toBeTruthy();
+    const get = findRoute("GET", ["color-names"]);
+    expect(get).toBeTruthy();
+    expect(get.handlers).not.toContain(requireAuth);
     const del = findRoute("DELETE", ["color-names", "4D1821"]);
     expect(del.params).toEqual({ value: "4D1821" });
+
+    // Runs the guards (everything before the controller except auth and body
+    // validation) for a user with the given role; true when all let it pass.
+    const guardsPass = (match, userRole) =>
+      match.handlers
+        .slice(0, -1)
+        .filter((handler) => handler !== requireAuth && !handler.schema)
+        .every((guard) => {
+          let passed = false;
+          const res = { status: () => res, json: () => res };
+          guard({ userRole, body: {}, query: {}, params: {} }, res, () => {
+            passed = true;
+          });
+          return passed;
+        });
+
     for (const match of [del, findRoute("PUT", ["color-names"])]) {
       expect(match.handlers).toContain(requireAuth);
+      expect(guardsPass(match, "customer")).toBe(false);
+      expect(guardsPass(match, "admin")).toBe(true);
     }
   });
 });

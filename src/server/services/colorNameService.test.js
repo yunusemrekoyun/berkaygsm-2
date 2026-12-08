@@ -57,7 +57,7 @@ describe("colour name cache", () => {
 
   it("a write expires the cache and updates the registry at once", async () => {
     await getColorNames();
-    expect(formatColorLabel("#4D1821")).toBe("Kömür Grisi");
+    expect(formatColorLabel("#4D1821")).toBe("Bordo");
 
     const list = await upsertColorName({ value: "4d1821", labels: { tr: " Bordo ", en: "Burgundy" } });
     expect(list).toEqual([{ value: "#4D1821", labels: { tr: "Bordo", en: "Burgundy" } }]);
@@ -67,7 +67,7 @@ describe("colour name cache", () => {
     expect(formatColorLabel("#4D1821")).toBe("Şarap");
 
     await deleteColorName("4D1821");
-    expect(formatColorLabel("#4D1821")).toBe("Kömür Grisi");
+    expect(formatColorLabel("#4D1821")).toBe("Bordo");
   });
 
   it("keeps the last known names when the database is down", async () => {
