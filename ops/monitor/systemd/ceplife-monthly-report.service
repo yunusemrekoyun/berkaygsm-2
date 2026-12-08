@@ -11,5 +11,8 @@ StartLimitBurst=4
 Type=oneshot
 ExecStart=/opt/ceplife-ops/monitor/ceplife-monthly-report.sh
 Restart=on-failure
+# Retry without passing through the failed state, so OnFailure= runs once,
+# when the start limit is hit (needs systemd 254+; Ubuntu 24.04 has 255).
+RestartMode=direct
 RestartSec=30min
 TimeoutStartSec=5min
