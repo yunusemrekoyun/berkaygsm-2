@@ -17,45 +17,15 @@ import {
   collectCartRefs,
   normalizeStoredDiscount,
 } from "../utils/cartPriceRefresh.js";
+import {
+  lineKeyOf,
+  normalizeQty,
+  normalizeStockLimit,
+  planCartAdd,
+} from "../utils/cartLines.js";
 
-// Varyantları ayırt eden benzersiz satır anahtarı
-function makeLineId(
-  id,
-  { color = null, size = null, attribute = null, items = null } = {}
-) {
-  // ürün hattı (eski davranış)
-  if (!items || !Array.isArray(items) || items.length === 0) {
-    const c = color ?? "";
-    const s = size ?? "";
-    const a = attribute ?? "";
-    return `${id}|${c}|${s}|${a}`;
-  }
-  // set hattı — deterministik sıralama ile anahtar
-  const sorted = [...items].sort((a, b) => {
-    const key = (x) =>
-      [
-        String(x.productId || ""),
-        String(x.color || ""),
-        String(x.size || ""),
-        String(x.attribute || ""),
-        String(x.qtyInSet || 1),
-      ].join("\u0001");
-    return key(a).localeCompare(key(b));
-  });
-
-  const key = sorted
-    .map((it) =>
-      [
-        it.productId || "",
-        it.color || "",
-        it.size || "",
-        it.attribute || "",
-        it.qtyInSet || 1,
-      ].join("~")
-    )
-    .join("|");
-  return `${id}||SET||${key}`;
-}
+// Guests get a 401 from coupons/apply; show what to do, not "Token bulunamadı".
+const COUPON_LOGIN_MESSAGE = "Kupon kullanmak için giriş yapın.";
 
 function normalizeItem(raw) {
   if (!raw || typeof raw !== "object") return null;
@@ -72,51 +42,6 @@ function normalizeItem(raw) {
   base.setId = base.kind === "set" ? id : null;
 
   return base;
-}
-
-function normalizeValue(value) {
-  if (value === undefined || value === null) return null;
-  const trimmed = String(value).trim();
-  return trimmed ? trimmed.toLowerCase() : null;
-}
-
-function normalizeQty(value, fallback = 1) {
-  const qty = Number(value);
-  if (!Number.isFinite(qty)) return fallback;
-  return Math.max(1, Math.floor(qty));
-}
-
-function normalizeStockLimit(value) {
-  const amount = Number(value);
-  if (!Number.isFinite(amount)) return null;
-  return Math.max(0, Math.floor(amount));
-}
-
-function resolveProductStockLimit(product, options = {}) {
-  const inventory = Array.isArray(product?.inventory) ? product.inventory : [];
-  if (inventory.length > 0) {
-    const match = inventory.find((item) => {
-      return (
-        normalizeValue(item?.color) === normalizeValue(options.color) &&
-        normalizeValue(item?.size) === normalizeValue(options.size) &&
-        normalizeValue(item?.attributeValue) === normalizeValue(options.attribute)
-      );
-    });
-
-    if (!match) return 0;
-    return normalizeStockLimit(match.stock);
-  }
-
-  const directStock = normalizeStockLimit(
-    options.stockLimit ?? product?.stock ?? product?.qtyOnHand
-  );
-  if (directStock !== null) return directStock;
-  if (product?.inStock === false) return 0;
-  return null;
-}
-
-function resolveSetStockLimit(setDoc, options = {}) {
-  return normalizeStockLimit(options.stockLimit ?? setDoc?.stock);
 }
 
 function normalizeIdList(values = []) {
@@ -157,21 +82,6 @@ function collectProductCategoryIds(product) {
     });
   }
   return normalizeIdList(values);
-}
-
-function sumScopedQty(items, candidate) {
-  if (candidate.kind === "set") {
-    const setId = String(candidate.setId || candidate.id || "");
-    return items.reduce((sum, item) => {
-      const sameSet =
-        item?.kind === "set" && String(item?.setId || item?.id || "") === setId;
-      return sameSet ? sum + (Number(item?.qty) || 0) : sum;
-    }, 0);
-  }
-
-  return items.reduce((sum, item) => {
-    return item?.lineId === candidate.lineId ? sum + (Number(item?.qty) || 0) : sum;
-  }, 0);
 }
 
 function readStoredCart() {
@@ -248,8 +158,22 @@ export default function CartProvider({ children }) {
 
   useEffect(() => {
     if (typeof window === "undefined" || !cartHydrated) return;
-    window.localStorage.setItem("cart", JSON.stringify(items));
+    const serialized = JSON.stringify(items);
+    if (window.localStorage.getItem("cart") === serialized) return;
+    window.localStorage.setItem("cart", serialized);
   }, [cartHydrated, items]);
+
+  // Another tab changed the cart: take it over so this tab does not write
+  // its stale copy back.
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const handleStorage = (event) => {
+      if (event.key !== null && event.key !== "cart") return;
+      setItems(readStoredCart());
+    };
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, []);
 
   useEffect(() => {
     if (!items.length) {
@@ -339,43 +263,18 @@ export default function CartProvider({ children }) {
     };
   }, []);
 
-  // Ekle
+  // Ekle. Returns how many were actually added (0 when stock is used up).
   const addToCart = (product, options = {}) => {
+    const plan = planCartAdd(items, product, options);
     setItems((prev) => {
-      const kind = (options.kind || product.kind || "product").toLowerCase();
-      const rawId =
-        product.id ||
-        product._id ||
-        product.slug ||
-        options.productId ||
-        options.setId ||
-        null;
-      const baseId = rawId ? String(rawId) : null;
-      if (!baseId) return prev;
-
-      const lineId = makeLineId(baseId, options);
-      const existing = prev.find((it) => it.lineId === lineId);
-      const stockLimit =
-        kind === "set"
-          ? resolveSetStockLimit(product, options)
-          : resolveProductStockLimit(product, options);
-      const requestedQty = normalizeQty(options.qty || 1);
-      const scopedQty = sumScopedQty(prev, {
-        kind,
-        id: baseId,
-        setId: options.setId || baseId,
-        lineId,
-      });
-      const allowedAdditional =
-        stockLimit === null ? requestedQty : Math.max(0, stockLimit - scopedQty);
-
-      if (allowedAdditional <= 0) return prev;
-
-      const qtyToAdd = Math.min(requestedQty, allowedAdditional);
+      const current = planCartAdd(prev, product, options);
+      if (!current || current.qtyToAdd <= 0) return prev;
+      const { kind, baseId, lineId, stockLimit, qtyToAdd } = current;
+      const existing = prev.find((it) => lineKeyOf(it) === lineId);
 
       if (existing) {
         return prev.map((it) =>
-          it.lineId === lineId
+          it === existing
             ? {
                 ...it,
                 qty: Math.min(999, (it.qty || 0) + qtyToAdd),
@@ -426,6 +325,7 @@ export default function CartProvider({ children }) {
 
       return [...prev, newItem];
     });
+    return plan?.qtyToAdd ?? 0;
   };
 
   // Sil
@@ -697,6 +597,7 @@ export default function CartProvider({ children }) {
       } catch {
         // ignore parse error
       }
+      if (error?.status === 401) message = COUPON_LOGIN_MESSAGE;
       setCoupon(null);
       setCouponMessage(message);
       throw new Error(message);

@@ -376,8 +376,8 @@ export async function createReview(req, res) {
     if (exists) {
       return res.status(409).json({
         message: product
-          ? "You have already reviewed this product"
-          : "You have already reviewed this set",
+          ? "Bu ürün için zaten yorum gönderdiniz"
+          : "Bu set için zaten yorum gönderdiniz",
       });
     }
 

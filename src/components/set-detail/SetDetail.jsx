@@ -6,10 +6,11 @@ import SetSummary from "./SetSummary";
 import { Heart } from "lucide-react";
 import { hasAuthSession } from "../../api/client";
 import { userDetailsApi } from "../../api/userDetails";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import ReviewSectionCard from "../reviews/ReviewSectionCard.jsx";
 import { useStaticTranslation } from "../../i18n/staticContent.js";
 import { useCart } from "../../hooks/useCart";
+import { loginUrlFor } from "../../utils/safeRedirect.js";
 
 export default function SetDetail({ setDoc }) {
   // Hook'lar her zaman çağrılıyor (ESLint hatası çözümü)
@@ -17,6 +18,7 @@ export default function SetDetail({ setDoc }) {
   const [isFav, setIsFav] = useState(false);
   useCart();
   const navigate = useNavigate();
+  const location = useLocation();
   const t = useStaticTranslation();
   const favoritesCopy = t("favorites") || {};
   const favoriteAddLabel = favoritesCopy.add || "Favorilere ekle";
@@ -97,7 +99,7 @@ export default function SetDetail({ setDoc }) {
   const toggleFav = async () => {
     if (!setDoc?.id) return;
     if (!hasAuthSession()) {
-      navigate("/account?view=login");
+      navigate(loginUrlFor(location.pathname + location.search));
       return;
     }
     try {

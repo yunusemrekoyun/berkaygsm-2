@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import {
   AlertCircle,
   CheckCircle2,
@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { reviewApi } from "../../api/reviews";
 import { hasAuthSession } from "../../api/client";
+import { loginUrlFor } from "../../utils/safeRedirect.js";
 import { useStorefrontLang } from "../../context/LangContext.jsx";
 import {
   useStaticTranslation,
@@ -32,6 +33,7 @@ export default function ReviewSectionCard({
   targetName,
 }) {
   const { lang } = useStorefrontLang();
+  const location = useLocation();
   const t = useStaticTranslation();
   const reviewsCopy = t("reviews") || {};
   const formCopy = reviewsCopy.form || {};
@@ -174,7 +176,7 @@ export default function ReviewSectionCard({
       setForm({ rating: ratingValue, title: "", body: "" });
     } catch (err) {
       const msg = extractMessage(err);
-      if (msg.includes("already")) setHasSubmitted(true);
+      if (err?.status === 409) setHasSubmitted(true);
       setFormError(msg);
     } finally {
       setSubmitting(false);
@@ -315,7 +317,7 @@ export default function ReviewSectionCard({
                   {formCopy.loginPrompt ||
                     "Yorum bırakmak için lütfen giriş yapın."}{" "}
                   <Link
-                    to="/account?view=login"
+                    to={loginUrlFor(location.pathname + location.search)}
                     className="font-semibold text-accent hover:underline"
                   >
                     {formCopy.loginCta || "Giriş yap"}

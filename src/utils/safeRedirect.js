@@ -18,3 +18,13 @@ export function toSameOriginPath(value, origin) {
     return null;
   }
 }
+
+/**
+ * Login page URL that brings the user back to `returnTo` (a same-origin path)
+ * after signing in. Falls back to the plain login page.
+ */
+export function loginUrlFor(returnTo) {
+  const path = toSameOriginPath(returnTo);
+  if (!path || path.startsWith("/account")) return "/account?view=login";
+  return `/account?view=login&redirect=${encodeURIComponent(path)}`;
+}
