@@ -75,6 +75,8 @@ const stockSyncRowSchema = z.object({
   attributeValue: stockRowBase.attributeValue,
   components: stockRowBase.components.default([]),
   qtyOnHand: z.coerce.number().int().min(0),
+  // Quantity the admin form loaded; lets the sync apply only the delta.
+  originalQtyOnHand: z.coerce.number().int().min(0).optional(),
   sku: stockRowBase.sku,
   isActive: stockRowBase.isActive,
   note: stockRowBase.note,

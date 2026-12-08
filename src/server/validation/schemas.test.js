@@ -8,6 +8,7 @@ import {
   stockUpdateSchema,
   stockUpsertSchema,
 } from "./schemas.js";
+import { validateBody } from "../middleware/validate.js";
 
 const OWNER = "64b7f0c2a1b2c3d4e5f60718";
 
@@ -68,6 +69,28 @@ describe("stock schemas", () => {
       rows: [{ qtyOnHand: "3", isActive: "false" }],
     });
     expect(sync.rows[0]).toMatchObject({ qtyOnHand: 3, isActive: false, components: [] });
+  });
+
+  it("keeps originalQtyOnHand on sync rows so the delta path runs", () => {
+    const sync = stockSyncSchema.parse({
+      ownerModel: "Product",
+      owner: OWNER,
+      rows: [{ color: "Siyah", qtyOnHand: 10, originalQtyOnHand: "8" }, { color: "Mavi", qtyOnHand: 2 }],
+    });
+    expect(sync.rows[0].originalQtyOnHand).toBe(8);
+    expect(sync.rows[1].originalQtyOnHand).toBeUndefined();
+  });
+
+  it("validateBody passes originalQtyOnHand through to the handler", () => {
+    const req = {
+      body: { ownerModel: "Product", owner: OWNER, rows: [{ qtyOnHand: 10, originalQtyOnHand: 8 }] },
+    };
+    let called = false;
+    validateBody(stockSyncSchema)(req, {}, () => {
+      called = true;
+    });
+    expect(called).toBe(true);
+    expect(req.body.rows[0]).toMatchObject({ qtyOnHand: 10, originalQtyOnHand: 8 });
   });
 
   it("coerces update numbers and fills missing optional text with null", () => {
