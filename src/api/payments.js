@@ -10,6 +10,7 @@ export const paymentApi = {
     note = null,
     identityNumber = null,
     legalConsent = null,
+    expectedTotal = null,
     auth = true,
   }) {
     const body = { items };
@@ -20,6 +21,9 @@ export const paymentApi = {
     if (note) body.note = note;
     if (identityNumber) body.identityNumber = identityNumber;
     if (legalConsent) body.legalConsent = legalConsent;
+    if (Number.isFinite(Number(expectedTotal)) && expectedTotal !== null) {
+      body.expectedTotal = Number(expectedTotal);
+    }
     return http("/payments/paynet/initialize", {
       method: "POST",
       auth,

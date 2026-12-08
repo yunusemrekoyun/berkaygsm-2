@@ -394,6 +394,9 @@ export default function CheckoutPage() {
         couponCode: isAuthenticated ? coupon?.code || null : null,
         identityNumber: identityCheck.identityNumber,
         legalConsent: { accepted: true, version: LEGAL_DOCUMENT_VERSION },
+        // The total shown in the summary and the contract; the server refuses
+        // to start the payment if its own total differs.
+        expectedTotal: totalDue,
         auth: isAuthenticated,
       });
 
@@ -406,6 +409,18 @@ export default function CheckoutPage() {
         window.location.assign(paymentUrl);
       }
     } catch (error) {
+      if (error?.code === "PRICE_CHANGED") {
+        // Bring the cart up to date so the summary and the contract show the
+        // current total; the customer checks it and presses pay again.
+        await cart.refreshPrices?.().catch(() => null);
+        setBanner({
+          variant: "warning",
+          message:
+            "Sepetinizdeki fiyatlar güncellendi. Lütfen güncel toplamı ve sözleşmeyi kontrol edip tekrar deneyin.",
+        });
+        setSubmitting(false);
+        return;
+      }
       const { message } = parseError(error);
       setBanner({
         variant: "danger",

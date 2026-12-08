@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { CartContext } from "./CartContext";
 import { shippingApi } from "../api/shipping";
 import { couponApi } from "../api/coupons";
+import { productApi } from "../api/products";
+import { setApi } from "../api/sets";
 import {
   stackedDiscountApi,
   STACKED_DISCOUNT_UPDATED_EVENT,
@@ -10,6 +12,11 @@ import {
   buildNextStackedTierMessage,
   calculateCartPricing,
 } from "../utils/pricingEngine.js";
+import {
+  applyFreshPrices,
+  collectCartRefs,
+  normalizeStoredDiscount,
+} from "../utils/cartPriceRefresh.js";
 
 // Varyantları ayırt eden benzersiz satır anahtarı
 function makeLineId(
@@ -129,20 +136,6 @@ function normalizeIdList(values = []) {
         .filter(Boolean)
     )
   );
-}
-
-function normalizeStoredDiscount(discount) {
-  if (!discount || typeof discount !== "object") return null;
-  const percentage = Number(discount.percentage || 0);
-  if (!Number.isFinite(percentage) || percentage <= 0) return null;
-  return {
-    id: discount.id || discount._id || null,
-    name: discount.name || "",
-    percentage,
-    allowCouponStacking: discount.allowCouponStacking !== false,
-    allowStackedDiscountStacking:
-      discount.allowStackedDiscountStacking !== false,
-  };
 }
 
 function collectProductCategoryIds(product) {
@@ -572,7 +565,9 @@ export default function CartProvider({ children }) {
 
   const shippingFee = useMemo(() => {
     if (subTotal <= 0) return 0;
-    if (freeThreshold > 0 && subTotal >= freeThreshold) return 0;
+    // Same rule as the server (orderPreparation): a threshold of 0 means
+    // every order ships free.
+    if (subTotal >= freeThreshold) return 0;
     return baseShippingFee;
   }, [subTotal, freeThreshold, baseShippingFee]);
 
@@ -618,6 +613,36 @@ export default function CartProvider({ children }) {
       setShippingConfig((prev) => prev);
       throw error;
     }
+  };
+
+  // Brings the cart lines, shipping and stacked discount up to date with the
+  // server, e.g. after checkout reports that the prices changed.
+  const refreshPrices = async () => {
+    const { productIds, setIds } = collectCartRefs(items);
+    const fetchAll = (ids, load) =>
+      Promise.all(
+        ids.map(async (id) => {
+          try {
+            return [id, await load(id)];
+          } catch {
+            return [id, null];
+          }
+        })
+      );
+    const [productRows, setRows] = await Promise.all([
+      fetchAll(productIds, (id) => productApi.get(id)),
+      fetchAll(setIds, (id) => setApi.get(id)),
+    ]);
+    const products = new Map(productRows);
+    const sets = new Map(setRows);
+    setItems((prev) => applyFreshPrices(prev, { products, sets }));
+    await Promise.all([
+      refreshShipping().catch(() => null),
+      stackedDiscountApi
+        .getPublic()
+        .then((config) => setStackedDiscountConfig(config))
+        .catch(() => null),
+    ]);
   };
 
   const couponPreviewItems = useMemo(
@@ -726,6 +751,7 @@ export default function CartProvider({ children }) {
           isFree: shippingFee === 0 && subTotal > 0,
         },
         refreshShipping,
+        refreshPrices,
       }}
     >
       {children}
