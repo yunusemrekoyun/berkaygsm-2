@@ -100,6 +100,36 @@ describe("assertOpenSessionCapacity", () => {
     ).rejects.toMatchObject({ status: 429, openSessionLimit: "ip" });
   });
 
+  it("counts unconfirmed parked sessions that still hold stock", async () => {
+    const { matches } = await import("../testing/memoryModel.js");
+    const parked = (extra = {}) => ({
+      user: null,
+      customer: { email: "g@x.com" },
+      order: null,
+      status: "manual_review",
+      stockReservation: { state: "reserved" },
+      verification: { paidAmount: null },
+      ipBucket: "1.2.3.4",
+      createdAt: now,
+      ...extra,
+    });
+    const sessions = [
+      ...Array.from({ length: 4 }, () => parked()),
+      // Paynet confirmed an amount, released stock, or orphan: not counted.
+      parked({ verification: { paidAmount: 100 } }),
+      parked({ stockReservation: { state: "released" } }),
+      parked({ orphan: true }),
+    ];
+    const Model = model((filter) => sessions.filter((doc) => matches(doc, filter)).length);
+    await expect(
+      assertOpenSessionCapacity({ Model, now, guestEmail: "g@x.com", ip: "1.2.3.4", env: {} })
+    ).resolves.toBeUndefined();
+    sessions.push(parked({ verification: undefined }));
+    await expect(
+      assertOpenSessionCapacity({ Model, now, guestEmail: "g@x.com", ip: "1.2.3.4", env: {} })
+    ).rejects.toMatchObject({ status: 429, openSessionLimit: "customer" });
+  });
+
   it("does not let sessions from another IP block a guest's e-mail", async () => {
     const { matches } = await import("../testing/memoryModel.js");
     const sessions = Array.from({ length: 5 }, () => ({

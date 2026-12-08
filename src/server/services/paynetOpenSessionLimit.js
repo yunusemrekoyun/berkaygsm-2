@@ -48,6 +48,14 @@ export function openSessionFilter(now = new Date()) {
     $or: [
       { status: "pending", expiresAt: { $gt: now } },
       { status: "callback_received", "stockReservation.state": "reserved" },
+      // Parked without a Paynet-confirmed amount (e.g. a forged success
+      // callback): still holds stock, so it keeps counting against the caps.
+      {
+        status: "manual_review",
+        orphan: { $ne: true },
+        "stockReservation.state": "reserved",
+        "verification.paidAmount": null,
+      },
     ],
   };
 }

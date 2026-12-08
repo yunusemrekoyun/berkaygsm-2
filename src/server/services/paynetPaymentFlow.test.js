@@ -595,6 +595,7 @@ describe("hard safety nets", () => {
     expect(sendPaymentReviewAdminEmail).toHaveBeenCalledTimes(1);
     expect(notifyAlert).toHaveBeenCalledTimes(1);
     expect(notifyAlert.mock.calls[0][0].details).toMatchObject({ referanceNo, code });
+    expect(notifyAlert.mock.calls[0][0].level).toBe("critical");
     expect(res.headers.Location).toBe(`https://shop.test/checkout/success?status=review&ref=${referanceNo}`);
   });
 
@@ -766,6 +767,9 @@ describe("unverified signals", () => {
     expect(latestSession()).toMatchObject({ status: "manual_review" });
     expect(latestSession().lastError.code).toBe("PAYNET_UNVERIFIABLE");
     expect(sendPaymentReviewAdminEmail).toHaveBeenCalledTimes(1);
+    // Unconfirmed parks alert at "error" so they cannot drain the critical budget.
+    expect(notifyAlert).toHaveBeenCalledTimes(1);
+    expect(notifyAlert.mock.calls[0][0]).toMatchObject({ level: "error" });
   });
 
   it("closes a success signal Paynet never confirms and releases the stock", async () => {

@@ -116,8 +116,13 @@ export async function notifyPaynetReviewIfNeeded(sessionId, { paidAmount = null,
 
   // Developer alert once per parked session (the owner mail below may retry).
   if (claimed.manualReviewNotification?.attemptCount === 1) {
+    // A park Paynet never confirmed can be triggered by a forged callback, so
+    // it must not use up the daily critical-alert e-mail budget.
+    const unconfirmed =
+      claimed.lastError?.code === "PAYNET_UNVERIFIABLE" &&
+      (paidAmount ?? claimed.verification?.paidAmount ?? null) === null;
     void notifyAlert({
-      level: "critical",
+      level: unconfirmed ? "error" : "critical",
       title: claimed.orphan ? "Sahipsiz ödeme incelemede" : "Ödeme manuel incelemeye alındı",
       details: {
         referanceNo: claimed.referanceNo || null,
