@@ -9,7 +9,6 @@ import {
   buildEmailShell,
   escapeHtml,
   formatDate,
-  formatMoney,
   sendEmail,
 } from "../emailService.js";
 import { BRAND_BORDER, BRAND_COLOR, BRAND_SURFACE } from "./brand.js";
@@ -18,6 +17,7 @@ import {
   formatOrderItemsHtml,
   formatOrderItemsText,
   formatPricingTableHtml,
+  formatPricingText,
   getOrderAddress,
   getOrderCustomerEmail,
   getOrderCustomerName,
@@ -165,9 +165,7 @@ export async function sendOrderShippedEmail({
     formatOrderItemsText(order?.items),
     "",
     "Özet:",
-    `Ara toplam: ${formatMoney(order?.subtotal)}`,
-    `${order?.shippingName || "Kargo"}: ${formatMoney(order?.shipping)}`,
-    `Genel toplam: ${formatMoney(order?.total)}`,
+    ...formatPricingText(order),
     "",
     `Teslimat adresi: ${orderAddress || "-"}`,
     `Destek: ${OFFICIAL_SUPPORT_EMAIL}`,

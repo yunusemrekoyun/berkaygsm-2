@@ -18,6 +18,7 @@ import {
   formatOrderItemsHtml,
   formatOrderItemsText,
   formatPricingTableHtml,
+  formatPricingText,
   getCampaignRows,
   getOrderAddress,
   getOrderCustomerEmail,
@@ -199,12 +200,7 @@ export async function sendOrderCustomerEmail({ order, user }) {
     formatOrderItemsText(order?.items),
     "",
     "Özet:",
-    `Ara toplam: ${formatMoney(order?.subtotal)}`,
-    `${order?.shippingName || "Kargo"}: ${formatMoney(order?.shipping)}`,
-    ...getCampaignRows(order).map(
-      (row) => `${row.label}: -${formatMoney(Math.abs(row.amount))}`
-    ),
-    `Genel toplam: ${formatMoney(order?.total)}`,
+    ...formatPricingText(order),
     couponCode ? `Kullanılan kupon: ${couponCode}` : "",
     note ? `Sipariş notu: ${note}` : "",
     "",

@@ -124,29 +124,52 @@ export function formatOrderItemsText(items = []) {
     .join("\n");
 }
 
-export function formatPricingTableHtml(order) {
-  const campaignRows = getCampaignRows(order);
-  const rows = [
-    {
-      label: "Ara toplam",
-      value: formatMoney(order?.subtotal),
-    },
-    {
-      label: order?.shippingName || "Kargo",
-      value: formatMoney(order?.shipping),
-    },
-    ...campaignRows.map((row) => ({
-      label: row.label,
-      value: `-${formatMoney(Math.abs(row.amount))}`,
-    })),
-    {
-      label: "Genel toplam",
-      value: formatMoney(order?.total),
-      strong: true,
-    },
-  ];
+/**
+ * The only deduction in the order summary: order.subtotal and the item prices
+ * already include the campaign discounts, so only the coupon is subtracted.
+ */
+export function getCouponRow(order) {
+  const amount = Number(
+    order?.pricing?.couponDiscountAmount || order?.discountAmount || 0
+  );
+  if (!(amount > 0)) return null;
+  const couponCode = String(order?.coupon?.code || "").trim();
+  return {
+    label: couponCode ? `Kupon indirimi (${couponCode})` : "Kupon indirimi",
+    amount: -amount,
+  };
+}
 
-  return rows
+export const CAMPAIGN_INCLUDED_NOTE = "Kampanya indirimleri ürün fiyatlarına yansıtılmıştır.";
+
+function hasCampaignDiscount(order) {
+  return (
+    Number(order?.pricing?.standardDiscountAmount || 0) > 0 ||
+    Number(order?.pricing?.stackedDiscountAmount || 0) > 0
+  );
+}
+
+function getPricingRows(order) {
+  const couponRow = getCouponRow(order);
+  return [
+    { label: "Ara toplam", value: formatMoney(order?.subtotal) },
+    { label: order?.shippingName || "Kargo", value: formatMoney(order?.shipping) },
+    ...(couponRow
+      ? [{ label: couponRow.label, value: `-${formatMoney(Math.abs(couponRow.amount))}` }]
+      : []),
+    { label: "Genel toplam", value: formatMoney(order?.total), strong: true },
+  ];
+}
+
+/** Plain-text summary lines matching formatPricingTableHtml. */
+export function formatPricingText(order) {
+  const lines = getPricingRows(order).map((row) => `${row.label}: ${row.value}`);
+  if (hasCampaignDiscount(order)) lines.push(CAMPAIGN_INCLUDED_NOTE);
+  return lines;
+}
+
+export function formatPricingTableHtml(order) {
+  const rows = getPricingRows(order)
     .map(
       (row) => `
         <tr>
@@ -160,4 +183,12 @@ export function formatPricingTableHtml(order) {
       `
     )
     .join("");
+  if (!hasCampaignDiscount(order)) return rows;
+  return `${rows}
+        <tr>
+          <td colspan="2" style="padding:4px 0 0;color:#64748b;font-size:12px">${escapeHtml(
+            CAMPAIGN_INCLUDED_NOTE
+          )}</td>
+        </tr>
+      `;
 }

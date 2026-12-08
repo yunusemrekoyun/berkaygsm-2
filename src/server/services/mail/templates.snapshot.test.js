@@ -48,7 +48,7 @@ const fullOrder = {
   subtotal: 389.9,
   shipping: 49.9,
   shippingName: "MNG Kargo",
-  total: 300.5,
+  total: 369.8,
   pricing: { standardDiscountAmount: 50, stackedDiscountAmount: 19.3, couponDiscountAmount: 70 },
   coupon: { code: "YILBASI" },
   note: "Lütfen <b>zile</b> basmayın.",
