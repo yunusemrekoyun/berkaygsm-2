@@ -5,6 +5,7 @@ import Product from "../models/Product.js";
 import Category from "../models/Category.js";
 import StockItem from "../models/StockItem.js";
 import { hydrateProductsWithInventory } from "../utils/stockItemHelpers.js";
+import { stripInternalInventoryFields } from "../services/products/productPresenter.js";
 import {
   uploadBufferToCloudinary,
   deleteFromCloudinary,
@@ -154,7 +155,7 @@ async function buildSetDiscountMap(sets = []) {
 function presentSet(
   doc,
   lang,
-  { includeTranslations = true, discount = null } = {}
+  { includeTranslations = true, discount = null, stripInternal = false } = {}
 ) {
   const localized = resolveTranslation(doc, lang);
   const basePrice = Number(localized.price ?? doc.price ?? 0) || 0;
@@ -174,6 +175,8 @@ function presentSet(
       typeof entry.toObject === "function" ? entry.toObject() : { ...entry };
     if (entry?.product && typeof entry.product === "object") {
       plainEntry.product = resolveTranslation(entry.product, lang);
+      // Stock item ids, SKUs and stock notes are for the admin screens only.
+      if (stripInternal) stripInternalInventoryFields(plainEntry.product);
       if (
         plainEntry.product?.category &&
         typeof plainEntry.product.category === "object"
@@ -328,6 +331,7 @@ export async function listSets(req, res) {
         const presented = presentSet(set, lang, {
           includeTranslations: !isCardView,
           discount: setDiscountMap.get(resolveSetId(set)) || null,
+          stripInternal: req.user?.role !== "admin",
         });
         return includeHidden
           ? { ...presented, hasInactiveComponent: hasInactiveComponent(set) }
@@ -368,7 +372,12 @@ export async function getSet(req, res) {
     set.set("stock", null, { strict: false });
     const setDiscountMap = await buildSetDiscountMap([set]);
     const discount = setDiscountMap.get(resolveSetId(set)) || null;
-    res.json({ set: presentSet(set, lang, { discount }) });
+    res.json({
+      set: presentSet(set, lang, {
+        discount,
+        stripInternal: req.user?.role !== "admin",
+      }),
+    });
   } catch (err) {
     res.status(500).json({ message: err.message || "Get failed" });
   }
