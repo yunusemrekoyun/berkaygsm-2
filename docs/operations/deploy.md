@@ -101,8 +101,12 @@ npm run deploy -- --status
 
 ## Monitoring
 
-Three layers, all mailing `ALERT_EMAIL` (a failed backup or MNG sync is also
-mailed there by its systemd `OnFailure` hook):
+Three layers, all mailing `ALERT_EMAIL`. A failed backup is also mailed by its
+systemd `OnFailure` hook (`BACKUP_ALERT_EMAIL` overrides the recipient). The MNG
+sync script mails `CRON_ALERT_EMAIL`, else `BACKUP_ALERT_EMAIL`, else
+`ALERT_EMAIL` after 4 failed runs in a row (about 2 hours), at most once a day
+until a run succeeds. An HTTP 502 "aborted" answer is not counted because the
+app has already sent its own alert.
 
 1. **App alerts** (`src/server/services/alertService.js`): unhandled server
    errors and 5xx responses (including failed payment starts), payments parked
