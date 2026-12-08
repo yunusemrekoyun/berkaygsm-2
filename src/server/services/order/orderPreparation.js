@@ -39,6 +39,18 @@ import {
 } from "./orderCartInput.js";
 import { validateCombinedTrackedStock } from "./orderStockAccounting.js";
 
+/**
+ * A deactivated product (storefront 404) cannot be bought, even from a cart
+ * kept in the browser. Unlisted products stay buyable: they can be set parts.
+ */
+function assertProductOnSale(product) {
+  if (product?.isActive === false) {
+    fail(409, `Ürün artık satışta değil: ${product.name || product._id}`, {
+      productId: String(product._id),
+    });
+  }
+}
+
 export async function buildOrderPreparation({
   userId,
   addressId,
@@ -136,6 +148,7 @@ export async function buildOrderPreparation({
       const p = await ensureProductLoaded(pMap, raw.id);
       if (!p)
         fail(404, "Ürün bulunamadı: " + raw.id, { productId: raw.id });
+      assertProductOnSale(p);
 
       if (!Array.isArray(p.inventory) || p.inventory.length === 0) {
         fail(409, "Ürün için stok kaydı bulunamadı", {
@@ -220,6 +233,16 @@ export async function buildOrderPreparation({
         attribute: selection.attribute ?? null,
         qtyInSet: selection.qtyInSet,
       }));
+
+      for (const sel of normalizedSelections) {
+        const component =
+          pMap.get(sel.productId) ||
+          (s.products || [])
+            .map((entry) => entry?.product)
+            .find((product) => String(product?._id || "") === sel.productId) ||
+          null;
+        if (component) assertProductOnSale(component);
+      }
 
       const multiplier = qty;
       for (const sel of normalizedSelections) {
