@@ -85,6 +85,8 @@ install -d -m 700 "$DEPLOY_DIR" "$STATE_DIR" "$LOG_DIR"
 check_app_dirs
 chown root:"$APP_GID" "$ENV_FILE"
 chmod 640 "$ENV_FILE"
+# .env copies hold the same secrets; keep them root-only.
+find "$(dirname "$ENV_FILE")" -maxdepth 1 -name '.env.bak*' -type f -exec chmod 600 {} +
 
 # --- nginx -------------------------------------------------------------------
 nginx_backup="/root/nginx-yedek-$(date +%Y%m%d-%H%M%S)"
