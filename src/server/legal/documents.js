@@ -4,6 +4,7 @@
 // Metinde değişiklik yapıldığında LEGAL_DOCUMENT_VERSION artırılmalıdır;
 // siparişte saklanan sürüm, müşterinin onayladığı metni gösterir.
 import { SELLER_INFO, getSellerInfoRows } from "./seller.js";
+import { lineTotalFromPricing } from "../services/order/lineTotal.js";
 
 export const LEGAL_DOCUMENT_VERSION = "2026-12-v1";
 
@@ -142,22 +143,6 @@ export function normaliseLegalContext(input = {}) {
     dateLabel: formatLegalDate(input?.date),
     isGeneric: !buyer && items.length === 0,
   };
-}
-
-/**
- * Satır tutarı, sipariş anındaki fiyat kaydından (indirimler kuruş bazında
- * satıra dağıtıldığı için) yeniden kurulur; yuvarlanmış birim fiyat x adet
- * ara toplamla bir kuruş farklı çıkabilir. Kayıt yoksa undefined döner.
- */
-function lineTotalFromPricing(item) {
-  const pricing = item?.pricing;
-  if (!pricing || pricing.baseUnitPrice == null) return undefined;
-  const base = Number(pricing.baseUnitPrice);
-  if (!Number.isFinite(base)) return undefined;
-  const qty = Math.max(1, Math.round(num(item?.qty) || 1));
-  const amount =
-    base * qty - num(pricing.standard?.amount) - num(pricing.stacked?.amount);
-  return Math.round(amount * 100) / 100;
 }
 
 /**

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { formatPricingTableHtml, formatPricingText, getCouponRow } from "./orderSummary.js";
+import {
+  formatOrderItemsHtml,
+  formatOrderItemsText,
+  formatPricingTableHtml,
+  formatPricingText,
+  getCouponRow,
+} from "./orderSummary.js";
 
 const order = {
   subtotal: 389.9,
@@ -35,5 +41,26 @@ describe("order mail pricing summary", () => {
     expect(getCouponRow({ discountAmount: 25 })).toEqual({ label: "Kupon indirimi", amount: -25 });
     const html = formatPricingTableHtml({ subtotal: 100, shipping: 0, total: 100 });
     expect(html).not.toContain("indirimi");
+  });
+});
+
+describe("order item lines", () => {
+  // Stacked discount split to the kuruş: 3 x 99.90 - 20.98 = 278.72, while the
+  // rounded unit price 92.91 x 3 would show 278.73.
+  const item = {
+    name: "Kılıf",
+    qty: 3,
+    unitPrice: 92.91,
+    pricing: { baseUnitPrice: 99.9, stacked: { amount: 20.98 } },
+  };
+
+  it("uses the price record for the line total", () => {
+    expect(formatOrderItemsText([item])).toContain("278,72");
+    expect(formatOrderItemsText([item])).not.toContain("278,73");
+    expect(formatOrderItemsHtml([item])).toContain("278,72");
+  });
+
+  it("falls back to unit price x qty without a price record", () => {
+    expect(formatOrderItemsText([{ name: "Kablo", qty: 2, unitPrice: 50 }])).toContain("100,00");
   });
 });

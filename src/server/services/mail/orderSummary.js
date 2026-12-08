@@ -2,6 +2,7 @@
 // customer lookup, status label, address line, item and pricing tables.
 import { escapeHtml, formatMoney } from "../emailService.js";
 import { BRAND_COLOR } from "./brand.js";
+import { orderLineTotal } from "../order/lineTotal.js";
 
 export function getOrderStatusLabel(order) {
   if (order?.status === "paid" || order?.payment?.status === "success") {
@@ -101,7 +102,7 @@ export function formatOrderItemsHtml(items = []) {
             ${escapeHtml(formatMoney(item?.unitPrice))}
           </td>
           <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;text-align:right;color:${BRAND_COLOR};font-size:13px;font-weight:700">
-            ${escapeHtml(formatMoney(Number(item?.unitPrice || 0) * Number(item?.qty || 1)))}
+            ${escapeHtml(formatMoney(orderLineTotal(item)))}
           </td>
         </tr>
       `;
@@ -119,7 +120,7 @@ export function formatOrderItemsText(items = []) {
       ].filter(Boolean);
       return `- ${item?.name || "Ürün"} x ${item?.qty || 1}${
         variantParts.length ? ` (${variantParts.join(" / ")})` : ""
-      } | ${formatMoney(Number(item?.unitPrice || 0) * Number(item?.qty || 1))}`;
+      } | ${formatMoney(orderLineTotal(item))}`;
     })
     .join("\n");
 }
