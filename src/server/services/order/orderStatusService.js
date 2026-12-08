@@ -174,6 +174,10 @@ export async function changeOrderStatus(idOrNumber, body) {
 
     const rollbackSteps = [];
     const accountingState = deriveOrderAccountingState(order);
+    // An order that is already accountable keeps the decision recorded when
+    // it became so (e.g. a late payment with a stock shortfall or an unused
+    // coupon); only a fresh transition into "accountable" applies effects.
+    const wasAccountable = shouldOrderHaveAccountingEffects(order);
     const previousStatus = String(order.status || "").toLowerCase();
 
     if (nextStatusRaw !== undefined) {
@@ -228,7 +232,7 @@ export async function changeOrderStatus(idOrNumber, body) {
     };
 
     try {
-      if (nextShouldApplyAccounting && !accountingState.stockApplied) {
+      if (nextShouldApplyAccounting && !wasAccountable && !accountingState.stockApplied) {
         const stockResult = await applyOrderStockAccounting(order, {
           session,
           stockEntries,
@@ -262,6 +266,7 @@ export async function changeOrderStatus(idOrNumber, body) {
 
       if (
         nextShouldApplyAccounting &&
+        !wasAccountable &&
         couponContext?.couponId &&
         !accountingState.couponConsumed
       ) {
