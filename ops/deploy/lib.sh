@@ -129,7 +129,7 @@ render_env_files() {
   (
     umask 077
     printf '%s\n' "$pairs" |
-      awk -F'\t' '$1 !~ /^(HOSTNAME|PORT|NODE_ENV|TRUST_PROXY_IP_HEADERS|BACKUP_.*)$/ { print $1 "=" substr($0, length($1) + 2) }' \
+      awk -F'\t' '$1 !~ /^(HOSTNAME|PORT|NODE_ENV|TRUST_PROXY_IP_HEADERS|MEDIA_ROOT_DIR|MEDIA_TMP_DIR|BACKUP_.*)$/ { print $1 "=" substr($0, length($1) + 2) }' \
         >"${DEPLOY_DIR}/container.env"
     printf '%s\n' "$pairs" |
       awk -F'\t' '$1 ~ /^(NEXT_PUBLIC_.*|CLOUDINARY_CLOUD_NAME|MEDIA_PUBLIC_BASE_URL)$/ {
@@ -163,6 +163,7 @@ run_slot() {
     --env-file "${DEPLOY_DIR}/container.env" \
     -e NODE_ENV=production -e PORT=3000 -e HOSTNAME=0.0.0.0 \
     -e TRUST_PROXY_IP_HEADERS=true \
+    -e MEDIA_ROOT_DIR="${MEDIA_DIR}" -e MEDIA_TMP_DIR="${TMP_DIR}" \
     -e NODE_OPTIONS=--max-old-space-size=1024 \
     -v "${MEDIA_DIR}:${MEDIA_DIR}" -v "${TMP_DIR}:${TMP_DIR}" \
     --memory 1500m --memory-swap 1500m --cpu-shares 2048 \
