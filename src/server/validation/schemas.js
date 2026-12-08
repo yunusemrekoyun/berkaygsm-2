@@ -226,4 +226,5 @@ export const contactMessageSchema = z.object({
   subject: z.string().trim().min(3, "Konu zorunlu").max(160),
   message: z.string().trim().min(10, "Mesaj çok kısa").max(4000),
   hp: z.string().trim().max(200).optional().default(""),
+  turnstileToken: z.string().trim().max(4096).optional().nullable(),
 });

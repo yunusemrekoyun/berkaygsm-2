@@ -81,6 +81,7 @@ describe("misc schemas", () => {
     expect(
       contactMessageSchema.safeParse({ ...ok, email: "x" }).error.issues[0].message
     ).toBe("Geçerli bir e-posta adresi girin");
+    expect(contactMessageSchema.parse({ ...ok, turnstileToken: " tok " }).turnstileToken).toBe("tok");
   });
 
   it("print job failure: boolish retryable", () => {
