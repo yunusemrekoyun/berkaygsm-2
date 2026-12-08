@@ -31,6 +31,9 @@ vi.mock("../config/db.js", () => ({
   connectDB: async () => {
     if (state.dbDown) throw new Error("server selection timed out");
   },
+  connectDBForRead: async () => {
+    if (state.dbDown) throw new Error("Veritabanı şu anda kullanılamıyor");
+  },
 }));
 vi.mock("../models/Category.js", () => ({
   default: {

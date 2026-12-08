@@ -395,3 +395,49 @@ describe("runInMongoTransaction", () => {
     expect(session.endSession).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("connectDBForRead (storefront rendering)", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    delete globalThis.__ceplifeMongoState;
+    process.env.MONGODB_URI = "mongodb://localhost:27017/ceplife-test";
+    mocks.connect.mockReset();
+    mocks.connection.readyState = 0;
+  });
+
+  it("returns at once when the connection is up", async () => {
+    mocks.connection.readyState = 1;
+    const { connectDBForRead } = await import("./db.js");
+    await expect(connectDBForRead()).resolves.toBeUndefined();
+    expect(mocks.connect).not.toHaveBeenCalled();
+  });
+
+  it("connects on first use", async () => {
+    mocks.connect.mockImplementation(async () => {
+      mocks.connection.readyState = 1;
+    });
+    const { connectDBForRead } = await import("./db.js");
+    await expect(connectDBForRead()).resolves.toBeUndefined();
+    expect(mocks.connect).toHaveBeenCalledTimes(1);
+  });
+
+  it("fails fast while the driver reconnects after an outage", async () => {
+    mocks.connect.mockImplementation(async () => {
+      mocks.connection.readyState = 1;
+    });
+    const { connectDB, connectDBForRead } = await import("./db.js");
+    await connectDB();
+    mocks.connection.readyState = 0;
+    const started = Date.now();
+    await expect(connectDBForRead()).rejects.toMatchObject({ code: "DB_UNAVAILABLE" });
+    expect(Date.now() - started).toBeLessThan(100);
+    expect(mocks.connect).toHaveBeenCalledTimes(1);
+  });
+
+  it("fails fast without a connection string", async () => {
+    delete process.env.MONGODB_URI;
+    const { connectDBForRead } = await import("./db.js");
+    await expect(connectDBForRead()).rejects.toMatchObject({ code: "DB_UNAVAILABLE" });
+    expect(mocks.connect).not.toHaveBeenCalled();
+  });
+});

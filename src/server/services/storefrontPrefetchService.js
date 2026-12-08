@@ -1,5 +1,5 @@
 import { unstable_cache } from "next/cache";
-import { connectDB } from "../config/db.js";
+import { connectDBForRead } from "../config/db.js";
 import Hero from "../models/Hero.js";
 import Category from "../models/Category.js";
 import Product from "../models/Product.js";
@@ -54,7 +54,7 @@ const CATEGORY_REVALIDATE_SECONDS = 300;
 const LAYOUT_REVALIDATE_SECONDS = 300;
 
 async function fetchCategoryTreeData(lang = DEFAULT_LANG) {
-  await connectDB();
+  await connectDBForRead();
   const categories = await Category.find()
     .sort({ level: 1, sortOrder: 1, name: 1 })
     .lean();
@@ -76,7 +76,7 @@ const getCachedCategoryTree = unstable_cache(
 const getCachedHomePageData = unstable_cache(
   async (lang = DEFAULT_LANG) => {
     const normalizedLang = normalizeLang(lang);
-    await connectDB();
+    await connectDBForRead();
 
     const [
       heroes,
@@ -221,7 +221,7 @@ const SHOP_PAGE_MAX_PRODUCTS = 2000;
 const getCachedShopPageData = unstable_cache(
   async (lang = DEFAULT_LANG) => {
     const normalizedLang = normalizeLang(lang);
-    await connectDB();
+    await connectDBForRead();
 
     const [categoryTree, products, discounts] = await Promise.all([
       getCachedCategoryTree(normalizedLang),
@@ -259,7 +259,7 @@ const getCachedProductPageData = unstable_cache(
     const normalizedLang = normalizeLang(lang);
     if (!slug) return null;
 
-    await connectDB();
+    await connectDBForRead();
 
     const product = await Product.findOne({
       slug,
@@ -383,7 +383,7 @@ export async function resolveShopCategory(param, lang = DEFAULT_LANG) {
     return byId ? { redirectTo: byId } : { missing: true };
   }
 
-  await connectDB();
+  await connectDBForRead();
   const renamed = await Category.findOne({ previousSlugs: lower })
     .select("_id")
     .lean();
@@ -403,7 +403,7 @@ export async function resolveShopCategory(param, lang = DEFAULT_LANG) {
 export async function findCanonicalSlug(Model, visibleFilter, param) {
   const value = String(param || "").trim();
   if (!value) return null;
-  await connectDB();
+  await connectDBForRead();
 
   const pick = (doc) => (doc?.slug && doc.slug !== value ? doc.slug : null);
 
@@ -475,7 +475,7 @@ export const DEFAULT_ANNOUNCEMENT_BANNER = Object.freeze({
 
 const getCachedLayoutSnapshot = unstable_cache(
   async () => {
-    await connectDB();
+    await connectDBForRead();
     const [{ default: SiteModeConfig }, { default: AnnouncementBanner }] =
       await Promise.all([
         import("../models/SiteModeConfig.js"),
@@ -527,7 +527,7 @@ export async function getStoreLayoutSnapshot() {
 
 const getCachedSitemapData = unstable_cache(
   async () => {
-    await connectDB();
+    await connectDBForRead();
     const [products, sets, categories] = await Promise.all([
       Product.find({ isActive: true, listedInCatalog: true })
         .select("slug updatedAt category")

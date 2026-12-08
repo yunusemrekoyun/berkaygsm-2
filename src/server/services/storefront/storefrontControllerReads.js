@@ -1,5 +1,5 @@
 import { unstable_cache } from "next/cache";
-import { connectDB } from "../../config/db.js";
+import { connectDBForRead } from "../../config/db.js";
 import { DEFAULT_LANG, normalizeLang } from "../../utils/i18n.js";
 import { STOREFRONT_TAGS } from "../storefrontCache.js";
 import { isObjectIdLike } from "../../../lib/categoryUrl.js";
@@ -46,7 +46,7 @@ export async function runPublicReadHandler(
   handler,
   { query = {}, params = {} } = {},
 ) {
-  await connectDB();
+  await connectDBForRead();
   const req = {
     method: "GET",
     query,

@@ -189,6 +189,31 @@ export async function connectDB() {
   await globalMongoState.promise;
 }
 
+/**
+ * For storefront page rendering only: connect on first use, but once the app
+ * has been connected and the driver is reconnecting (or there is no URI),
+ * fail immediately instead of letting every query wait for Mongoose's command
+ * buffer (10 s each). Callers already degrade (cached data / client fetch) on
+ * error, so a DB blip costs a fast fallback instead of a 20 s blank page.
+ */
+export class DatabaseUnavailableError extends Error {
+  constructor() {
+    super("Veritabanı şu anda kullanılamıyor");
+    this.name = "DatabaseUnavailableError";
+    this.code = "DB_UNAVAILABLE";
+  }
+}
+
+export async function connectDBForRead() {
+  if (mongoose.connection.readyState === 1) return;
+  if (!process.env.MONGODB_URI) throw new DatabaseUnavailableError();
+  if (!globalMongoState.everConnected) {
+    await connectDB();
+    if (mongoose.connection.readyState === 1) return;
+  }
+  throw new DatabaseUnavailableError();
+}
+
 function withTimeout(promise, ms) {
   let timer = null;
   const timeout = new Promise((_, reject) => {
