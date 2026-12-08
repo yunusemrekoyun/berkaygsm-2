@@ -118,3 +118,28 @@ describe("background stock changes", () => {
     expect(pendingStorefrontInvalidations()).toEqual([]);
   });
 });
+
+describe("background invalidation", () => {
+  it("queues tags from background work instead of calling revalidateTag", async () => {
+    flushPendingStorefrontInvalidations();
+    revalidateTag.mockReset();
+    const { runAsStorefrontBackground } = await import("./storefrontCache.js");
+
+    await runAsStorefrontBackground(async () => {
+      await Promise.resolve();
+      invalidateStorefront(STOREFRONT_TAGS.catalog);
+    });
+
+    expect(revalidateTag).not.toHaveBeenCalled();
+    expect(pendingStorefrontInvalidations()).toContain(STOREFRONT_TAGS.catalog);
+
+    expect(flushPendingStorefrontInvalidations()).toContain(STOREFRONT_TAGS.catalog);
+    expect(revalidateTag).toHaveBeenCalledWith(STOREFRONT_TAGS.catalog, { expire: 0 });
+    expect(pendingStorefrontInvalidations()).toEqual([]);
+  });
+
+  it("still expires directly outside the background scope", () => {
+    invalidateStorefront(STOREFRONT_TAGS.layout);
+    expect(revalidateTag).toHaveBeenCalledWith(STOREFRONT_TAGS.layout, { expire: 0 });
+  });
+});

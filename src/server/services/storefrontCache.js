@@ -6,6 +6,7 @@
 // write request, so a product/price/hero/banner change shows up on the very
 // next storefront request instead of after the 60–300 s revalidate window.
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import { revalidateTag } from "next/cache";
 import { logger } from "../utils/logger.js";
 
@@ -76,15 +77,31 @@ export function tagsForApiWrite(method, path) {
   return WRITE_SCOPES[segments[0]] || [];
 }
 
-// Tags whose expiry failed because no Next request was active (background
-// timers such as the Paynet session maintenance). The next API request
-// expires them; see flushPendingStorefrontInvalidations().
+// Tags queued by background work (Paynet session maintenance) or whose expiry
+// failed because no Next request was active. The next API request expires
+// them; see flushPendingStorefrontInvalidations().
 const pendingTags = (globalThis.__storefrontPendingTags ||= new Set());
+
+// Marks background work. A fire-and-forget task started from a request
+// inherits that request's work store; once the request has closed,
+// revalidateTag() does not throw but the tag is silently dropped. Inside this
+// scope tags are always queued instead.
+const backgroundScope = (globalThis.__storefrontBackgroundScope ||= new AsyncLocalStorage());
+
+/** Runs `fn` as background work: its cache invalidations are queued. */
+export function runAsStorefrontBackground(fn) {
+  return backgroundScope.run(true, fn);
+}
 
 /** Expires storefront cache tags immediately (next read is a cache miss). */
 export function invalidateStorefront(...tags) {
   const unique = Array.from(new Set(tags.flat().filter(Boolean)));
+  const background = backgroundScope.getStore() === true;
   for (const tag of unique) {
+    if (background) {
+      pendingTags.add(tag);
+      continue;
+    }
     try {
       revalidateTag(tag, { expire: 0 });
     } catch (error) {

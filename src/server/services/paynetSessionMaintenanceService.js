@@ -5,6 +5,7 @@ import {
 } from "./paynetPaymentProcessor.js";
 import { connectDB } from "../config/db.js";
 import { logger } from "../utils/logger.js";
+import { runAsStorefrontBackground } from "./storefrontCache.js";
 
 const CLEANUP_INTERVAL_MS = Math.max(
   30_000,
@@ -42,7 +43,9 @@ export function kickPaynetSessionMaintenance() {
   if (now - lastStartedAt < CLEANUP_INTERVAL_MS) return Promise.resolve(false);
 
   lastStartedAt = now;
-  maintenancePromise = runPaynetMaintenanceTick()
+  // Background scope: catalog expiries from released or finalized stock are
+  // queued and flushed by the next request (the starting request may be gone).
+  maintenancePromise = runAsStorefrontBackground(() => runPaynetMaintenanceTick())
     .then(() => true)
     .catch((error) => {
       logger.error(
