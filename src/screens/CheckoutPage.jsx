@@ -18,6 +18,7 @@ import {
   validateGuestCheckoutForm,
 } from "../utils/guestCheckoutValidation.js";
 import { normaliseInvoiceIdentity } from "../utils/tckn.js";
+import { refreshCartAfterPriceChange } from "../utils/checkoutPriceChange.js";
 import LegalDocumentModal from "../components/legal/LegalDocumentModal.jsx";
 import {
   LEGAL_DOCUMENT_KEYS,
@@ -413,8 +414,7 @@ export default function CheckoutPage() {
       if (error?.code === "PRICE_CHANGED") {
         // Bring the cart up to date so the summary and the contract show the
         // current total; the customer checks it and presses pay again.
-        if (!isAuthenticated && coupon) cart.clearCoupon?.();
-        await cart.refreshPrices?.().catch(() => null);
+        await refreshCartAfterPriceChange({ cart, coupon, isAuthenticated });
         setBanner({
           variant: "warning",
           message:
