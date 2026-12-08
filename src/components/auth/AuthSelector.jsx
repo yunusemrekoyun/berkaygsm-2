@@ -110,6 +110,9 @@ export default function AuthSelector() {
   const initialView = params.get("view") === "login" ? "login" : "register";
   return (
     <AuthPage
+      // Remount when ?view= changes (e.g. logout's navigate lands after the
+      // isLogged update), since AuthPage only reads initialView once.
+      key={initialView}
       initialView={initialView}
       onAuthSuccess={() => {
         setIsLogged(true);

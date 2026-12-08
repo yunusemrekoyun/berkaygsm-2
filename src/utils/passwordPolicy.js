@@ -1,6 +1,8 @@
 const MIN_PASSWORD_LENGTH = 8;
-const UPPERCASE_REGEX = /[A-Z]/;
-const SPECIAL_CHAR_REGEX = /[^A-Za-z0-9]/;
+// Unicode-aware so Turkish capitals (İ, Ş, Ğ, Ç, Ö, Ü) count as uppercase
+// and Turkish letters are not treated as special characters.
+const UPPERCASE_REGEX = /\p{Lu}/u;
+const SPECIAL_CHAR_REGEX = /[^\p{L}\p{N}]/u;
 
 export function validatePasswordPolicy(value) {
   const password = String(value || "");

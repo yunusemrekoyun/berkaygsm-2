@@ -2,6 +2,12 @@ import { Heart } from "lucide-react";
 import { Link } from "react-router-dom";
 import AppImage from "../../../components/ui/AppImage.jsx";
 
+const currency = new Intl.NumberFormat("tr-TR", {
+  style: "currency",
+  currency: "TRY",
+  minimumFractionDigits: 2,
+});
+
 function WishlistCard({ title, price, image, href, onRemove, copy = {} }) {
   return (
     <div className="group overflow-hidden rounded-xl border border-border bg-white">
@@ -29,7 +35,7 @@ function WishlistCard({ title, price, image, href, onRemove, copy = {} }) {
             {title}
           </div>
           <div className="text-xs text-secondary">
-            ₺{Number(price || 0).toFixed(2)}
+            {currency.format(Number(price || 0))}
           </div>
         </div>
         <button
@@ -73,7 +79,7 @@ export default function WishlistSection({ favorites, onToggle, copy = {} }) {
           <WishlistCard
             key={item.id}
             title={item.name}
-            price={item.price}
+            price={item.finalPrice ?? item.price}
             image={item.images?.[0]?.url}
             href={`/product/${item.slug || item.id}`}
             onRemove={() => onToggle("product", item.id || item._id || item)}
@@ -84,7 +90,7 @@ export default function WishlistSection({ favorites, onToggle, copy = {} }) {
           <WishlistCard
             key={item.id}
             title={item.name}
-            price={item.price}
+            price={item.finalPrice ?? item.price}
             image={item.images?.[0]?.url}
             href={`/set/${item.slug || item.id}`}
             onRemove={() => onToggle("set", item.id || item._id || item)}
