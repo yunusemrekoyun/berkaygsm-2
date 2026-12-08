@@ -180,7 +180,7 @@ export default function ShopPageFilter({
             type="range"
             min={minPrice}
             max={maxPrice}
-            step={Math.max(1, Math.round((maxPrice - minPrice) / 20))}
+            step={1}
             value={sliderValue}
             onChange={(event) => onPriceChange?.(Number(event.target.value))}
             className="w-full accent-accent"
