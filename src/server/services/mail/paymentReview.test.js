@@ -50,6 +50,13 @@ describe("payment review e-mails", () => {
     expect(mail.text).toContain("AYY-0");
   });
 
+  it("says when a coupon discount was given without counting a use", () => {
+    const mail = buildOrderAttentionEmail({
+      order: { orderNumber: "AYY-2", total: 90, customer: {}, flags: { couponNotConsumed: "TEKSEFER" } },
+    });
+    expect(mail.text).toContain("Kupon TEKSEFER limiti dolduğu için tüketilemedi");
+  });
+
   it("sends to MAIL_ADMIN_INBOX", async () => {
     process.env.MAIL_ADMIN_INBOX = "owner@example.com";
     await sendPaymentReviewAdminEmail({ session: { referanceNo: "pn_2", lastError: { code: "ORPHAN_PAYMENT" }, orphan: true } });

@@ -349,12 +349,16 @@ async function createOrderAndCloseSession({
     mongoSession,
   });
 
+  const couponDropped =
+    !withCoupon && details.couponContext?.couponId ? details.couponContext.code || "?" : null;
+
   const flags =
-    shortfall.length || duplicates.length
+    shortfall.length || duplicates.length || couponDropped
       ? {
           stockShortfall: shortfall,
           possibleDuplicatePayment: duplicates.length > 0,
           duplicateOrderNumbers: duplicates.map((order) => order.orderNumber).filter(Boolean),
+          couponNotConsumed: couponDropped,
           resolvedAt: null,
           resolvedNote: "",
         }

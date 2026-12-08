@@ -143,6 +143,7 @@ const FLAGGED_FILTER = {
   $or: [
     { "flags.stockShortfall.0": { $exists: true } },
     { "flags.possibleDuplicatePayment": true },
+    { "flags.couponNotConsumed": { $ne: null } },
   ],
 };
 
@@ -175,6 +176,7 @@ export async function listFlaggedOrders(req, res) {
       })),
       possibleDuplicatePayment: order.flags?.possibleDuplicatePayment === true,
       duplicateOrderNumbers: order.flags?.duplicateOrderNumbers || [],
+      couponNotConsumed: order.flags?.couponNotConsumed || null,
       createdAt: order.createdAt,
     })),
   });

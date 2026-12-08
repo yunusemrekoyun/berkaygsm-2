@@ -111,6 +111,11 @@ export function buildOrderAttentionEmail({ order }) {
       `Aynı müşteri son 24 saatte aynı ürünler için başka bir ödeme daha yaptı (${duplicates.join(", ") || "-"}). Mükerrer ödeme olabilir.`
     );
   }
+  if (flags.couponNotConsumed) {
+    notes.push(
+      `Kupon ${flags.couponNotConsumed} limiti dolduğu için tüketilemedi; indirim yine de uygulandı.`
+    );
+  }
 
   const rows = [
     ["Sipariş", order?.orderNumber || "-"],

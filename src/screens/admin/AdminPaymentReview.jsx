@@ -375,6 +375,9 @@ export default function AdminPaymentReview() {
                               : ""}
                           </li>
                         ) : null}
+                        {order.couponNotConsumed ? (
+                          <li>Kupon limiti dolu, kullanım sayılmadı: {order.couponNotConsumed}</li>
+                        ) : null}
                       </ul>
                     </td>
                     <td className="px-4 py-3 align-top" data-label="Tarih">

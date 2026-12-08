@@ -22,6 +22,10 @@ vi.mock("../models/StockItem.js", async () => {
   const { createMemoryModel } = await import("../testing/memoryModel.js");
   return { default: createMemoryModel({ name: "StockItem" }) };
 });
+vi.mock("../models/PrintJob.js", async () => {
+  const { createMemoryModel } = await import("../testing/memoryModel.js");
+  return { default: createMemoryModel({ name: "PrintJob" }) };
+});
 vi.mock("../models/User.js", async () => {
   const { createMemoryModel } = await import("../testing/memoryModel.js");
   return { default: createMemoryModel({ name: "User" }) };
@@ -64,6 +68,11 @@ vi.mock("./adminNotificationService.js", () => ({
   maybeCreateLowStockNotification: vi.fn(async () => null),
   createAdminNotification: vi.fn(async () => null),
 }));
+vi.mock("../utils/couponEngine.js", async (importOriginal) => ({
+  ...(await importOriginal()),
+  consumeCouponAfterSuccess: vi.fn(async () => null),
+  restoreCouponAfterReversal: vi.fn(async () => null),
+}));
 vi.mock("../controllers/orderController.js", async (importOriginal) => ({
   ...(await importOriginal()),
   buildOrderPreparation: vi.fn(),
@@ -74,6 +83,7 @@ const Order = (await import("../models/Order.js")).default;
 const StockItem = (await import("../models/StockItem.js")).default;
 const { buildOrderPreparation } = await import("../controllers/orderController.js");
 const { checkPaynetTransaction } = await import("./paynetService.js");
+const { consumeCouponAfterSuccess } = await import("../utils/couponEngine.js");
 const { sendOrderAdminEmail, sendOrderCustomerEmail } = await import("./emailService.js");
 const { notifyAlert } = await import("./alertService.js");
 const { sendPaymentReviewAdminEmail, sendOrderAttentionAdminEmail } = await import(
@@ -467,6 +477,23 @@ describe("initialize", () => {
 });
 
 describe("callback success", () => {
+  it("flags the order when the coupon limit was already used up", async () => {
+    await initialize();
+    const stored = PaynetSession.store.get(String(latestSession()._id));
+    stored.user = new mongoose.Types.ObjectId();
+    stored.orderSnapshot.couponContext = { couponId: String(new mongoose.Types.ObjectId()), code: "TEKSEFER" };
+    consumeCouponAfterSuccess.mockRejectedValueOnce(new Error("Kupon kullanım limiti doldu"));
+    paynetSays(paidRow(stored.referanceNo));
+
+    const res = await callback(stored.referanceNo);
+
+    expect(res.body).toMatchObject({ ok: true, code: "ORDER_CREATED" });
+    const orders = Order.all();
+    expect(orders).toHaveLength(1);
+    expect(orders[0].flags).toMatchObject({ couponNotConsumed: "TEKSEFER", possibleDuplicatePayment: false });
+    await vi.waitFor(() => expect(sendOrderAttentionAdminEmail).toHaveBeenCalledTimes(1));
+  });
+
   it("creates one paid order from the session and commits the reservation", async () => {
     await initialize();
     const { referanceNo } = latestSession();

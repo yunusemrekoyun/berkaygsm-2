@@ -249,6 +249,9 @@ const OrderFlagsSchema = new mongoose.Schema(
   {
     stockShortfall: { type: [OrderStockShortfallSchema], default: [] },
     possibleDuplicatePayment: { type: Boolean, default: false },
+    // Coupon code whose limit was already used up when the paid order was
+    // written; the discount was given without counting a use.
+    couponNotConsumed: { type: String, default: null },
     duplicateOrderNumbers: { type: [String], default: [] },
     resolvedAt: { type: Date, default: null },
     resolvedNote: { type: String, default: "" },
