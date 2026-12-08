@@ -5,19 +5,17 @@ import { describe, expect, it, vi } from "vitest";
 const revalidateTag = vi.fn();
 vi.mock("next/cache", () => ({ revalidateTag: (...args) => revalidateTag(...args) }));
 vi.mock("../utils/logger.js", () => ({ logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() } }));
-vi.mock("./paynetSessionLifecycle.js", async () => {
+vi.mock("./paynetPaymentProcessor.js", async () => {
   const { invalidateStorefront, STOREFRONT_TAGS } = await import("./storefrontCache.js");
   return {
-    expireDuePaynetSessions: vi.fn(async () => {
+    settleDuePendingPaynetSessions: vi.fn(async () => {
       await Promise.resolve();
       invalidateStorefront(STOREFRONT_TAGS.catalog);
     }),
+    recheckStalePaynetSessions: vi.fn(async () => {}),
+    retryPendingReviewNotifications: vi.fn(async () => {}),
   };
 });
-vi.mock("./paynetPaymentProcessor.js", () => ({
-  recheckStalePaynetSessions: vi.fn(async () => {}),
-  retryPendingReviewNotifications: vi.fn(async () => {}),
-}));
 vi.mock("../config/db.js", () => ({ connectDB: vi.fn(async () => {}) }));
 
 const { kickPaynetSessionMaintenance } = await import("./paynetSessionMaintenanceService.js");

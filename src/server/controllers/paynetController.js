@@ -11,7 +11,6 @@ import {
   roundCurrency,
 } from "./orderController.js";
 import { runInMongoTransaction } from "../db/transaction.js";
-import { expireDuePaynetSessions } from "../services/paynetSessionLifecycle.js";
 import { assertOpenSessionCapacity } from "../services/paynetOpenSessionLimit.js";
 import { ipBucket } from "../utils/clientIp.js";
 import { orderLineTotal } from "../services/order/lineTotal.js";
@@ -24,6 +23,7 @@ import { buildOrderSnapshot } from "../services/paynetOrderFinalizer.js";
 import {
   RESULT_CODES,
   processPaynetNotification,
+  settleDuePendingPaynetSessions,
 } from "../services/paynetPaymentProcessor.js";
 import { logger } from "../utils/logger.js";
 
@@ -531,7 +531,19 @@ export async function initializePaynetPayment(req, res) {
     // süresi dolmuş oturumları bakım servisi aynı merkezi fonksiyonla kapatır.
     // Runs before the stock check below so a unit only that session held is
     // free again for this customer.
-    await expireDuePaynetSessions({ now, filter: { fingerprintKey } });
+    // Paynet is asked first: the earlier session may have been paid although
+    // its callback never arrived.
+    const settled = await settleDuePendingPaynetSessions({
+      now,
+      filter: { fingerprintKey },
+      throttle: false,
+    });
+    if (settled.finalized || settled.parked) {
+      fail(409, "Bu sepet için ödemeniz alınmış görünüyor. Lütfen siparişlerinizi kontrol edin.");
+    }
+    if (settled.waiting || settled.failed) {
+      fail(503, "Ödeme sağlayıcısına şu anda ulaşılamıyor, lütfen biraz sonra tekrar deneyin.");
+    }
 
     // A new session needs its own stock: check again without the caller's
     // open reservations (the reservation below is atomic either way, this just
@@ -1067,7 +1079,9 @@ export async function handlePaynetCallback(req, res) {
   if (isBrowserRequest(req)) {
     return sendRedirect(res, redirectForResult(baseUrl, result, resolvedReferanceNo));
   }
-  return res.status(200).json({
+  // A processing error (e.g. database unreachable) is not a delivered
+  // notification: answer 5xx so Paynet can retry it.
+  return res.status(result?.code === "ERROR" ? 500 : 200).json({
     ok: Boolean(result?.ok),
     code: result?.code || "ERROR",
     orderId: result?.orderId || null,

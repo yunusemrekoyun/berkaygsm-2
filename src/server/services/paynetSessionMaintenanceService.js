@@ -1,6 +1,6 @@
-import { expireDuePaynetSessions } from "./paynetSessionLifecycle.js";
 import {
   recheckStalePaynetSessions,
+  settleDuePendingPaynetSessions,
   retryPendingReviewNotifications,
 } from "./paynetPaymentProcessor.js";
 import { connectDB } from "../config/db.js";
@@ -29,8 +29,9 @@ async function runStep(name, work) {
 }
 
 export async function runPaynetMaintenanceTick({ now = new Date() } = {}) {
-  // 1) Süresi dolmuş pending oturumlar + stok iadesi (paynetSessionLifecycle).
-  await runStep("expire", () => expireDuePaynetSessions({ now, limit: CLEANUP_BATCH_SIZE }));
+  // 1) Süresi dolmuş pending oturumlar: önce Paynet'e sorulur (callback
+  //    kaybolmuş olabilir), ödeme yoksa oturum kapanır ve stok iade edilir.
+  await runStep("expire", () => settleDuePendingPaynetSessions({ now, limit: CLEANUP_BATCH_SIZE }));
   // 2) Başarılı bildirim gelmiş ama doğrulanamamış oturumları tekrar dene.
   await runStep("recheck", () => recheckStalePaynetSessions({ now, limit: CLEANUP_BATCH_SIZE }));
   // 3) Gönderilemeyen inceleme e-postalarını tekrar dene.

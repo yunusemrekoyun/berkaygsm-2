@@ -18,6 +18,7 @@ import User from "../models/User.js";
 import {
   PAYNET_CLAIMABLE_STATUSES,
   closeUnconfirmedPaynetSession,
+  expirePaynetSession,
   parkPaynetSessionForReview,
 } from "./paynetSessionLifecycle.js";
 import {
@@ -80,6 +81,8 @@ const REVIEW_MESSAGES = {
   REFERENCE_MISMATCH: "Paynet kaydının referansı bu ödeme oturumuyla eşleşmiyor.",
   ORPHAN_PAYMENT: "Bu referansla açılmış bir ödeme oturumu yok, ancak Paynet ödemeyi başarılı bildiriyor.",
   PAYNET_UNVERIFIABLE: "Başarılı ödeme bildirimi geldi ancak Paynet'ten 30 dakika boyunca doğrulanamadı.",
+  PAYNET_UNVERIFIABLE_EXPIRED:
+    "Ödeme oturumunun süresi doldu ancak Paynet'e 30 dakika boyunca ulaşılamadığı için ödenip ödenmediği doğrulanamadı.",
   FINALIZE_ERROR: "Ödeme doğrulandı ancak sipariş 30 dakika boyunca oluşturulamadı.",
 };
 
@@ -169,12 +172,12 @@ export async function notifyPaynetReviewIfNeeded(sessionId, { paidAmount = null,
   return result;
 }
 
-async function park(session, code, { paidAmount = null, phase = "verify", now = new Date() } = {}) {
+async function park(session, code, { paidAmount = null, phase = "verify", now = new Date(), message = "" } = {}) {
   if (paidAmount != null) await ensureVerificationObject(session._id);
   const parked = await parkPaynetSessionForReview(session._id, {
     code,
     phase,
-    message: REVIEW_MESSAGES[code] || "",
+    message: message || REVIEW_MESSAGES[code] || "",
     set: paidAmount != null ? { "verification.paidAmount": paidAmount } : {},
     now,
   });
@@ -475,6 +478,113 @@ export async function recheckStalePaynetSessions({ now = new Date(), limit = 10 
       logger.error(
         { referanceNo: session.referanceNo, err: error?.message || String(error) },
         "paynet: stale session recheck failed"
+      );
+    }
+  }
+  return stats;
+}
+
+// ─── expiry of pending sessions ──────────────────────────────────────────────
+
+// Transport failures (timeout, network, unreadable answer): Paynet may well
+// hold a payment we cannot see right now.
+function isTransientUnavailable(verification) {
+  if (verification.outcome !== VERIFICATION_OUTCOMES.UNAVAILABLE) return false;
+  // A provider that answered but returned no usable row for a session that
+  // never got a success signal: no payment exists (same as no transaction).
+  return verification.errorCode !== "PAYNET_CHECK_REJECTED";
+}
+
+/**
+ * Closes pending sessions whose TTL ran out, but asks Paynet first: the
+ * server callback may have failed or never arrived although the customer
+ * paid. Only a session Paynet does not show as paid is expired and its stock
+ * released.
+ *   - paid (verified or mismatching row): processed as a success signal, so
+ *     the order is created or the session parked for review;
+ *   - Paynet unreachable: left pending and retried; 30 minutes after the TTL
+ *     the session is parked (PAYNET_UNVERIFIABLE) so the owner is told.
+ *
+ * @param {object} [options]
+ * @param {Date} [options.now]
+ * @param {number} [options.limit]
+ * @param {object} [options.filter] - extra selection (e.g. { fingerprintKey })
+ * @param {boolean} [options.throttle=true] - skip sessions checked within RECHECK_INTERVAL_MS
+ */
+export async function settleDuePendingPaynetSessions({ now = new Date(), limit = 25, filter = {}, throttle = true } = {}) {
+  const stats = { scanned: 0, expired: 0, released: 0, finalized: 0, parked: 0, waiting: 0, failed: 0 };
+  const query = { ...filter, status: "pending", order: null, expiresAt: { $lte: now } };
+  if (throttle) {
+    query.$or = [
+      { "verification.lastAttemptAt": null },
+      { "verification.lastAttemptAt": { $lte: new Date(now.getTime() - RECHECK_INTERVAL_MS) } },
+    ];
+  }
+  const due = await PaynetSession.find(query)
+    .sort({ expiresAt: 1, createdAt: 1 })
+    .limit(Math.max(1, Number(limit) || 25))
+    .lean();
+  stats.scanned = due.length;
+
+  for (const session of due) {
+    try {
+      const verification = await verifyPaynetPayment({
+        referanceNo: session.referanceNo,
+        xactId: session.providerXactId || "",
+      });
+
+      if (
+        verification.outcome === VERIFICATION_OUTCOMES.VERIFIED ||
+        verification.outcome === VERIFICATION_OUTCOMES.MISMATCH
+      ) {
+        logger.error(
+          { referanceNo: session.referanceNo, outcome: verification.outcome },
+          "paynet: expiring session shows a payment at Paynet; processing it"
+        );
+        const recorded = await recordSuccessSignal(session, {
+          rawData: null,
+          xactId: verification.txnId || "",
+          now,
+        });
+        if (!recorded) continue;
+        const result = await verifyAndFinalizePaynetSession(recorded, { now });
+        if (result.ok) stats.finalized += 1;
+        else if (result.code === RESULT_CODES.MANUAL_REVIEW) stats.parked += 1;
+        // Otherwise it is callback_received now and recheckStalePaynetSessions
+        // keeps retrying (and parks it after 30 minutes).
+        else stats.waiting += 1;
+        continue;
+      }
+
+      await recordVerification(session._id, verification, now);
+
+      if (isTransientUnavailable(verification)) {
+        const overdue = new Date(session.expiresAt).getTime() <= now.getTime() - UNVERIFIED_GIVE_UP_MS;
+        if (!overdue) {
+          logger.warn(
+            { referanceNo: session.referanceNo, err: verification.error, errorCode: verification.errorCode },
+            "paynet: expiring session could not be checked; will retry"
+          );
+          stats.waiting += 1;
+          continue;
+        }
+        const parked = await park(session, "PAYNET_UNVERIFIABLE", {
+          phase: "maintenance",
+          now,
+          message: REVIEW_MESSAGES.PAYNET_UNVERIFIABLE_EXPIRED,
+        });
+        if (parked.code === RESULT_CODES.MANUAL_REVIEW) stats.parked += 1;
+        continue;
+      }
+
+      const outcome = await expirePaynetSession(session._id, { now });
+      if (outcome.expired) stats.expired += 1;
+      if (outcome.released) stats.released += 1;
+    } catch (error) {
+      stats.failed += 1;
+      logger.error(
+        { referanceNo: session.referanceNo, err: error?.message || String(error) },
+        "paynet: failed to settle expiring session"
       );
     }
   }

@@ -1,13 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const calls = [];
-vi.mock("./paynetSessionLifecycle.js", () => ({
-  expireDuePaynetSessions: vi.fn(async () => {
+vi.mock("./paynetPaymentProcessor.js", () => ({
+  settleDuePendingPaynetSessions: vi.fn(async () => {
     calls.push("expire");
     throw new Error("db hiccup");
   }),
-}));
-vi.mock("./paynetPaymentProcessor.js", () => ({
   recheckStalePaynetSessions: vi.fn(async () => calls.push("recheck")),
   retryPendingReviewNotifications: vi.fn(async () => calls.push("notify")),
 }));

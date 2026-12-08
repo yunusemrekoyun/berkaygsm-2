@@ -11,6 +11,29 @@ response headers and the complete body. No TLS version override is applied.
 | `PAYNET_TIMEOUT` | 504 | The application deadline expired. |
 | `PAYNET_NETWORK_ERROR` | 502 | Fetch or response-body reading failed. |
 | `PAYNET_INVALID_RESPONSE` | 502 | The response was not valid JSON. |
+| `PAYNET_REJECTED` | 502 | Mailorder create answered with a non-OK HTTP status. |
+| `PAYNET_NO_PAYMENT_URL` | 502 | Mailorder create returned no payment URL. |
+
+For the last two the log line (`paynet: mailorder create rejected` /
+`... returned no payment URL`) holds the HTTP status, response keys, the
+provider code and at most 120 characters of the provider message.
+
+## Session expiry
+
+A pending session whose TTL ran out is not closed blindly: the maintenance
+tick first runs a transaction check by reference, because the server callback
+may have failed or never arrived.
+
+- Paynet shows the payment: it is processed like a success callback (order
+  created, or parked for review on an amount or reference mismatch).
+- No transaction (or the provider answers without a usable row): the session
+  expires and its stock is released.
+- Paynet unreachable (timeout, network, invalid answer): the session stays
+  pending and keeps its stock; it is checked again every minute and parked as
+  `PAYNET_UNVERIFIABLE` 30 minutes after the TTL, which alerts the owner.
+
+The server callback answers HTTP 500 when processing fails (for example the
+database is unreachable), so Paynet can deliver it again.
 
 The service logs `paynet: API request failed` with `referanceNo`, `xactId`,
 endpoint, phase, elapsed time, HTTP status when available, `errorCode` and

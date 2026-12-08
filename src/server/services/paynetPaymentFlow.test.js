@@ -100,6 +100,7 @@ const { validateBody } = await import("../middleware/validate.js");
 const { paynetInitializeSchema } = await import("../validation/schemas.js");
 const {
   recheckStalePaynetSessions,
+  settleDuePendingPaynetSessions,
   convertReviewSessionToOrder,
   retryPendingReviewNotifications,
 } = await import("./paynetPaymentProcessor.js");
@@ -417,7 +418,11 @@ describe("initialize", () => {
 
     expect((await initialize()).statusCode).toBe(200);
     expect(stockQty()).toBe(0);
-    // Expired, but the maintenance tick has not closed it yet.
+    // Expired, but the maintenance tick has not closed it yet. Paynet has no
+    // payment for it.
+    checkPaynetTransaction.mockRejectedValue(
+      Object.assign(new Error("Paynet transaction check boş sonuç döndü"), { code: "PAYNET_NO_TRANSACTION" })
+    );
     const old = latestSession();
     PaynetSession.store.get(String(old._id)).expiresAt = new Date(Date.now() - 1000);
 
@@ -1037,5 +1042,114 @@ describe("orphan details", () => {
     expect(orphan.pricing.total).toBe(250);
     expect(orphan.verification.paidAmount).toBe(250);
     expect(sendPaymentReviewAdminEmail.mock.calls[0][0].paidAmount).toBe(250);
+  });
+});
+
+describe("expiry asks Paynet first", () => {
+  async function expiredSession() {
+    await initialize();
+    const session = latestSession();
+    const later = new Date(new Date(session.expiresAt).getTime() + 1000);
+    return { ...session, later };
+  }
+
+  it("creates the order when Paynet shows a payment whose callback never arrived", async () => {
+    const { referanceNo, later } = await expiredSession();
+    paynetSays(paidRow(referanceNo));
+
+    const stats = await settleDuePendingPaynetSessions({ now: later });
+
+    expect(stats).toMatchObject({ finalized: 1, expired: 0 });
+    expect(Order.all()).toHaveLength(1);
+    expect(latestSession().status).toBe("success");
+    expect(latestSession().stockReservation.state).toBe("committed");
+    expect(stockQty()).toBe(4);
+  });
+
+  it("parks a paid session whose amount is short instead of expiring it", async () => {
+    const { referanceNo, later } = await expiredSession();
+    paynetSays(paidRow(referanceNo, { amount: 50 }));
+
+    const stats = await settleDuePendingPaynetSessions({ now: later });
+
+    expect(stats.parked).toBe(1);
+    expect(latestSession().status).toBe("manual_review");
+    expect(latestSession().lastError.code).toBe("AMOUNT_MISMATCH");
+    expect(stockQty()).toBe(4);
+  });
+
+  it("expires and releases stock when Paynet has no payment", async () => {
+    const { later } = await expiredSession();
+    checkPaynetTransaction.mockRejectedValue(
+      Object.assign(new Error("Paynet transaction check boş sonuç döndü"), { code: "PAYNET_NO_TRANSACTION" })
+    );
+
+    const stats = await settleDuePendingPaynetSessions({ now: later });
+
+    expect(stats).toMatchObject({ expired: 1, released: 1 });
+    expect(latestSession().status).toBe("expired");
+    expect(stockQty()).toBe(5);
+    expect(Order.all()).toHaveLength(0);
+  });
+
+  it("treats a provider answer without a usable row as no payment", async () => {
+    const { later } = await expiredSession();
+    checkPaynetTransaction.mockRejectedValue(
+      Object.assign(new Error("Not found"), { code: "PAYNET_CHECK_REJECTED" })
+    );
+
+    await settleDuePendingPaynetSessions({ now: later });
+
+    expect(latestSession().status).toBe("expired");
+    expect(stockQty()).toBe(5);
+  });
+
+  it("keeps the stock while Paynet is unreachable and parks the session after 30 minutes", async () => {
+    const { _id, later } = await expiredSession();
+    checkPaynetTransaction.mockRejectedValue(Object.assign(new Error("timeout"), { code: "PAYNET_TIMEOUT" }));
+
+    const first = await settleDuePendingPaynetSessions({ now: later });
+    expect(first.waiting).toBe(1);
+    expect(latestSession().status).toBe("pending");
+    expect(stockQty()).toBe(4);
+
+    // Checked a moment ago: not asked again yet.
+    const soon = new Date(later.getTime() + 10 * 1000);
+    expect((await settleDuePendingPaynetSessions({ now: soon })).scanned).toBe(0);
+
+    const overdue = new Date(later.getTime() + 31 * 60 * 1000);
+    const stats = await settleDuePendingPaynetSessions({ now: overdue });
+    expect(stats.parked).toBe(1);
+    expect(PaynetSession.get(_id)).toMatchObject({ status: "manual_review" });
+    expect(PaynetSession.get(_id).lastError.code).toBe("PAYNET_UNVERIFIABLE");
+    expect(stockQty()).toBe(4);
+    await vi.waitFor(() => expect(sendPaymentReviewAdminEmail).toHaveBeenCalledTimes(1));
+  });
+
+  it("refuses a new payment for a cart whose expired session was paid", async () => {
+    const { referanceNo } = await expiredSession();
+    const old = latestSession();
+    PaynetSession.store.get(String(old._id)).expiresAt = new Date(Date.now() - 1000);
+    paynetSays(paidRow(referanceNo));
+
+    const again = await initialize();
+
+    expect(again.statusCode).toBe(409);
+    expect(Order.all()).toHaveLength(1);
+  });
+});
+
+describe("callback processing errors", () => {
+  it("answers 500 so Paynet retries when processing fails", async () => {
+    await initialize();
+    const { referanceNo } = latestSession();
+    paynetSays(paidRow(referanceNo));
+    const spy = vi.spyOn(PaynetSession, "findOneAndUpdate").mockRejectedValueOnce(new Error("primary stepped down"));
+
+    const res = await callback(referanceNo);
+
+    expect(res.statusCode).toBe(500);
+    spy.mockRestore();
+    expect(latestSession().status).toBe("pending");
   });
 });
