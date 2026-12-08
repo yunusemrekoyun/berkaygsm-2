@@ -20,7 +20,11 @@ export async function resolveCategory(category) {
   if (!category) return null;
   const filter = isId(category) ? { _id: category } : { slug: category };
   const doc = await Category.findOne(filter);
-  if (!doc) throw new Error("Category not found");
+  if (!doc) {
+    const err = new Error("Kategori bulunamadı");
+    err.status = 404;
+    throw err;
+  }
   return doc;
 }
 
