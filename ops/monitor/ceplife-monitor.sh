@@ -18,6 +18,7 @@ source "${script_dir}/lib.sh"
 [[ "${EUID}" -eq 0 ]] || { echo "run as root" >&2; exit 1; }
 
 DEPLOY_STATE_DIR="/srv/ceplife/deploy/state"
+BOOT_ID_FILE="/proc/sys/kernel/random/boot_id"
 BACKUP_LAST_SUCCESS="/srv/backups/ceplife/state/last-success"
 BACKUP_INSTALLED_MARK="/opt/ceplife-ops/backup/ceplife-backup.sh"
 REPEAT_SECONDS=$((6 * 3600))
@@ -120,11 +121,15 @@ check_container() {
   fi
   ok container "${name} çalışıyor."
 
-  local prev_id="" prev_restarts="" prev_started=""
-  [[ -f "$base" ]] && read -r prev_id prev_restarts prev_started <"$base"
-  printf '%s %s %s\n' "$id" "$restarts" "$started" >"$base"
+  local prev_id="" prev_restarts="" prev_started="" prev_boot="" boot
+  boot="$(cat "$BOOT_ID_FILE" 2>/dev/null || true)"
+  [[ -f "$base" ]] && read -r prev_id prev_restarts prev_started prev_boot <"$base"
+  printf '%s %s %s %s\n' "$id" "$restarts" "$started" "$boot" >"$base"
   # Different container id = a deploy or rollback, not a crash.
-  if [[ -n "$prev_id" && "$prev_id" == "$id" ]] &&
+  # Different boot id = the host rebooted (planned or by the provider).
+  if [[ -n "$prev_id" && "$prev_id" == "$id" && -n "$prev_boot" && "$prev_boot" != "$boot" ]]; then
+    log "host rebooted; container restart ignored"
+  elif [[ -n "$prev_id" && "$prev_id" == "$id" ]] &&
     [[ "$prev_restarts" != "$restarts" || "$prev_started" != "$started" ]]; then
     event container-restart 3600 "Uygulama yeniden başladı" \
       "${name} son kontrolden bu yana yeniden başladı (yeniden başlama sayısı: ${restarts}, başlama: ${started}).
