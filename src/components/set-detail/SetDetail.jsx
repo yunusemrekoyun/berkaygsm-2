@@ -4,7 +4,7 @@ import SetInfo from "./SetInfo";
 import SetIncludes from "./SetIncludes";
 import SetSummary from "./SetSummary";
 import { Heart } from "lucide-react";
-import { hasAuthSession } from "../../api/client";
+import { ensureSessionRestored, hasAuthSession } from "../../api/client";
 import { userDetailsApi } from "../../api/userDetails";
 import { useNavigate } from "react-router-dom";
 import ReviewSectionCard from "../reviews/ReviewSectionCard.jsx";
@@ -77,7 +77,7 @@ export default function SetDetail({ setDoc }) {
     let mounted = true;
     (async () => {
       if (!setDoc?.id) return;
-      if (!hasAuthSession()) {
+      if (!(await ensureSessionRestored())) {
         if (mounted) setIsFav(false);
         return;
       }

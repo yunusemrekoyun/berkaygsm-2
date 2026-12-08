@@ -378,7 +378,9 @@ export const login = async (req, res) => {
 /** POST /api/auth/refresh */
 export const refresh = async (req, res) => {
   const token = req.cookies?.refreshToken;
-  if (!token) return res.status(401).json({ message: "Refresh token yok" });
+  // A visitor who never logged in has no cookie. That is not an error, so
+  // answer 200 without a token instead of a 401 the browser logs as a failure.
+  if (!token) return res.json({ accessToken: null });
 
   try {
     const payload = jwt.verify(token, getRefreshTokenSecret());

@@ -327,6 +327,19 @@ export async function refreshAccessToken() {
   return (await refreshSession()) === REFRESH_OK;
 }
 
+/**
+ * Waits until a signed-in visitor has an access token again (after a full page
+ * load only the cached user survives). Resolves false for guests without
+ * refreshing, so callers can skip auth-only requests instead of hitting a 401.
+ */
+export async function ensureSessionRestored() {
+  if (getAccessToken()) return true;
+  if (!getUser()) return false;
+  const outcome = await refreshSession();
+  if (outcome === REFRESH_UNAUTHORIZED) handleAuthLost();
+  return outcome === REFRESH_OK;
+}
+
 export async function http(
   path,
   {

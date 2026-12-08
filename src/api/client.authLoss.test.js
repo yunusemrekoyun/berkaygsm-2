@@ -4,10 +4,13 @@ import {
   REFRESH_OK,
   REFRESH_UNAUTHORIZED,
   REFRESH_UNAVAILABLE,
+  ensureSessionRestored,
   getAccessToken,
+  getUser,
   http,
   refreshSession,
   setAccessToken,
+  setUser,
 } from "./client.js";
 
 const json = (status, body) =>
@@ -122,5 +125,51 @@ describe("http auth handling", () => {
     );
     expect(await http("/admin-notifications", { auth: true })).toEqual({ items: [] });
     expect(getAccessToken()).toBe("fresh");
+  });
+});
+
+describe("ensureSessionRestored", () => {
+  afterEach(() => setUser(null));
+
+  it("uses the token in memory without a request", async () => {
+    const fetchMock = routeFetch({});
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await ensureSessionRestored()).toBe(true);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("does not refresh for a guest", async () => {
+    setAccessToken(null);
+    const fetchMock = routeFetch({});
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await ensureSessionRestored()).toBe(false);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("restores the token of a cached user before auth requests", async () => {
+    setAccessToken(null);
+    setUser({ id: "u1" });
+    vi.stubGlobal(
+      "fetch",
+      routeFetch({ "/auth/refresh": () => json(200, { accessToken: "fresh" }) })
+    );
+    expect(await ensureSessionRestored()).toBe(true);
+    expect(getAccessToken()).toBe("fresh");
+  });
+
+  it("drops the cached user when the session is gone", async () => {
+    setAccessToken(null);
+    setUser({ id: "u1" });
+    vi.stubGlobal("fetch", routeFetch({ "/auth/refresh": () => json(401, {}) }));
+    expect(await ensureSessionRestored()).toBe(false);
+    expect(getUser()).toBeNull();
+  });
+
+  it("treats a refresh without a token as no session", async () => {
+    vi.stubGlobal(
+      "fetch",
+      routeFetch({ "/auth/refresh": () => json(200, { accessToken: null }) })
+    );
+    expect(await refreshSession()).toBe(REFRESH_UNAUTHORIZED);
   });
 });
