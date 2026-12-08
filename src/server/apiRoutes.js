@@ -250,6 +250,7 @@ import {
 import {
   generalLimiter,
   strictLimiter,
+  orderTrackLimiter,
   refreshLimiter,
   mediaUploadLimiter,
   mediaSignatureLimiter,
@@ -498,7 +499,7 @@ export const routes = [
     [requireAuth, createOrder]
   ),
   route("GET", ["orders", "mine"], [requireAuth, myOrders]),
-  route("GET", ["orders", "track", ":idOrNumber"], [strictLimiter, trackOrder]),
+  route("GET", ["orders", "track", ":idOrNumber"], [orderTrackLimiter, trackOrder]),
   route("GET", ["orders", "admin"], [requireAuth, requireRole("admin"), listAdminOrders]),
   route("GET", ["orders", "admin", "export"], [requireAuth, requireRole("admin"), exportAdminOrders]),
   route("GET", ["orders", "admin", ":id"], [requireAuth, requireRole("admin"), adminGetOrder]),

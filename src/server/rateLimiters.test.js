@@ -48,6 +48,21 @@ describe("rateLimit", () => {
     expect(other.next).toHaveBeenCalled();
   });
 
+  it("with a routeKey, counts every path of the route in one bucket per client", async () => {
+    const limiter = rateLimit({ windowMs: 60_000, max: 2, routeKey: "orders/track-test" });
+    const run = async (ip, number) => {
+      const res = makeRes();
+      const next = vi.fn();
+      await limiter({ ip, method: "GET", url: `http://x/api/orders/track/${number}` }, res, next);
+      return { res, next };
+    };
+    await run("3.3.3.3", "AYY-1");
+    await run("3.3.3.3", "AYY-2");
+    const blocked = await run("3.3.3.3", "AYY-3");
+    expect(blocked.res.statusCode).toBe(429);
+    expect((await run("4.4.4.4", "AYY-4")).next).toHaveBeenCalled();
+  });
+
   it("uses a shared fallback bucket with a multiplied limit when the ip is unresolved", async () => {
     const limiter = rateLimit({ windowMs: 60_000, max: 1 });
     const allowed = UNRESOLVED_IP_MAX_MULTIPLIER;

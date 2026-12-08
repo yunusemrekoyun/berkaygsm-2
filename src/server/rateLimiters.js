@@ -105,14 +105,22 @@ export function rateLimit({
   persistent = false,
   persistentMethods = [],
   keyPrefix = "",
+  // A fixed name used in place of the request path, so a route with an id in
+  // its path (e.g. /orders/track/:number) shares one bucket per client
+  // instead of giving every guessed id a fresh budget.
+  routeKey = "",
 }) {
   return async (req, res, next) => {
     const ipResolved = Boolean(req.ip);
     if (!ipResolved) warnUnresolvedIp(req);
     const effectiveMax = ipResolved ? max : max * UNRESOLVED_IP_MAX_MULTIPLIER;
     const now = Date.now();
-    const baseKey = keyPrefix ? `${keyPrefix}:${resolveKey(req)}` : resolveKey(req);
     const method = String(req.method || "GET").toUpperCase();
+    const baseKey = routeKey
+      ? `${keyPrefix || "route"}:${method}:${ipBucket(req.ip) || "unresolved"}:${routeKey}`
+      : keyPrefix
+        ? `${keyPrefix}:${resolveKey(req)}`
+        : resolveKey(req);
     const usePersistent =
       persistent === true ||
       (Array.isArray(persistentMethods) && persistentMethods.includes(method));
@@ -167,6 +175,16 @@ export const strictLimiter = rateLimit({
   max: strictMax,
   message: { message: "Çok fazla istek. Lütfen daha sonra tekrar deneyin." },
   persistent: true,
+});
+
+// Public order tracking: one budget per client across all order numbers, so
+// order numbers cannot be guessed for a known e-mail.
+export const orderTrackLimiter = rateLimit({
+  windowMs: strictWindow,
+  max: strictMax,
+  message: { message: "Çok fazla istek. Lütfen daha sonra tekrar deneyin." },
+  persistent: true,
+  routeKey: "orders/track",
 });
 
 export const refreshLimiter = rateLimit({
