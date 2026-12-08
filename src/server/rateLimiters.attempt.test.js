@@ -24,6 +24,15 @@ describe("accountPasswordGuard", () => {
     expect(await accountPasswordGuard.isBlocked("owner@example.com", "203.0.113.5")).toBe(false);
   });
 
+  it("counts every address of one IPv6 /64 as the same client", async () => {
+    for (let i = 1; i <= 10; i += 1) {
+      await accountPasswordGuard.hit("v6owner@example.com", `2001:db8:1:2::${i.toString(16)}`);
+    }
+    expect(await accountPasswordGuard.isBlocked("v6owner@example.com", "2001:db8:1:2::ff")).toBe(true);
+    // The account-wide counter is far from its limit, so the owner can still log in.
+    expect(await accountPasswordGuard.isBlocked("v6owner@example.com", "2001:db8:9:9::1")).toBe(false);
+  });
+
   it("still blocks an account guessed from many IPs", async () => {
     for (let i = 0; i < 101; i += 1) await accountPasswordGuard.hit("spread@example.com", `10.0.${i}.1`);
     expect(await accountPasswordGuard.isBlocked("spread@example.com", "203.0.113.5")).toBe(true);

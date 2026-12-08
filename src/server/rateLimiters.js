@@ -338,7 +338,8 @@ export const accountPasswordGlobalLimiter = createAttemptLimiter({
 function accountIpKey(account, ip) {
   const value = String(account || "").trim();
   if (!value) return "";
-  return `${value}|${String(ip || "").trim() || "unresolved"}`;
+  // One IPv6 host can use its whole /64; count it as one client.
+  return `${value}|${ipBucket(ip) || "unresolved"}`;
 }
 
 /** Failed password checks for an account, counted per (account, IP) and per account. */
