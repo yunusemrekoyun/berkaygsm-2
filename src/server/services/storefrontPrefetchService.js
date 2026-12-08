@@ -4,6 +4,7 @@ import Hero from "../models/Hero.js";
 import Category from "../models/Category.js";
 import Product from "../models/Product.js";
 import SetModel from "../models/Set.js";
+import { filterSellableSets } from "./products/setAvailability.js";
 import Campaign from "../models/Campaign.js";
 import Review from "../models/Review.js";
 import "../models/User.js";
@@ -81,7 +82,7 @@ const getCachedHomePageData = unstable_cache(
       heroes,
       categoryTree,
       products,
-      sets,
+      allSets,
       campaigns,
       reviews,
       discounts,
@@ -120,6 +121,8 @@ const getCachedHomePageData = unstable_cache(
 
     await hydrateProductsWithInventory(products);
 
+    // Sets with a deactivated component cannot be bought; hide them.
+    const sets = filterSellableSets(allSets);
     const setProducts = [];
     sets.forEach((setDoc) => {
       (setDoc.products || []).forEach((entry) => {
@@ -513,7 +516,11 @@ const getCachedSitemapData = unstable_cache(
       Product.find({ isActive: true, listedInCatalog: true })
         .select("slug updatedAt category")
         .lean(),
-      SetModel.find({ show: true }).select("slug updatedAt").lean(),
+      SetModel.find({ show: true })
+        .select("slug updatedAt products.product")
+        .populate({ path: "products.product", select: "isActive" })
+        .lean()
+        .then(filterSellableSets),
       Category.find().select("slug updatedAt ancestors").lean(),
     ]);
     const pick = (docs) =>

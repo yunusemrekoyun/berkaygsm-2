@@ -1,3 +1,4 @@
+import { filterSellableSets, hasInactiveComponent } from "../services/products/setAvailability.js";
 import { rejectFailedOptionalAuth } from "../middleware/auth.js";
 import Set from "../models/Set.js";
 import Product from "../models/Product.js";
@@ -260,6 +261,12 @@ export async function createSet(req, res) {
       { path: "category", select: "name slug" },
       { path: "products.product" },
     ]);
+    // A set with a deactivated component cannot be bought (checkout rejects
+    // it), so only admins see it.
+    if (hasInactiveComponent(set) && req.user?.role !== "admin") {
+      if (rejectFailedOptionalAuth(req, res, true)) return;
+      return res.status(404).json({ message: "Set bulunamadı" });
+    }
     const componentProducts = doc.products
       .map((entry) => entry?.product)
       .filter(Boolean);
@@ -299,7 +306,7 @@ export async function listSets(req, res) {
       .populate({ path: "category", select: "name slug" })
       .populate({
         path: "products.product",
-        select: "name slug category translations",
+        select: "name slug category translations isActive",
         populate: {
           path: "category",
           select: "name slug translations",
@@ -307,8 +314,12 @@ export async function listSets(req, res) {
       })
       .lean();
 
+    // The storefront hides sets that cannot be bought (deactivated
+    // component); the admin list keeps them and flags them instead.
+    const visibleSets = includeHidden ? sets : filterSellableSets(sets);
+
     const products = [];
-    sets.forEach((set) => {
+    visibleSets.forEach((set) => {
       (set.products || []).forEach((entry) => {
         if (entry?.product) products.push(entry.product);
       });
@@ -317,14 +328,17 @@ export async function listSets(req, res) {
     if (!isCardView) {
       await hydrateProductsWithInventory(products);
     }
-    const setDiscountMap = await buildSetDiscountMap(sets);
+    const setDiscountMap = await buildSetDiscountMap(visibleSets);
     res.json({
-      sets: sets.map((set) =>
-        presentSet(set, lang, {
+      sets: visibleSets.map((set) => {
+        const presented = presentSet(set, lang, {
           includeTranslations: !isCardView,
           discount: setDiscountMap.get(resolveSetId(set)) || null,
-        })
-      ),
+        });
+        return includeHidden
+          ? { ...presented, hasInactiveComponent: hasInactiveComponent(set) }
+          : presented;
+      }),
     });
   } catch (err) {
     res.status(500).json({ message: err.message || "List failed" });
@@ -347,6 +361,12 @@ export async function getSet(req, res) {
       { path: "category", select: "name slug" },
       { path: "products.product" },
     ]);
+    // A set with a deactivated component cannot be bought (checkout rejects
+    // it), so only admins see it.
+    if (hasInactiveComponent(set) && req.user?.role !== "admin") {
+      if (rejectFailedOptionalAuth(req, res, true)) return;
+      return res.status(404).json({ message: "Set bulunamadı" });
+    }
     const componentProducts = set.products
       .map((entry) => entry?.product)
       .filter(Boolean);
@@ -485,6 +505,12 @@ export async function updateSet(req, res) {
       { path: "category", select: "name slug" },
       { path: "products.product" },
     ]);
+    // A set with a deactivated component cannot be bought (checkout rejects
+    // it), so only admins see it.
+    if (hasInactiveComponent(set) && req.user?.role !== "admin") {
+      if (rejectFailedOptionalAuth(req, res, true)) return;
+      return res.status(404).json({ message: "Set bulunamadı" });
+    }
     const componentProducts = set.products
       .map((entry) => entry?.product)
       .filter(Boolean);
