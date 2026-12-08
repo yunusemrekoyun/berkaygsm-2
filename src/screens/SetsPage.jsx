@@ -1,5 +1,6 @@
 "use client";
 
+import { PLACEHOLDER_IMAGE } from "../utils/imageSrc.js";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import BreadCrumb from "../components/shop/BreadCrumb";
@@ -254,7 +255,7 @@ function mapSetsToCards(
   { includesMoreLabel = "+{count}", untitledLabel = "İsimsiz Set" } = {}
 ) {
   return (sets || []).map((s) => {
-    const image = s?.images?.[0]?.url || "/set-placeholder.jpg";
+    const image = s?.images?.[0]?.url || PLACEHOLDER_IMAGE;
     const title = s?.name || untitledLabel || "İsimsiz Set";
     const desc = s?.description || "";
 

@@ -1,7 +1,8 @@
+import { PLACEHOLDER_IMAGE } from "../../utils/imageSrc.js";
 import { Link } from "react-router-dom";
 import AppImage from "../ui/AppImage.jsx";
 
-const placeholderImage = "/cat-1.jpg";
+const placeholderImage = PLACEHOLDER_IMAGE;
 
 export default function CategoryItem({ title, image, to = "#" }) {
   const safeSrc = image?.url || image || placeholderImage;

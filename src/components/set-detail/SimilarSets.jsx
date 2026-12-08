@@ -1,3 +1,4 @@
+import { PLACEHOLDER_IMAGE } from "../../utils/imageSrc.js";
 import { Link } from "react-router-dom";
 import DiscountBadge from "../ui/DiscountBadge.jsx";
 import { useStaticTranslation } from "../../i18n/staticContent.js";
@@ -35,7 +36,7 @@ export default function SimilarSets({ items = [] }) {
             <Link to={`/set/${it.slug || it.id}`}>
               <div className="relative">
                 <AppImage
-                  src={it.image || "/set-placeholder.jpg"}
+                  src={it.image || PLACEHOLDER_IMAGE}
                   alt={it.title}
                   width={900}
                   height={600}

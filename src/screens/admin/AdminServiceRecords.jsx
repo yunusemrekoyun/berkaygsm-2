@@ -99,6 +99,7 @@ export default function AdminServiceRecords() {
 
         const data = await serviceRecordsApi.list(params);
         setRecords(data.records || []);
+        setBanner((prev) => (prev?.variant === "danger" ? null : prev));
         setPagination((prev) => ({
           ...prev,
           ...(data.pagination || {}),

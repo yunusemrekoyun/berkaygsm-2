@@ -1,3 +1,4 @@
+import { PLACEHOLDER_IMAGE } from "../../utils/imageSrc.js";
 import { useState } from "react";
 import {
   useStaticTranslation,
@@ -7,7 +8,7 @@ import AppImage from "../ui/AppImage.jsx";
 
 export default function SetGallery({ images = [], title = "" }) {
   const [active, setActive] = useState(0);
-  const activeSrc = images[active]?.url || "/set-placeholder.jpg";
+  const activeSrc = images[active]?.url || PLACEHOLDER_IMAGE;
   const t = useStaticTranslation();
   const sliderCopy = (t("setDetail") || {}).slider || {};
   const goToLabel = sliderCopy.goTo || "{index}. görsele git";

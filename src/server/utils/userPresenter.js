@@ -1,3 +1,5 @@
+import { buildSearchCondition } from "./searchPattern.js";
+
 export function shapeUser(user) {
   if (!user) return null;
 
@@ -56,14 +58,14 @@ export function buildUserFilter({ search, role, includeDeleted, status }) {
   }
 
   // arama
-  if (search && typeof search === "string" && search.trim()) {
-    const escaped = search.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const regex = new RegExp(escaped, "i");
+  const searchCond =
+    typeof search === "string" ? buildSearchCondition(search) : null;
+  if (searchCond) {
     filter.$or = [
-      { firstName: regex },
-      { lastName: regex },
-      { email: regex },
-      { phone: regex },
+      { firstName: searchCond },
+      { lastName: searchCond },
+      { email: searchCond },
+      { phone: searchCond },
     ];
   }
 

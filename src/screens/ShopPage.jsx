@@ -1,5 +1,6 @@
 "use client";
 
+import { PLACEHOLDER_IMAGE } from "../utils/imageSrc.js";
 import {
   useCallback,
   useDeferredValue,
@@ -1375,7 +1376,7 @@ function mapSetsToCards(
   { includesMoreLabel = "+{count}", untitledLabel = "İsimsiz Set" } = {}
 ) {
   return (Array.isArray(sets) ? sets : []).map((set) => {
-    const image = set?.images?.[0]?.url || "/set-placeholder.jpg";
+    const image = set?.images?.[0]?.url || PLACEHOLDER_IMAGE;
     const title = set?.name || untitledLabel || "İsimsiz Set";
     const desc = set?.description || "";
     const productNames = (set?.products || [])

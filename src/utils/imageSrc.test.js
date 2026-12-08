@@ -1,5 +1,15 @@
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { resolveImageSrc } from "./imageSrc.js";
+import { PLACEHOLDER_IMAGE, resolveImageSrc } from "./imageSrc.js";
+
+describe("PLACEHOLDER_IMAGE", () => {
+  it("points to a file that exists in public/", () => {
+    expect(
+      existsSync(path.join(process.cwd(), "public", PLACEHOLDER_IMAGE))
+    ).toBe(true);
+  });
+});
 
 describe("resolveImageSrc", () => {
   afterEach(() => {

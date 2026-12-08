@@ -1,4 +1,5 @@
 // src/components/shop/ShopPageProductItem.jsx
+import { PLACEHOLDER_IMAGE } from "../../utils/imageSrc.js";
 import { Link } from "react-router-dom";
 import DiscountBadge from "../ui/DiscountBadge.jsx";
 import AppImage from "../ui/AppImage.jsx";
@@ -10,7 +11,7 @@ const currency = new Intl.NumberFormat("tr-TR", {
 });
 
 export default function ShopPageProductItem({ product }) {
-  const imageSrc = product?.images?.[0]?.url || "/shop-1.jpg";
+  const imageSrc = product?.images?.[0]?.url || PLACEHOLDER_IMAGE;
   const title = product?.name || "Adsız ürün";
   const slug = product?.slug || product?.id;
   const originalPrice = Number(product?.price ?? 0);

@@ -10,6 +10,7 @@ import {
 } from "../utils/cloudinaryUpload.js";
 import { resolveMediaFolder } from "../media/config.js";
 import { extractAssetList } from "../utils/uploadPayload.js";
+import { buildSearchCondition } from "../utils/searchPattern.js";
 
 const MIN_LIMIT = 5;
 const MAX_LIMIT = 100;
@@ -246,14 +247,14 @@ function buildFilters(query = {}) {
     filter.isDeleted = false;
   }
 
-  const search = String(q || "").trim();
-  if (search) {
+  const searchCond = buildSearchCondition(q);
+  if (searchCond) {
     filter.$or = [
-      { trackingNo: { $regex: search, $options: "i" } },
-      { customerFirstName: { $regex: search, $options: "i" } },
-      { customerLastName: { $regex: search, $options: "i" } },
-      { customerPhone: { $regex: search, $options: "i" } },
-      { operationDetails: { $regex: search, $options: "i" } },
+      { trackingNo: searchCond },
+      { customerFirstName: searchCond },
+      { customerLastName: searchCond },
+      { customerPhone: searchCond },
+      { operationDetails: searchCond },
     ];
   }
 

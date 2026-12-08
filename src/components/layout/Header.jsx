@@ -24,7 +24,7 @@ import { useCart } from "../../hooks/useCart";
 import { useStorefrontLang } from "../../context/LangContext.jsx";
 import { useStaticTranslation } from "../../i18n/staticContent.js";
 import { DEFAULT_LANG } from "../../constants/lang.js";
-import { resolveImageSrc } from "../../utils/imageSrc.js";
+import { PLACEHOLDER_IMAGE, resolveImageSrc } from "../../utils/imageSrc.js";
 import { categoryShopPath } from "../../lib/categoryUrl.js";
 
 const BRAND_NAME = "CepLife";
@@ -743,9 +743,9 @@ function buildMegaMenuData(node) {
     return null;
   };
 
-  const fallbackImage = resolveCategoryImage(node) || "/cat-1.jpg";
+  const fallbackImage = resolveCategoryImage(node) || PLACEHOLDER_IMAGE;
   const resolveWithFallback = (category, fallback = fallbackImage) =>
-    resolveCategoryImage(category) || fallback || "/cat-1.jpg";
+    resolveCategoryImage(category) || fallback || PLACEHOLDER_IMAGE;
 
   const viewAllChildren = children.map((child) => ({
     title: child.name,

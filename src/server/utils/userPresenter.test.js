@@ -23,4 +23,21 @@ describe("buildUserFilter", () => {
       isDeleted: true,
     });
   });
+
+  it("matches Turkish dotted/dotless i in either case and escapes input", () => {
+    const filter = buildUserFilter({ search: "iğdeli (" });
+    const cond = filter.$or[0].firstName;
+    const re = new RegExp(cond.$regex, cond.$options);
+    expect(re.test("Şükrü İğdeli (")).toBe(true);
+    expect(filter.$or.map((c) => Object.keys(c)[0])).toEqual([
+      "firstName",
+      "lastName",
+      "email",
+      "phone",
+    ]);
+  });
+
+  it("adds no search clause for blank input", () => {
+    expect(buildUserFilter({ search: "   " })).not.toHaveProperty("$or");
+  });
 });
