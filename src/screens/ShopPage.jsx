@@ -28,6 +28,7 @@ import {
   formatStaticText,
 } from "../i18n/staticContent.js";
 import { getColorInfo } from "../utils/colors.js";
+import { matchesSearchText } from "../utils/searchText.js";
 import { categoryParamValue } from "../lib/categoryUrl.js";
 
 const isObjectId = (v) => typeof v === "string" && /^[0-9a-fA-F]{24}$/.test(v);
@@ -350,11 +351,7 @@ export default function ShopPage({
         if (campaignContext?.items) {
           const items = campaignContext.items || [];
           const filtered = searchQuery
-            ? items.filter((item) =>
-                String(item?.name || "")
-                  .toLowerCase()
-                  .includes(searchQuery.toLowerCase())
-              )
+            ? items.filter((item) => matchesSearchText(item?.name, searchQuery))
             : items;
           if (!mounted) return;
           setProducts(filtered);
@@ -510,6 +507,12 @@ export default function ShopPage({
         }
       }
 
+      // COLOR / SIZE
+      if (mounted) {
+        setSelectedColor(searchParams.get("color") || "");
+        setSelectedSize(searchParams.get("size") || "");
+      }
+
       // PRICE. Skipped while a debounced price write is pending: the URL
       // still holds the previous price, and the timer brings it up to date.
       const priceParam = searchParams.get("price");
@@ -566,7 +569,6 @@ export default function ShopPage({
 
   // Client-side filtreleme (ID uyumlu hale getirildi)
   const filteredProducts = useMemo(() => {
-    const normalizedQuery = searchQuery.toLowerCase();
     return (products || []).filter((product) => {
       if (!product) return false;
 
@@ -574,15 +576,12 @@ export default function ShopPage({
       const price = Number(product.finalPrice ?? product.price) || 0;
       if (selectedPrice && price > selectedPrice) return false;
 
-      if (normalizedQuery) {
-        const name = String(product.name || "").toLowerCase();
-        const slug = String(product.slug || "").toLowerCase();
-        if (
-          !name.includes(normalizedQuery) &&
-          !slug.includes(normalizedQuery)
-        ) {
-          return false;
-        }
+      if (
+        searchQuery &&
+        !matchesSearchText(product.name, searchQuery) &&
+        !matchesSearchText(product.slug, searchQuery)
+      ) {
+        return false;
       }
 
       // category (product.category id’sini normalize et)
@@ -765,8 +764,8 @@ export default function ShopPage({
       return;
     }
     handleCategoryChange(draftFilters.category || "all");
-    setSelectedColor(draftFilters.color || "");
-    setSelectedSize(draftFilters.size || "");
+    handleColorChange(draftFilters.color || "");
+    handleSizeChange(draftFilters.size || "");
     handlePriceChange(
       draftFilters.price === undefined ? priceRange.max : draftFilters.price
     );
@@ -805,6 +804,22 @@ export default function ShopPage({
     });
   };
 
+  const handleColorChange = (value) => {
+    setSelectedColor(value || "");
+    replaceFilterParams((params) => {
+      if (value) params.set("color", value);
+      else params.delete("color");
+    });
+  };
+
+  const handleSizeChange = (value) => {
+    setSelectedSize(value || "");
+    replaceFilterParams((params) => {
+      if (value) params.set("size", value);
+      else params.delete("size");
+    });
+  };
+
   const handlePriceChange = (value) => {
     setSelectedPrice(value);
     if (priceUrlTimerRef.current) clearTimeout(priceUrlTimerRef.current);
@@ -828,6 +843,8 @@ export default function ShopPage({
     }
     replaceFilterParams((params) => {
       params.delete("category");
+      params.delete("color");
+      params.delete("size");
       params.delete("price");
     });
   };
@@ -885,14 +902,14 @@ export default function ShopPage({
     activeFilterBadges.push({
       key: "color",
       label: selectedColorLabel || selectedColor,
-      onClear: () => setSelectedColor(""),
+      onClear: () => handleColorChange(""),
     });
   }
   if (selectedSize) {
     activeFilterBadges.push({
       key: "size",
       label: selectedSize,
-      onClear: () => setSelectedSize(""),
+      onClear: () => handleSizeChange(""),
     });
   }
   if (priceChipActive) {
@@ -1120,10 +1137,10 @@ export default function ShopPage({
             onCategoryChange={(category) => handleCategoryChange(category.id)}
             colors={availableColors}
             selectedColor={selectedColor}
-            onColorChange={setSelectedColor}
+            onColorChange={handleColorChange}
             sizes={availableSizes}
             selectedSize={selectedSize}
-            onSizeChange={setSelectedSize}
+            onSizeChange={handleSizeChange}
             priceRange={priceRange}
             selectedPrice={selectedPrice}
             onPriceChange={handlePriceChange}
@@ -1262,7 +1279,7 @@ export default function ShopPage({
       </div>
 
       {filtersOpen && (
-        <div className="fixed inset-0 z-[90] bg-black/60 md:hidden">
+        <div className="fixed inset-0 z-[130] bg-black/60 lg:hidden">
           <div className="absolute inset-0" onClick={handleCloseFilters} />
           <div className="glass-surface absolute inset-y-0 right-0 flex h-full w-full max-w-md flex-col shadow-2xl">
             <div className="flex shrink-0 items-center justify-between border-b px-4 py-3">
