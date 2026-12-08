@@ -64,6 +64,34 @@ describe("accountPasswordGuard", () => {
     expect(await accountPasswordGuard.isBlocked("below@example.com", "203.0.113.79")).toBe(true);
   });
 
+  it("lets only one of several parallel tries from a new client through above the soft cap", async () => {
+    for (let i = 0; i < 100; i += 1) await accountPasswordGuard.hit("burst@example.com", `10.4.${i}.1`);
+    const attempts = await Promise.all(
+      Array.from({ length: 5 }, () => accountPasswordGuard.begin("burst@example.com", "203.0.113.90"))
+    );
+    expect(attempts.filter((attempt) => !attempt.blocked)).toHaveLength(1);
+    // The reserved try is not counted a second time when the password is wrong.
+    const passed = attempts.find((attempt) => !attempt.blocked);
+    await accountPasswordGuard.hit("burst@example.com", "203.0.113.90", passed);
+    expect(await accountPasswordGuard.isBlocked("burst@example.com", "203.0.113.90")).toBe(true);
+    expect(await accountPasswordGuard.isBlocked("burst@example.com", "203.0.113.91")).toBe(false);
+  });
+
+  it("does not let a parallel burst from many clients pass the hard ceiling", async () => {
+    for (let i = 0; i < 298; i += 1) {
+      await accountPasswordGuard.hit("burstcap@example.com", `10.5.${i >> 8}.${i & 255}`);
+    }
+    const attempts = await Promise.all(
+      Array.from({ length: 6 }, (_, i) => accountPasswordGuard.begin("burstcap@example.com", `198.51.100.${i + 1}`))
+    );
+    expect(attempts.filter((attempt) => !attempt.blocked)).toHaveLength(2);
+  });
+
+  it("does not reserve anything below the soft cap", async () => {
+    const attempt = await accountPasswordGuard.begin("calm@example.com", "203.0.113.92");
+    expect(attempt).toEqual({ blocked: false, reserved: false });
+  });
+
   it("alerts once when the account-wide cap is first exceeded", async () => {
     const { notifyAlert } = await import("./services/alertService.js");
     notifyAlert.mockClear();

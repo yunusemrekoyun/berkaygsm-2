@@ -386,7 +386,28 @@ export const accountPasswordGuard = {
     if (globalCount >= accountPasswordHardMax) return true;
     return (await accountPasswordFailureLimiter.count(key)) > 0;
   },
-  async hit(account, ip) {
+  /**
+   * Call before checking a password. Above the account-wide soft cap the one
+   * try a clean client gets is reserved here, atomically, so parallel
+   * requests from one client cannot all pass the check. Pass the result to
+   * hit() on a failed password so a reserved try is not counted twice.
+   * @returns {Promise<{ blocked: boolean, reserved: boolean }>}
+   */
+  async begin(account, ip) {
+    const key = accountIpKey(account, ip);
+    if (await accountPasswordFailureLimiter.isBlocked(key)) return { blocked: true, reserved: false };
+    const globalCount = await accountPasswordGlobalLimiter.count(account);
+    if (globalCount < accountPasswordGlobalLimiter.max) return { blocked: false, reserved: false };
+    if (globalCount >= accountPasswordHardMax) return { blocked: true, reserved: false };
+    if ((await accountPasswordFailureLimiter.count(key)) > 0) return { blocked: true, reserved: false };
+    // Counted up front: a parallel request from the same client sees 2 here.
+    const perIp = await accountPasswordFailureLimiter.hit(key);
+    if (perIp.count > 1) return { blocked: true, reserved: true };
+    const global = await accountPasswordGlobalLimiter.hit(account);
+    return { blocked: global.count > accountPasswordHardMax, reserved: true };
+  },
+  async hit(account, ip, attempt = null) {
+    if (attempt?.reserved) return;
     await accountPasswordFailureLimiter.hit(accountIpKey(account, ip));
     const global = await accountPasswordGlobalLimiter.hit(account);
     if (global.count === accountPasswordGlobalLimiter.max + 1) {

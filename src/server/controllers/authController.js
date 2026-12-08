@@ -341,7 +341,8 @@ export const login = async (req, res) => {
   if (!(await ensureAuthTurnstile(req, res, turnstileToken))) return;
 
   const normalizedEmail = normalizeAccountEmail(email);
-  if (await accountPasswordGuard.isBlocked(normalizedEmail, req.ip)) {
+  const passwordAttempt = await accountPasswordGuard.begin(normalizedEmail, req.ip);
+  if (passwordAttempt.blocked) {
     return res
       .status(429)
       .json({ message: ACCOUNT_PASSWORD_BLOCK_MESSAGE, code: "LOGIN_TEMPORARILY_BLOCKED" });
@@ -354,7 +355,7 @@ export const login = async (req, res) => {
   );
 
   if (!user || !ok) {
-    await accountPasswordGuard.hit(normalizedEmail, req.ip);
+    await accountPasswordGuard.hit(normalizedEmail, req.ip, passwordAttempt);
     return res.status(401).json({ message: INVALID_LOGIN_MESSAGE });
   }
 
@@ -619,14 +620,15 @@ export const changePassword = async (req, res) => {
   if (user.isDeleted) return res.status(403).json({ message: "Hesap pasif" });
 
   const emailKey = normalizeAccountEmail(user.email);
-  if (await accountPasswordGuard.isBlocked(emailKey, req.ip)) {
+  const passwordAttempt = await accountPasswordGuard.begin(emailKey, req.ip);
+  if (passwordAttempt.blocked) {
     return res.status(429).json({ message: ACCOUNT_PASSWORD_BLOCK_MESSAGE });
   }
 
   // A wrong current password is a 400 (not 401) so the client keeps the session.
   const ok = await bcrypt.compare(String(currentPassword), user.passwordHash);
   if (!ok) {
-    await accountPasswordGuard.hit(emailKey, req.ip);
+    await accountPasswordGuard.hit(emailKey, req.ip, passwordAttempt);
     return res
       .status(400)
       .json({ message: WRONG_CURRENT_PASSWORD_MESSAGE, code: "WRONG_PASSWORD" });

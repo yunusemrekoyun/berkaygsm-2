@@ -188,12 +188,13 @@ export async function resolveEmailChange(user, { email, currentPassword, ip = ""
   }
 
   const accountKey = normalizeAccountEmail(user.email);
-  if (await accountPasswordGuard.isBlocked(accountKey, ip)) {
+  const passwordAttempt = await accountPasswordGuard.begin(accountKey, ip);
+  if (passwordAttempt.blocked) {
     return { status: 429, error: { message: ACCOUNT_PASSWORD_BLOCK_MESSAGE } };
   }
   const ok = await bcrypt.compare(String(currentPassword), user.passwordHash || "");
   if (!ok) {
-    await accountPasswordGuard.hit(accountKey, ip);
+    await accountPasswordGuard.hit(accountKey, ip, passwordAttempt);
     return {
       status: 400,
       error: { message: "Mevcut şifreniz hatalı.", code: "WRONG_PASSWORD" },
