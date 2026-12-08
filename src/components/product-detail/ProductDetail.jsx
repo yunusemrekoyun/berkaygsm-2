@@ -3,7 +3,7 @@ import { useCart } from "../../hooks/useCart";
 import { Heart } from "lucide-react";
 import { hasAuthSession } from "../../api/client";
 import { userDetailsApi } from "../../api/userDetails";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import DiscountBadge from "../ui/DiscountBadge.jsx";
 import { getColorInfo } from "../../utils/colors.js";
 import ReviewSectionCard from "../reviews/ReviewSectionCard.jsx";
@@ -13,6 +13,8 @@ import {
 } from "../../i18n/staticContent.js";
 import { useStorefrontLang } from "../../context/LangContext.jsx";
 import AppImage from "../ui/AppImage.jsx";
+import { mergeVariantValues, pickInitialVariant } from "../../utils/cartLines.js";
+import { loginUrlFor } from "../../utils/safeRedirect.js";
 
 const currency = new Intl.NumberFormat("tr-TR", {
   style: "currency",
@@ -24,6 +26,7 @@ const pillIdle = "border-border bg-white text-primary hover:bg-surface-hover";
 
 export default function ProductDetail({ product = {} }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const [isFav, setIsFav] = useState(false);
   const productId = product?.id || product?._id || null;
   const t = useStaticTranslation();
@@ -40,6 +43,11 @@ export default function ProductDetail({ product = {} }) {
     copy.descriptionFallback || "Ürün açıklaması bulunmuyor.";
   const addToCartLabel = copy.addToCart || "Sepete Ekle";
   const addedFeedbackLabel = copy.addedToCart || "Ürün sepete eklendi.";
+  const addLimitReachedLabel =
+    copy.addLimitReached || "Stoktaki tüm ürünler zaten sepetinizde.";
+  const addedPartialLabel =
+    copy.addedPartial ||
+    "Stok sınırı nedeniyle sepete yalnızca {count} adet eklendi.";
   const viewCartLabel = copy.viewCart || "Sepete git";
   const fallbackName = copy.fallbackName || "Ürün";
   const favoriteAddLabel = favoritesCopy.add || "Favorilere ekle";
@@ -90,11 +98,10 @@ export default function ProductDetail({ product = {} }) {
 
   const sizeOptions = useMemo(() => {
     if (product.showSizes === false) return [];
-    const set = new Set(product.sizes || []);
-    inventory.forEach((item) => {
-      if (item.size) set.add(item.size);
-    });
-    return Array.from(set).filter(Boolean);
+    return mergeVariantValues(
+      product.sizes || [],
+      inventory.map((item) => item.size)
+    );
   }, [inventory, product.sizes, product.showSizes]);
 
   const attribute = useMemo(() => {
@@ -124,6 +131,7 @@ export default function ProductDetail({ product = {} }) {
   const [selectedSize, setSelectedSize] = useState(null);
   const [selectedAttribute, setSelectedAttribute] = useState(null);
   const [showAddedFeedback, setShowAddedFeedback] = useState(false);
+  const [addFeedback, setAddFeedback] = useState(null);
   const [showGoToCart, setShowGoToCart] = useState(false);
   const addedFeedbackTimeoutRef = useRef(null);
 
@@ -164,8 +172,7 @@ export default function ProductDetail({ product = {} }) {
   const toggleFav = async () => {
     if (!productId) return;
     if (!hasAuthSession()) {
-      // login sayfasına yönlendir (istersen ?next= ekleyebilirsin)
-      navigate("/account?view=login");
+      navigate(loginUrlFor(location.pathname + location.search));
       return;
     }
     try {
@@ -179,12 +186,17 @@ export default function ProductDetail({ product = {} }) {
   useEffect(() => {
     setActiveImg(0);
     setQuantity(1);
-    setSelectedColor(colorOptions[0]?.value ?? null);
-    setSelectedSize(sizeOptions[0] ?? null);
-    setSelectedAttribute(attribute?.values?.[0] ?? null);
+    const initial = pickInitialVariant(inventory, {
+      colors: colorOptions.map((option) => option.value),
+      sizes: sizeOptions,
+      attributes: attribute?.values || [],
+    });
+    setSelectedColor(initial.color);
+    setSelectedSize(initial.size);
+    setSelectedAttribute(initial.attribute);
     setShowAddedFeedback(false);
     setShowGoToCart(false);
-  }, [productId, colorOptions, sizeOptions, attribute?.values]);
+  }, [productId, inventory, colorOptions, sizeOptions, attribute?.values]);
 
   useEffect(() => {
     return () => {
@@ -250,7 +262,7 @@ export default function ProductDetail({ product = {} }) {
 
   const handleAddToCart = () => {
     if (!canPurchase) return;
-    addToCart(product, {
+    const added = addToCart(product, {
       kind: "product",
       productId: product.id,
       color: selectedColor,
@@ -260,6 +272,17 @@ export default function ProductDetail({ product = {} }) {
       qty: quantity,
       stockLimit: currentStock,
     });
+    if (added > 0) {
+      setAddFeedback({
+        ok: true,
+        text:
+          added < quantity
+            ? formatStaticText(addedPartialLabel, { count: added })
+            : addedFeedbackLabel,
+      });
+    } else {
+      setAddFeedback({ ok: false, text: addLimitReachedLabel });
+    }
     setShowGoToCart(true);
     setShowAddedFeedback(true);
     if (addedFeedbackTimeoutRef.current) {
@@ -480,9 +503,15 @@ export default function ProductDetail({ product = {} }) {
           )}
 
           <div className="mt-5 space-y-3">
-            {showAddedFeedback && (
-              <div className="rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
-                {addedFeedbackLabel}
+            {showAddedFeedback && addFeedback && (
+              <div
+                className={`rounded-2xl border px-4 py-3 text-sm font-medium ${
+                  addFeedback.ok
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                    : "border-amber-200 bg-amber-50 text-amber-800"
+                }`}
+              >
+                {addFeedback.text}
               </div>
             )}
 
@@ -507,7 +536,9 @@ export default function ProductDetail({ product = {} }) {
               <button
                 onClick={handleAddToCart}
                 className={`inline-flex flex-1 items-center justify-center rounded-full bg-accent px-5 py-3 text-sm font-semibold text-white hover:bg-accent-hover disabled:opacity-60 md:flex-none md:px-8 ${
-                  showAddedFeedback ? "animate-pulse ring-4 ring-accent/20" : ""
+                  showAddedFeedback && addFeedback?.ok
+                    ? "animate-pulse ring-4 ring-accent/20"
+                    : ""
                 }`}
                 disabled={!canPurchase}
               >
