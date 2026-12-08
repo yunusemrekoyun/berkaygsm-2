@@ -1104,6 +1104,18 @@ describe("expiry asks Paynet first", () => {
     expect(stockQty()).toBe(5);
   });
 
+  it("expires an unpaid session when Paynet answers 404 'İşlem bulunamadı'", async () => {
+    const { later } = await expiredSession();
+    checkPaynetTransaction.mockRejectedValue(
+      Object.assign(new Error("İşlem bulunamadı"), { code: "PAYNET_CHECK_REJECTED", providerCode: 12, httpStatus: 404 })
+    );
+
+    await settleDuePendingPaynetSessions({ now: later });
+
+    expect(latestSession().status).toBe("expired");
+    expect(stockQty()).toBe(5);
+  });
+
   it.each([7, 8, 10, 11, null])(
     "keeps the session and its stock when the check fails with provider code %s",
     async (providerCode) => {

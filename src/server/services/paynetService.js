@@ -363,8 +363,19 @@ export async function checkPaynetTransaction({
   );
 
   if (!response.ok) {
-    // An HTTP error (5xx, 429, 401 ...) says nothing about the payment, so it
-    // gets its own code and callers treat it as "could not check".
+    // Paynet answers an unknown reference with HTTP 404 and result_code 12
+    // ("İşlem bulunamadı", seen live 2026-12-08). That is the "no data" answer,
+    // so it is reported like HTTP 200 + code 12: expiring sessions close, a
+    // session with a success signal keeps being checked.
+    const resultCode = Number(data?.result_code);
+    if (response.status === 404 && isPaynetNotPaidCode(resultCode)) {
+      throw Object.assign(
+        new Error(data?.message || "Paynet işlemi bulunamadı"),
+        { code: "PAYNET_CHECK_REJECTED", providerCode: resultCode, httpStatus: 404 }
+      );
+    }
+    // Any other HTTP error (5xx, 429, 401 ...) says nothing about the payment,
+    // so it gets its own code and callers treat it as "could not check".
     throw Object.assign(new Error(`Paynet transaction check hatası: HTTP ${response.status}`), {
       code: "PAYNET_HTTP_ERROR",
       status: 502,

@@ -28,9 +28,10 @@ may have failed or never arrived.
 
 - Paynet shows the payment: it is processed like a success callback (order
   created, or parked for review on an amount or reference mismatch).
-- No transaction: HTTP 200 with code 1 (unsuccessful) or 12 (no data), or
-  code 0 with no rows or no successful row: the session expires and its stock
-  is released.
+- No transaction: HTTP 200 with code 1 (unsuccessful) or 12 (no data), HTTP
+  404 with `result_code` 12 ("İşlem bulunamadı", what the live API returns for
+  a reference that was never paid), or code 0 with no rows or no successful
+  row: the session expires and its stock is released.
 - Paynet cannot tell (timeout, network, invalid answer, any HTTP error status
   such as 5xx/429/401, or HTTP 200 with code 7 unauthorized, 8 server error,
   10 timeout, 11 bad request, a missing or an unknown code): the session stays

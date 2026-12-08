@@ -222,6 +222,22 @@ describe("Paynet HTTP requests", () => {
     });
   });
 
+  it("reports Paynet's 404 'İşlem bulunamadı' (result_code 12) as a no-data rejection", async () => {
+    fetch.mockResolvedValue(
+      Response.json({ type: "api_error", code: 404, result_code: 12, message: "İşlem bulunamadı" }, { status: 404 })
+    );
+    await expect(checkPaynetTransaction({ referenceNo: "pn_test" })).rejects.toMatchObject({
+      code: "PAYNET_CHECK_REJECTED",
+      providerCode: 12,
+      httpStatus: 404,
+    });
+    fetch.mockResolvedValue(Response.json({ type: "api_error", code: 404 }, { status: 404 }));
+    await expect(checkPaynetTransaction({ referenceNo: "pn_test" })).rejects.toMatchObject({
+      code: "PAYNET_HTTP_ERROR",
+      httpStatus: 404,
+    });
+  });
+
   it("reads rows for code 100 (oldsuccessful) like code 0", async () => {
     fetch.mockResolvedValue(Response.json({ code: 100, Data: [row] }));
     await expect(checkPaynetTransaction({ referenceNo: "pn_test" })).resolves.toMatchObject({ row });
