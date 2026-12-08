@@ -104,6 +104,15 @@ describe.each([
   });
 });
 
+describe("generic product clause", () => {
+  it("names the document it belongs to", () => {
+    expect(textOf(buildPreInformationForm())).toContain("bu formun ayrılmaz parçasıdır");
+    const contract = textOf(buildDistanceSalesContract());
+    expect(contract).toContain("bu sözleşmenin ayrılmaz parçasıdır");
+    expect(contract).not.toContain("bu formun");
+  });
+});
+
 describe("legalContextFromOrder", () => {
   const order = {
     orderNumber: "AYY-20261208-ABCDEF",

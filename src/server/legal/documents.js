@@ -239,11 +239,13 @@ function buyerRows(ctx) {
   ];
 }
 
-function productBlocks(ctx) {
+// `selfName` names the document the summary belongs to ("bu formun" in the
+// pre-information form, "bu sözleşmenin" in the contract).
+function productBlocks(ctx, selfName = "bu formun") {
   if (!ctx.items.length) {
     return [
       text(
-        "Sözleşme konusu ürünlerin adı, varyantı (renk, model vb.), adedi, KDV dahil birim ve toplam satış fiyatı, kargo bedeli ve ödenecek toplam tutar, sipariş onayından önce ödeme sayfasında Alıcı'ya gösterilir ve bu formun ayrılmaz parçasıdır."
+        `Sözleşme konusu ürünlerin adı, varyantı (renk, model vb.), adedi, KDV dahil birim ve toplam satış fiyatı, kargo bedeli ve ödenecek toplam tutar, sipariş onayından önce ödeme sayfasında Alıcı'ya gösterilir ve ${selfName} ayrılmaz parçasıdır.`
       ),
       text("Tüm fiyatlara KDV dahildir."),
     ];
@@ -443,7 +445,7 @@ export function buildDistanceSalesContract(input) {
       },
       {
         heading: "Madde 3 – Sözleşme konusu ürünler ve ödeme",
-        blocks: [...productBlocks(ctx), ...paymentBlocks()],
+        blocks: [...productBlocks(ctx, "bu sözleşmenin"), ...paymentBlocks()],
       },
       {
         heading: "Madde 4 – Genel hükümler",
