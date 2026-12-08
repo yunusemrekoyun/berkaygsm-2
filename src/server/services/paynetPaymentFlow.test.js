@@ -318,8 +318,11 @@ describe("initialize", () => {
         expect((await initialize({ addressLine })).statusCode).toBe(200);
       }
       expect(PaynetSession.all()).toHaveLength(3);
-      const res = await initialize({ addressLine: "Merkez 4", ip: "198.51.100.9" });
+      const res = await initialize({ addressLine: "Merkez 4" });
       expect(res.statusCode).toBe(429);
+      // Sessions opened elsewhere with the same guest e-mail do not block a
+      // guest checkout from another IP.
+      expect((await initialize({ addressLine: "Merkez 5", ip: "198.51.100.9" })).statusCode).toBe(200);
       // A different customer behind the same shared IP can still pay.
       expect((await initialize({ email: "other@example.com" })).statusCode).toBe(200);
     } finally {

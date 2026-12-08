@@ -36,6 +36,15 @@ describe("sessionOwnerFilter", () => {
     });
     expect(sessionOwnerFilter({})).toBeNull();
   });
+
+  it("scopes a guest e-mail to the caller's IP bucket", () => {
+    expect(sessionOwnerFilter({ guestEmail: "a@b.com", ip: "1.2.3.4" })).toEqual({
+      user: null,
+      "customer.email": "a@b.com",
+      ipBucket: "1.2.3.4",
+    });
+    expect(sessionOwnerFilter({ userId: "u1", ip: "1.2.3.4" })).toEqual({ user: "u1" });
+  });
 });
 
 describe("assertOpenSessionCapacity", () => {
@@ -60,13 +69,64 @@ describe("assertOpenSessionCapacity", () => {
     ).rejects.toMatchObject({ status: 429 });
   });
 
+  it("counts sessions waiting for verification against both caps", async () => {
+    const { matches } = await import("../testing/memoryModel.js");
+    const sessions = [
+      ...Array.from({ length: 5 }, () => ({
+        user: "u1",
+        order: null,
+        status: "callback_received",
+        expiresAt: new Date(now.getTime() - 60_000),
+        stockReservation: { state: "reserved" },
+        ipBucket: "1.2.3.4",
+        createdAt: new Date(now.getTime() - 60_000),
+      })),
+      // Released or finished sessions do not count.
+      { user: "u1", order: null, status: "callback_received", stockReservation: { state: "released" }, ipBucket: "1.2.3.4", createdAt: now },
+      { user: "u1", order: null, status: "expired", expiresAt: now, ipBucket: "1.2.3.4", createdAt: now },
+    ];
+    const Model = model((filter) => sessions.filter((doc) => matches(doc, filter)).length);
+    await expect(
+      assertOpenSessionCapacity({ Model, now, userId: "u1", ip: "1.2.3.4", env: {} })
+    ).rejects.toMatchObject({ status: 429, openSessionLimit: "customer" });
+    await expect(
+      assertOpenSessionCapacity({
+        Model,
+        now,
+        userId: "u2",
+        ip: "1.2.3.4",
+        env: { PAYNET_MAX_OPEN_SESSIONS_PER_IP: "5" },
+      })
+    ).rejects.toMatchObject({ status: 429, openSessionLimit: "ip" });
+  });
+
+  it("does not let sessions from another IP block a guest's e-mail", async () => {
+    const { matches } = await import("../testing/memoryModel.js");
+    const sessions = Array.from({ length: 5 }, () => ({
+      user: null,
+      customer: { email: "victim@example.com" },
+      order: null,
+      status: "pending",
+      expiresAt: new Date(now.getTime() + 60_000),
+      ipBucket: "198.51.100.1",
+      createdAt: now,
+    }));
+    const Model = model((filter) => sessions.filter((doc) => matches(doc, filter)).length);
+    await expect(
+      assertOpenSessionCapacity({ Model, now, guestEmail: "victim@example.com", ip: "203.0.113.7", env: {} })
+    ).resolves.toBeUndefined();
+    await expect(
+      assertOpenSessionCapacity({ Model, now, guestEmail: "victim@example.com", ip: "198.51.100.1", env: {} })
+    ).rejects.toMatchObject({ status: 429, openSessionLimit: "customer" });
+  });
+
   it("limits the IP only for recent bursts, keyed by IPv6 /64", async () => {
     const Model = model((filter) => (filter.ipBucket ? 9 : 0));
     await assertOpenSessionCapacity({ Model, now, userId: "u1", ip: "2a02:ff0:1:2::9", env: {} });
     const ipFilter = Model.countDocuments.mock.calls[1][0];
     expect(ipFilter.ipBucket).toBe("2a02:0ff0:0001:0002::/64");
     expect(ipFilter.createdAt.$gt.getTime()).toBe(now.getTime() - IP_BURST_WINDOW_MS);
-    expect(ipFilter.status).toBe("pending");
+    expect(ipFilter.$or[0].status).toBe("pending");
 
     const Busy = model((filter) => (filter.ipBucket ? 10 : 0));
     await expect(

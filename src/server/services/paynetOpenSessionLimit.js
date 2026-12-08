@@ -1,10 +1,13 @@
 import { ipBucket } from "../utils/clientIp.js";
 
-// Every pending Paynet session holds stock. These caps stop one customer or
+// Every open Paynet session holds stock. These caps stop one customer or
 // one script from reserving the whole stock, without blocking real customers
 // who edit their checkout or share a public IP (mobile CGNAT, offices).
-//   - per customer (account or guest e-mail): open sessions within the TTL
+//   - per customer (account, or guest e-mail from the same IP bucket, so a
+//     stranger cannot lock a guest out by using their e-mail): open sessions
 //   - per IP (IPv6 by /64): sessions started in the last few minutes (burst)
+// "Open" means pending within the TTL, or waiting for verification after an
+// unverified success callback while it still holds its reservation.
 // Older sessions are never closed here: the customer may still pay on them.
 
 export const OPEN_SESSION_LIMIT_MESSAGE =
@@ -24,11 +27,29 @@ export function openSessionLimits(env = process.env) {
   };
 }
 
-/** Owner filter for a session: the account, else the guest e-mail. */
-export function sessionOwnerFilter({ userId = null, guestEmail = "" } = {}) {
+/**
+ * Owner filter for a session: the account, else the guest e-mail. The guest
+ * e-mail is not verified, so it only counts sessions from the same IP bucket.
+ */
+export function sessionOwnerFilter({ userId = null, guestEmail = "", ip = "" } = {}) {
   if (userId) return { user: userId };
   const email = String(guestEmail || "").trim().toLowerCase();
-  return email ? { user: null, "customer.email": email } : null;
+  if (!email) return null;
+  const bucket = ipBucket(ip);
+  return bucket
+    ? { user: null, "customer.email": email, ipBucket: bucket }
+    : { user: null, "customer.email": email };
+}
+
+/** Sessions that still hold (or may hold) stock for a payment in progress. */
+export function openSessionFilter(now = new Date()) {
+  return {
+    order: null,
+    $or: [
+      { status: "pending", expiresAt: { $gt: now } },
+      { status: "callback_received", "stockReservation.state": "reserved" },
+    ],
+  };
 }
 
 /**
@@ -44,9 +65,9 @@ export async function assertOpenSessionCapacity({
   env = process.env,
 }) {
   const limits = openSessionLimits(env);
-  const open = { status: "pending", order: null, expiresAt: { $gt: now } };
+  const open = openSessionFilter(now);
 
-  const owner = sessionOwnerFilter({ userId, guestEmail });
+  const owner = sessionOwnerFilter({ userId, guestEmail, ip });
   if (owner) {
     const count = await Model.countDocuments({ ...open, ...owner });
     if (count >= limits.perCustomer) throw limitError("customer");
