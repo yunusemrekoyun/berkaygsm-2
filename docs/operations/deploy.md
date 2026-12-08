@@ -66,13 +66,18 @@ npm run deploy -- --status
     operational alerts from the app and from the host monitor. Unset: no
     alert mails.
   - `ALERT_MAX_PER_HOUR` (default 20): cap on app alerts per hour; the same
-    alert is sent at most once per 10 minutes (MNG sync and MNG config
-    alerts: once per 6 hours).
+    alert is sent at most once per 10 minutes (API error alerts: once per
+    hour; MNG sync and MNG config alerts: once per 6 hours).
   - `ALERT_EMAIL_MAX_PER_HOUR` (default 6) and `ALERT_EMAIL_MAX_PER_DAY`
-    (default 40): stricter caps for alert e-mails only. They go through the
-    shop's Gmail account, which also sends order mails (plain Gmail allows
-    about 500 mails a day), so an error storm must not use up that quota.
-    Alerts over the cap are logged and counted in the next alert mail.
+    (default 40): stricter caps for non-critical alert e-mails. They go
+    through the shop's Gmail account, which also sends order mails (plain
+    Gmail allows about 500 mails a day), so an error storm must not use up
+    that quota. Alerts over the cap are logged and counted in the next alert
+    mail.
+  - `ALERT_CRITICAL_EMAIL_MAX_PER_DAY` (default 20): separate daily budget
+    for critical alerts. Critical alerts skip the two caps above, so up to
+    this many extra mails a day can go through Gmail. Lower it together with
+    `ALERT_EMAIL_MAX_PER_DAY` if the quota is tight.
   - `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID`: optional second alert channel.
   - `APP_ENV_NAME`: optional tag in alert subjects (for example `staging`).
   - `REPORT_EMAIL_CC`: copy of the monthly report (it goes to
@@ -159,7 +164,8 @@ Cases where the app alert alone is not enough:
 
 - A crash (uncaught exception) ends the process before the app's alert mail
   can go out. It is reported by the host monitor's "Uygulama yeniden başladı"
-  mail when the container restarts.
+  mail when the container restarts. A host reboot (planned or by Hostinger)
+  does not trigger this mail: the monitor compares the kernel boot id.
 - A database that goes down and stays down fires only one disconnect event.
   The app sends "Veritabanı bağlantısı geri gelmedi" after 2 minutes without
   a reconnect, and `/api/health` fails, which the host monitor reports after
