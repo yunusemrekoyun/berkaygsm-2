@@ -239,6 +239,13 @@ export function shapeOrder(doc, printJob = null) {
         }
       : null,
     printJob: shapePrintJob(printJob || doc.printJob || null),
+    // Which contract version the buyer accepted (never the IP).
+    legalConsent: doc.legalConsent?.version
+      ? {
+          version: doc.legalConsent.version,
+          acceptedAt: doc.legalConsent.acceptedAt || null,
+        }
+      : null,
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt,
   };

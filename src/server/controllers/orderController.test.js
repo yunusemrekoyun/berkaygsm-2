@@ -194,3 +194,19 @@ describe("invoice visibility in customer and public order shapes", () => {
     expect(shaped.invoicePdf).toBeUndefined();
   });
 });
+
+describe("accepted contract version in the customer order shape", () => {
+  it("returns the accepted version and date, never the IP", () => {
+    const acceptedAt = new Date("2026-12-01T10:00:00Z");
+    const shaped = shapeCustomerOrder({
+      _id: "6617f5b8f31ad8a471111113",
+      items: [],
+      legalConsent: { accepted: true, version: "2026-12-v1", acceptedAt, ip: "1.2.3.4" },
+    });
+    expect(shaped.legalConsent).toEqual({ version: "2026-12-v1", acceptedAt });
+  });
+
+  it("is null for orders placed before the checkout consent", () => {
+    expect(shapeCustomerOrder({ _id: "6617f5b8f31ad8a471111114", items: [] }).legalConsent).toBeNull();
+  });
+});

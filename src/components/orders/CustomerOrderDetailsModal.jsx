@@ -580,26 +580,29 @@ export default function CustomerOrderDetailsModal({
                           {OFFICIAL_PHONE}
                         </a>
                       </p>
-                      <p className="flex flex-wrap gap-x-4 gap-y-1 pt-1">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            openLegalDocument(LEGAL_DOCUMENT_KEYS.distanceSales)
-                          }
-                          className="text-accent underline"
-                        >
-                          Sözleşmeyi görüntüle
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            openLegalDocument(LEGAL_DOCUMENT_KEYS.preInformation)
-                          }
-                          className="text-accent underline"
-                        >
-                          Ön bilgilendirme formu
-                        </button>
-                      </p>
+                      {/* Only orders placed with the checkout consent carry a contract. */}
+                      {order?.legalConsent?.version ? (
+                        <p className="flex flex-wrap gap-x-4 gap-y-1 pt-1">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openLegalDocument(LEGAL_DOCUMENT_KEYS.distanceSales)
+                            }
+                            className="text-accent underline"
+                          >
+                            Sözleşmeyi görüntüle
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              openLegalDocument(LEGAL_DOCUMENT_KEYS.preInformation)
+                            }
+                            className="text-accent underline"
+                          >
+                            Ön bilgilendirme formu
+                          </button>
+                        </p>
+                      ) : null}
                     </div>
                   </section>
                 </aside>
