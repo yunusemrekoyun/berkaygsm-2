@@ -9,6 +9,7 @@ import {
   getPasswordPolicyHint,
   validatePasswordPolicy,
 } from "../../utils/passwordPolicy.js";
+import { hasFirstAndLastName } from "../../utils/fullName.js";
 
 const TURNSTILE_SITE_KEY =
   process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || "";
@@ -28,6 +29,7 @@ export default function RegisterForm({ onSubmit, loadingText = "Yükleniyor..." 
   const [maintenanceAnnouncementsEnabled, setMaintenanceAnnouncementsEnabled] =
     useState(false);
   const [loading, setLoading] = useState(false);
+  const [nameError, setNameError] = useState("");
   const [passwordError, setPasswordError] = useState("");
   const [confirmError, setConfirmError] = useState("");
   const [captchaToken, setCaptchaToken] = useState("");
@@ -38,6 +40,10 @@ export default function RegisterForm({ onSubmit, loadingText = "Yükleniyor..." 
   const submit = async (e) => {
     e.preventDefault();
     if (!name || !email || !pass || !confirmPass) return;
+    if (!hasFirstAndLastName(name)) {
+      setNameError("Lütfen ad ve soyadınızı girin.");
+      return;
+    }
     if (!agree) {
       setAgreeError(AGREEMENT_REQUIRED_MESSAGE);
       return;
@@ -88,11 +94,18 @@ export default function RegisterForm({ onSubmit, loadingText = "Yükleniyor..." 
         </label>
         <input
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => {
+            setName(e.target.value);
+            if (nameError) setNameError("");
+          }}
           className="w-full rounded-lg border border-border bg-contact-bg px-3 py-2 text-primary outline-none placeholder:text-secondary/60"
           placeholder="Ayla Yılmaz"
+          aria-invalid={nameError ? "true" : undefined}
           required
         />
+        {nameError ? (
+          <p className="mt-1 text-xs text-rose-600">{nameError}</p>
+        ) : null}
       </div>
 
       <div>

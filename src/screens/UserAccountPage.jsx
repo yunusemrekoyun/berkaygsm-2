@@ -61,6 +61,20 @@ export default function UserAccountPage({ onLogout }) {
     }
   }, [location.search, location.hash, location.state]);
 
+  // Keep ?tab= in sync with the selected tab so links to another tab
+  // (e.g. the header heart -> ?tab=Wishlist) always change the URL.
+  const selectTab = (tab) => {
+    setActive(tab);
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("tab") === tab) return;
+    params.set("tab", tab);
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}?${params.toString()}`
+    );
+  };
+
   useEffect(() => {
     let mounted = true;
     (async () => {
@@ -198,7 +212,7 @@ export default function UserAccountPage({ onLogout }) {
                           : "hover:bg-surface-hover text-secondary",
                         busy ? "opacity-60 pointer-events-none" : "",
                       ].join(" ")}
-                      onClick={() => setActive(tab)}
+                      onClick={() => selectTab(tab)}
                     >
                       {tabsCopy[tab] || tab}
                     </button>

@@ -6,6 +6,7 @@ import LoginForm from "../components/auth/LoginForm";
 import RegisterForm from "../components/auth/RegisterForm";
 import { authApi } from "../api/auth";
 import { toSameOriginPath } from "../utils/safeRedirect";
+import { splitFullName } from "../utils/fullName.js";
 
 export default function AuthPage({ initialView = "register", onAuthSuccess }) {
   const [view, setView] = useState(initialView);
@@ -33,8 +34,7 @@ export default function AuthPage({ initialView = "register", onAuthSuccess }) {
   const handleRegister = async (vals) => {
     setError("");
     try {
-      const [firstName, ...rest] = (vals.name || "").trim().split(" ");
-      const lastName = rest.join(" ") || "-";
+      const { firstName, lastName } = splitFullName(vals.name);
 
       await authApi.register({
         firstName,

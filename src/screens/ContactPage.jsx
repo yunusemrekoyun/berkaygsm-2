@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Mail,
   Phone,
@@ -170,6 +170,13 @@ export default function ContactPage({
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [submitError, setSubmitError] = useState(null);
+  // Errors that came from the captcha itself; a fresh token clears only these,
+  // so server-side errors (e.g. "Mesaj çok kısa") stay visible after reset.
+  const captchaErrorRef = useRef(null);
+  const setCaptchaError = (message) => {
+    captchaErrorRef.current = message;
+    setSubmitError(message);
+  };
   const [captchaToken, setCaptchaToken] = useState("");
   const [captchaResetCounter, setCaptchaResetCounter] = useState(0);
   // Drive captcha visibility from the build-time env var, not the API config.
@@ -236,7 +243,7 @@ export default function ContactPage({
     event.preventDefault();
     if (!config.formEnabled || submitting) return;
     if (captchaEnabled && !captchaToken) {
-      setSubmitError("Lütfen doğrulama adımını tamamlayın.");
+      setCaptchaError("Lütfen doğrulama adımını tamamlayın.");
       return;
     }
     setSubmitting(true);
@@ -432,11 +439,17 @@ export default function ContactPage({
                     resetSignal={captchaResetCounter}
                     onTokenChange={(token) => {
                       setCaptchaToken(token);
-                      if (submitError) setSubmitError(null);
+                      if (token && captchaErrorRef.current) {
+                        const captchaError = captchaErrorRef.current;
+                        captchaErrorRef.current = null;
+                        setSubmitError((prev) =>
+                          prev === captchaError ? null : prev
+                        );
+                      }
                     }}
                     onError={(message) => {
                       setCaptchaToken("");
-                      setSubmitError(message);
+                      setCaptchaError(message);
                     }}
                   />
                 ) : null}

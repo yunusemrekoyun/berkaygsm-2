@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Plus, Pencil, Trash2 } from "lucide-react";
 import { extractErrorMessage } from "../helpers.js";
 import AlertBanner from "../../../components/ui/AlertBanner.jsx";
@@ -73,6 +73,16 @@ export default function AddressesSection({ addresses, onCreate, onUpdate, onDele
   const [form, setForm] = useState(emptyAddress());
   const [saving, setSaving] = useState(false);
   const [banner, setBanner] = useState(null);
+  const formRef = useRef(null);
+
+  // The form renders below the address list; on narrow screens it opens
+  // off-screen, so bring it into view whenever a new/edit form opens.
+  useEffect(() => {
+    const formEl = formRef.current;
+    if (!editingId || !formEl) return;
+    formEl.scrollIntoView({ behavior: "smooth", block: "start" });
+    formEl.querySelector("input")?.focus({ preventScroll: true });
+  }, [editingId]);
   const fieldCopy = copy.fields || {};
   const buttonsCopy = copy.buttons || {};
   const bannersCopy = copy.banners || {};
@@ -209,8 +219,9 @@ export default function AddressesSection({ addresses, onCreate, onUpdate, onDele
 
       {editingId && (
         <form
+          ref={formRef}
           onSubmit={handleSubmit}
-          className="relative mt-6 rounded-2xl border border-border bg-white p-4"
+          className="relative mt-6 scroll-mt-28 rounded-2xl border border-border bg-white p-4"
         >
           <LoadingOverlay show={saving} />
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
