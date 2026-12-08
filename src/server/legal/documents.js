@@ -146,6 +146,27 @@ export function normaliseLegalContext(input = {}) {
 }
 
 /**
+ * Ödeme sayfasında giriş yapmış alıcı: sunucudaki gibi (paynetController
+ * loadCustomer) alıcı hesap sahibidir, adres yalnızca teslimat adresidir.
+ * Hesapta ad yoksa adresteki ad kullanılır.
+ */
+export function signedInLegalBuyer({ user, address } = {}) {
+  const accountName = `${str(user?.firstName)} ${str(user?.lastName)}`.trim();
+  const addr = address || {};
+  return {
+    fullName: accountName || addr.fullName,
+    email: user?.email,
+    phone: addr.phone || user?.phone,
+    address: formatAddressLine({
+      ...addr,
+      addressLine:
+        addr.addressLine ||
+        `${addr.addressLine1 || ""} ${addr.addressLine2 || ""}`.trim(),
+    }),
+  };
+}
+
+/**
  * Sipariş kaydından (API'nin döndürdüğü order nesnesi) sözleşme verisi üretir.
  */
 export function legalContextFromOrder(order) {

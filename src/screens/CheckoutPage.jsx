@@ -24,6 +24,7 @@ import {
   buildLegalDocument,
   formatAddressLine,
   normaliseLegalContext,
+  signedInLegalBuyer,
 } from "../server/legal/documents.js";
 
 function parseError(error) {
@@ -336,17 +337,7 @@ export default function CheckoutPage() {
     if (isAuthenticated) {
       const selected = addresses.find((a) => a.id === addressId);
       if (selected) {
-        buyer = {
-          fullName: selected.fullName,
-          phone: selected.phone,
-          email: getUser()?.email,
-          address: formatAddressLine({
-            ...selected,
-            addressLine:
-              selected.addressLine ||
-              `${selected.addressLine1 || ""} ${selected.addressLine2 || ""}`.trim(),
-          }),
-        };
+        buyer = signedInLegalBuyer({ user: getUser(), address: selected });
       }
     } else if (isGuestCheckout) {
       buyer = {

@@ -9,6 +9,7 @@ import {
   legalDocumentToText,
   normaliseLegalContext,
   resolveLegalDocumentVersion,
+  signedInLegalBuyer,
 } from "./documents.js";
 import { SELLER_INFO, getSellerInfoRows } from "./seller.js";
 
@@ -214,5 +215,33 @@ describe("normaliseLegalContext", () => {
     expect(ctx.items[0].lineTotal).toBe(100);
     expect(ctx.subtotal).toBe(100);
     expect(ctx.total).toBe(120);
+  });
+});
+
+describe("signed-in buyer at checkout", () => {
+  it("names the same buyer as the stored order when the address recipient differs", () => {
+    const user = { firstName: "Mehmet", lastName: "Kaya", email: "mehmet@example.com" };
+    const address = {
+      fullName: "Ayşe Kaya",
+      phone: "05321234567",
+      city: "Kütahya",
+      district: "Merkez",
+      addressLine: "Atatürk Cd. 1",
+    };
+    const checkout = normaliseLegalContext({ buyer: signedInLegalBuyer({ user, address }) });
+    // paynetController.loadCustomer stores the account name as the customer.
+    const stored = legalContextFromOrder({
+      customer: { fullName: "Mehmet Kaya", email: "mehmet@example.com" },
+      address,
+      items: [],
+    });
+    expect(checkout.buyer.fullName).toBe("Mehmet Kaya");
+    expect(checkout.buyer.fullName).toBe(stored.buyer.fullName);
+    expect(checkout.buyer.address).toBe(stored.buyer.address);
+    expect(checkout.buyer.phone).toBe(stored.buyer.phone);
+  });
+
+  it("falls back to the address name when the account has none", () => {
+    expect(signedInLegalBuyer({ user: {}, address: { fullName: "Ayşe Kaya" } }).fullName).toBe("Ayşe Kaya");
   });
 });
