@@ -122,7 +122,9 @@ export const stocksApi = {
       ...(it?.sku ? { sku: it.sku } : {}),
       ...(it?.note !== undefined ? { note: it.note } : {}),
       ...(it?.isActive !== undefined ? { isActive: !!it.isActive } : {}),
-      ...(Number.isFinite(Number(it?.originalQtyOnHand)) && it?.originalQtyOnHand !== null
+      ...(it?.originalQtyOnHand !== null &&
+      it?.originalQtyOnHand !== "" &&
+      Number.isFinite(Number(it?.originalQtyOnHand))
         ? { originalQtyOnHand: Number(it.originalQtyOnHand) }
         : {}),
     }));
