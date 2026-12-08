@@ -79,8 +79,12 @@ npm run deploy -- --status
     `MONITOR_MIN_AVAILABLE_MB` (300), `MONITOR_BACKUP_MAX_AGE_HOURS` (30),
     `MONITOR_TLS_MIN_DAYS` (14).
   - `SENTRY_DSN` is no longer read.
-  - `PAYNET_MAX_OPEN_SESSIONS_PER_IP` (default 3): open payment sessions (each
-    holds stock) one client IP may have at the same time.
+  - `PAYNET_MAX_OPEN_SESSIONS_PER_CUSTOMER` (default 5): open payment
+    sessions (each holds stock) one account or guest e-mail may have at the
+    same time.
+  - `PAYNET_MAX_OPEN_SESSIONS_PER_IP` (default 10): payment sessions one
+    client IP (IPv6: one /64) may start within 10 minutes; a loose burst cap
+    so customers sharing a mobile or office IP are not blocked.
   - `RATE_LIMIT_ACCOUNT_PASSWORD_MAX` (default 10, per account and client IP)
     and `RATE_LIMIT_ACCOUNT_PASSWORD_GLOBAL_MAX` (default 100, per account):
     wrong passwords before login/password change is blocked for 15 minutes.

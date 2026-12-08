@@ -228,6 +228,8 @@ const PaynetSessionSchema = new mongoose.Schema(
     // and prices, coupon and pricing summaries. The order is built from this.
     orderSnapshot: { type: mongoose.Schema.Types.Mixed, default: null },
     legalConsent: { type: PaynetSessionLegalConsentSchema, default: null },
+    // Client IP bucket (IPv6 by /64) for the per-IP open-session burst cap.
+    ipBucket: { type: String, default: "" },
     // Short lease so only one request finalizes a session at a time.
     finalizingAt: { type: Date, default: null },
     // Always an object (never null): the processor writes dotted paths like
@@ -242,7 +244,8 @@ const PaynetSessionSchema = new mongoose.Schema(
 
 PaynetSessionSchema.index({ createdAt: -1 });
 PaynetSessionSchema.index({ user: 1, status: 1, expiresAt: -1 });
-PaynetSessionSchema.index({ "legalConsent.ip": 1, status: 1, expiresAt: 1 });
+PaynetSessionSchema.index({ ipBucket: 1, status: 1, createdAt: -1 });
+PaynetSessionSchema.index({ "customer.email": 1, status: 1, expiresAt: -1 });
 PaynetSessionSchema.index(
   { fingerprintKey: 1 },
   {

@@ -12,6 +12,8 @@ import {
 } from "./orderController.js";
 import { runInMongoTransaction } from "../db/transaction.js";
 import { expireDuePaynetSessions } from "../services/paynetSessionLifecycle.js";
+import { assertOpenSessionCapacity } from "../services/paynetOpenSessionLimit.js";
+import { ipBucket } from "../utils/clientIp.js";
 import { assertPaynetConfigured, getPaynetCallbackUrl, getPaynetReturnUrl } from "../config/paynet.js";
 import {
   checkPaynetTransaction,
@@ -340,11 +342,6 @@ async function loadCustomer({ userId, customerSnapshot = null }) {
   };
 }
 
-function maxOpenSessionsPerIp() {
-  const value = Number(process.env.PAYNET_MAX_OPEN_SESSIONS_PER_IP || 3);
-  return Number.isFinite(value) && value >= 1 ? Math.floor(value) : 3;
-}
-
 // ─── exported handlers ────────────────────────────────────────────────────────
 
 export async function initializePaynetPayment(req, res) {
@@ -424,23 +421,16 @@ export async function initializePaynetPayment(req, res) {
       });
     }
 
-    // Every pending session holds stock; cap how many one client keeps open
-    // so a script cannot reserve the whole stock with changing cart details.
+    // Every pending session holds stock; cap open sessions per customer and
+    // bursts per IP so a script cannot reserve the whole stock.
     const clientIp = String(req.ip || "").slice(0, 64);
-    if (clientIp) {
-      const openForIp = await PaynetSession.countDocuments({
-        status: "pending",
-        order: null,
-        expiresAt: { $gt: now },
-        "legalConsent.ip": clientIp,
-      });
-      if (openForIp >= maxOpenSessionsPerIp()) {
-        fail(
-          429,
-          "Çok fazla açık ödeme oturumu var. Lütfen mevcut ödemenizi tamamlayın veya birkaç dakika sonra tekrar deneyin."
-        );
-      }
-    }
+    await assertOpenSessionCapacity({
+      Model: PaynetSession,
+      now,
+      userId: req.userId || null,
+      guestEmail: guestCustomer?.email || "",
+      ip: clientIp,
+    });
 
     const { user, customer } = await loadCustomer({
       userId: req.userId || null,
@@ -532,8 +522,9 @@ export async function initializePaynetPayment(req, res) {
               legalConsent: {
                 version: legalConsent.version,
                 acceptedAt: createdAt,
-                ip: String(req.ip || "").slice(0, 64),
+                ip: clientIp,
               },
+              ipBucket: ipBucket(clientIp),
               couponCode: couponCode || null,
               note,
               pricing: {
