@@ -4,7 +4,7 @@ import Hero from "../models/Hero.js";
 import Category from "../models/Category.js";
 import Product from "../models/Product.js";
 import SetModel from "../models/Set.js";
-import { filterSellableSets } from "./products/setAvailability.js";
+import { filterSellableSets, hasInactiveComponent } from "./products/setAvailability.js";
 import Campaign from "../models/Campaign.js";
 import Review from "../models/Review.js";
 import "../models/User.js";
@@ -437,9 +437,19 @@ export async function findRenamedProductSlug(param) {
   return findCanonicalSlug(Product, VISIBLE_PRODUCT, param);
 }
 
-/** Canonical slug of a visible set for an id, other casing or old slug. */
+/**
+ * Canonical slug of a sellable set for an id, other casing or old slug. A set
+ * hidden by a deactivated component gets no redirect, so the link is a plain
+ * 404 instead of a permanent redirect to one.
+ */
 export async function findRenamedSetSlug(param) {
-  return findCanonicalSlug(SetModel, VISIBLE_SET, param);
+  const slug = await findCanonicalSlug(SetModel, VISIBLE_SET, param);
+  if (!slug) return null;
+  const set = await SetModel.findOne({ ...VISIBLE_SET, slug })
+    .select("products.product")
+    .populate({ path: "products.product", select: "isActive" })
+    .lean();
+  return set && !hasInactiveComponent(set) ? slug : null;
 }
 
 export async function getProductPageData(slug, lang = DEFAULT_LANG) {

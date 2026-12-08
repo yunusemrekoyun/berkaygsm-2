@@ -5,6 +5,7 @@ const state = vi.hoisted(() => ({
   products: [],
   renamedCategory: null,
   renamedProduct: null,
+  setLookup: null,
   dbDown: false,
 }));
 
@@ -44,7 +45,10 @@ vi.mock("../models/Product.js", () => ({
   },
 }));
 vi.mock("../models/Set.js", () => ({
-  default: { find: () => chain([]), findOne: () => chain(null) },
+  default: {
+    find: () => chain([]),
+    findOne: (filter) => chain(() => (state.setLookup ? state.setLookup(filter) : null)),
+  },
 }));
 vi.mock("../utils/discountHelpers.js", () => ({
   fetchActiveDiscounts: async () => [],
@@ -151,6 +155,29 @@ describe("renamed product lookup", () => {
     expect(await service.findRenamedProductSlug("eski-kilif")).toBe("yeni-kilif");
     state.renamedProduct = null;
     expect(await service.findRenamedProductSlug("eski-kilif")).toBeNull();
+  });
+});
+
+describe("renamed set lookup", () => {
+  const ID = "64b7f0c2a1b2c3d4e5f60719";
+  const set = { _id: ID, slug: "kilif-seti", products: [{ product: { isActive: true } }] };
+  const lookup = (filter) =>
+    (filter._id && filter._id === set._id) || filter.slug === set.slug ? set : null;
+
+  it("redirects id and other-casing links of a sellable set", async () => {
+    state.setLookup = lookup;
+    set.products[0].product.isActive = true;
+    expect(await service.findRenamedSetSlug(ID)).toBe("kilif-seti");
+    expect(await service.findRenamedSetSlug("Kilif-Seti")).toBe("kilif-seti");
+    state.setLookup = null;
+  });
+
+  it("gives no redirect for a set hidden by a deactivated component", async () => {
+    state.setLookup = lookup;
+    set.products[0].product.isActive = false;
+    expect(await service.findRenamedSetSlug(ID)).toBeNull();
+    expect(await service.findRenamedSetSlug("Kilif-Seti")).toBeNull();
+    state.setLookup = null;
   });
 });
 
