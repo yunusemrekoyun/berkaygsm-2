@@ -211,6 +211,20 @@ export function buildCategoryMetadata(category) {
   });
 }
 
+/**
+ * Metadata for /shop. When the category could not be resolved (database
+ * unreachable) the page is a fallback shell: noindex and no canonical, so a
+ * category URL is never folded into /shop.
+ */
+export function buildShopMetadata({ category = null, searchQuery = "", unresolved = false } = {}) {
+  if (unresolved) return buildNoindexMetadata("Ürünler");
+  if (category) return buildCategoryMetadata(category);
+  return buildStaticPageMetadata("/shop", {
+    // Search results are not landing pages.
+    noindex: Boolean(searchQuery),
+  });
+}
+
 function firstImage(images) {
   if (!Array.isArray(images)) return null;
   return images.find((image) => image?.url) || null;

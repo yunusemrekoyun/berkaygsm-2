@@ -6,10 +6,7 @@ import {
   getShopPageData,
   resolveShopCategory,
 } from "../../../server/services/storefrontPrefetchService.js";
-import {
-  buildCategoryMetadata,
-  buildStaticPageMetadata,
-} from "../../../server/seo/metadata.js";
+import { buildShopMetadata } from "../../../server/seo/metadata.js";
 import {
   buildBreadcrumbJsonLd,
   categoryTrail,
@@ -60,14 +57,7 @@ async function resolveShopView(searchParamsPromise) {
 }
 
 export async function generateMetadata({ searchParams }) {
-  const view = await resolveShopView(searchParams);
-  const metadata = view.category
-    ? buildCategoryMetadata(view.category)
-    : buildStaticPageMetadata("/shop", {
-        // Search results are not landing pages.
-        noindex: Boolean(view.searchQuery),
-      });
-  return metadata;
+  return buildShopMetadata(await resolveShopView(searchParams));
 }
 
 export default async function Page({ searchParams }) {

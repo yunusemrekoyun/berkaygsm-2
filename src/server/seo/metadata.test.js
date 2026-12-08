@@ -8,6 +8,7 @@ import {
   buildPageMetadata,
   buildProductMetadata,
   buildSetMetadata,
+  buildShopMetadata,
   buildStaticPageMetadata,
 } from "./metadata.js";
 import { SITE_URL, absoluteUrl, toMetaDescription } from "./site.js";
@@ -122,5 +123,19 @@ describe("toMetaDescription", () => {
     expect(result.length).toBeLessThanOrEqual(50);
     expect(result.endsWith("…")).toBe(true);
     expect(result).not.toContain("<");
+  });
+});
+
+describe("buildShopMetadata", () => {
+  it("serves a noindex page without canonical when the category could not be resolved", () => {
+    const meta = buildShopMetadata({ unresolved: true });
+    expect(meta.robots).toMatchObject({ index: false });
+    expect(meta.alternates).toBeUndefined();
+  });
+
+  it("keeps the /shop canonical and indexing otherwise", () => {
+    const meta = buildShopMetadata({});
+    expect(meta.alternates.canonical).toContain("/shop");
+    expect(buildShopMetadata({ searchQuery: "kılıf" }).robots).toMatchObject({ index: false });
   });
 });
