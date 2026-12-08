@@ -3,6 +3,8 @@ import Product from "../models/Product.js";
 import AdminNotification from "../models/AdminNotification.js";
 import { logger } from "../utils/logger.js";
 import { formatPaymentReviewReason } from "../../utils/paymentReviewReasons.js";
+import { formatColorLabel } from "../../utils/colors.js";
+import { ensureColorNamesRegistered } from "./colorNameService.js";
 
 const DEFAULT_LOW_STOCK_THRESHOLD = 3;
 
@@ -31,7 +33,7 @@ function cleanText(value) {
 }
 
 function buildVariantLabel({ color, size, attributeValue }) {
-  return [cleanText(color), cleanText(size), cleanText(attributeValue)]
+  return [formatColorLabel(cleanText(color)), cleanText(size), cleanText(attributeValue)]
     .filter(Boolean)
     .join(" / ");
 }
@@ -109,6 +111,7 @@ export async function maybeCreateLowStockNotification({
     image,
     session,
   });
+  await ensureColorNamesRegistered();
   const variantLabel = buildVariantLabel({ color, size, attributeValue });
   const productLabel = snapshot.productName || "Ürün";
   const title = "Düşük stok uyarısı";

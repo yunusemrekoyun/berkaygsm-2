@@ -5,6 +5,7 @@
 // siparişte saklanan sürüm, müşterinin onayladığı metni gösterir.
 import { SELLER_INFO, getSellerInfoRows } from "./seller.js";
 import { lineTotalFromPricing } from "../services/order/lineTotal.js";
+import { formatColorLabel } from "../../utils/colors.js";
 
 export const LEGAL_DOCUMENT_VERSION = "2026-12-v1";
 
@@ -73,7 +74,8 @@ function formatLegalDate(value) {
 function variantText(variant) {
   if (!variant) return "";
   if (typeof variant === "string") return str(variant);
-  return [variant.color, variant.size, variant.attribute]
+  // The colour is stored as a code; the document shows its name.
+  return [formatColorLabel(variant.color), variant.size, variant.attribute]
     .map(str)
     .filter(Boolean)
     .join(" / ");

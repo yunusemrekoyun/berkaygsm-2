@@ -1,6 +1,45 @@
 import mongoose from "mongoose";
 import PrintJob from "../models/PrintJob.js";
 import Product from "../models/Product.js";
+import { formatColorLabel } from "../../utils/colors.js";
+import { ensureColorNamesRegistered } from "./colorNameService.js";
+
+function withColorName(entry) {
+  if (!entry || typeof entry !== "object" || !entry.color) return entry;
+  return { ...entry, color: formatColorLabel(entry.color) || null };
+}
+
+/**
+ * The print agent prints the snapshot's colour fields as they are. The
+ * stored snapshot keeps the codes; this copy carries the colour names.
+ */
+export async function snapshotWithColorNames(snapshot) {
+  if (!snapshot || typeof snapshot !== "object") return snapshot;
+  await ensureColorNamesRegistered();
+  const plain =
+    typeof snapshot.toObject === "function" ? snapshot.toObject() : snapshot;
+  return {
+    ...plain,
+    items: Array.isArray(plain.items)
+      ? plain.items.map((item) => ({
+          ...item,
+          variant: withColorName(item?.variant),
+          selections: Array.isArray(item?.selections)
+            ? item.selections.map(withColorName)
+            : item?.selections,
+        }))
+      : plain.items,
+    accounting:
+      plain.accounting && typeof plain.accounting === "object"
+        ? {
+            ...plain.accounting,
+            stockUsage: Array.isArray(plain.accounting.stockUsage)
+              ? plain.accounting.stockUsage.map(withColorName)
+              : plain.accounting.stockUsage,
+          }
+        : plain.accounting,
+  };
+}
 
 const ACTIVE_JOB_STATUSES = ["pending", "processing"];
 const COMPLETE_JOB_STATUSES = ["printed"];

@@ -1,6 +1,9 @@
 import { getColorInfo } from "../../../utils/colors.js";
+import { useColorNamesVersion } from "../../../hooks/useColorNamesVersion.js";
 
 export default function ColorBadge({ value, showLabel = true, className = "" }) {
+  // Re-render when an admin names or renames a custom colour.
+  useColorNamesVersion();
   const info = getColorInfo(value);
   if (!info.value) {
     return (

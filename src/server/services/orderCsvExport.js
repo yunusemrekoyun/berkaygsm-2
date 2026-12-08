@@ -2,6 +2,7 @@
 // UTF-8 with BOM (so Turkish letters show), ";" separator and decimal commas.
 import { formatOrderStatus, formatPaymentStatus } from "../../utils/paymentReviewReasons.js";
 import { formatPaymentMethodLabel } from "../../utils/paymentLabels.js";
+import { formatVariantText } from "../../utils/colors.js";
 
 export const CSV_BOM = "﻿";
 const SEPARATOR = ";";
@@ -56,9 +57,11 @@ export function escapeCsvCell(value) {
 }
 
 function itemLabel(item) {
-  const variant = [item?.variant?.color, item?.variant?.size, item?.variant?.attribute]
-    .filter(Boolean)
-    .join(" / ");
+  const variant = formatVariantText({
+    color: item?.variant?.color,
+    size: item?.variant?.size,
+    attribute: item?.variant?.attribute,
+  });
   const name = String(item?.name || "Ürün").trim();
   const qty = Math.max(1, Number(item?.qty || 1));
   return `${name}${variant ? ` (${variant})` : ""} x${qty}`;

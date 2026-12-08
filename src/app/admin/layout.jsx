@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import AdminGateClient from "../../components/admin/AdminGateClient.jsx";
+import ColorNamesBootstrap from "../../components/ColorNamesBootstrap.jsx";
 import { getSiteModeSnapshot } from "../../server/services/siteModeService.js";
+import { loadColorNamesSafe } from "../../server/services/colorNameService.js";
 import {
   NOINDEX_PAGE_TITLES,
   buildNoindexMetadata,
@@ -14,15 +16,20 @@ export const metadata = {
 };
 
 export default async function AdminRootLayout({ children }) {
-  const siteMode = await getSiteModeSnapshot();
+  const [siteMode, colorNames] = await Promise.all([
+    getSiteModeSnapshot(),
+    loadColorNamesSafe(),
+  ]);
 
   return (
-    <Suspense fallback={null}>
-      <AdminGateClient
-        maintenanceModeEnabled={Boolean(siteMode?.maintenanceModeEnabled)}
-      >
-        {children}
-      </AdminGateClient>
-    </Suspense>
+    <ColorNamesBootstrap names={colorNames}>
+      <Suspense fallback={null}>
+        <AdminGateClient
+          maintenanceModeEnabled={Boolean(siteMode?.maintenanceModeEnabled)}
+        >
+          {children}
+        </AdminGateClient>
+      </Suspense>
+    </ColorNamesBootstrap>
   );
 }

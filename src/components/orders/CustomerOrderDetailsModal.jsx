@@ -17,6 +17,7 @@ import {
   OFFICIAL_SUPPORT_EMAIL,
 } from "../../config/siteContact.js";
 import { formatPaymentMethodLabel } from "../../utils/paymentLabels.js";
+import { formatVariantParts } from "../../utils/colors.js";
 import LegalDocumentModal from "../legal/LegalDocumentModal.jsx";
 import {
   LEGAL_DOCUMENT_KEYS,
@@ -347,11 +348,7 @@ export default function CustomerOrderDetailsModal({
 
                     <div className="mt-4 space-y-3">
                       {(order.items || []).map((item, index) => {
-                        const variantParts = [
-                          item?.variant?.color,
-                          item?.variant?.size,
-                          item?.variant?.attribute,
-                        ].filter(Boolean);
+                        const variantParts = formatVariantParts(item?.variant);
                         const itemTotal = Number(item?.unitPrice || 0) * Number(item?.qty || 1);
 
                         return (

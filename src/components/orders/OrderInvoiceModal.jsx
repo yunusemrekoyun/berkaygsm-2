@@ -17,6 +17,7 @@ import {
 import { orderApi } from "../../api/orders";
 import { formatOrderDateTime } from "./orderPrintTemplate.js";
 import { formatPaymentMethodLabel } from "../../utils/paymentLabels.js";
+import { formatColorLabel, formatVariantText } from "../../utils/colors.js";
 
 const VAT_RATE = 0.2;
 const DEFAULT_INVOICE_IDENTITY_NUMBER = "11111111111";
@@ -154,14 +155,14 @@ function getVatBreakdown(grossAmount) {
 }
 
 function getVariantLabel(item) {
-  const parts = [
-    item?.variant?.color,
-    item?.variant?.size,
-    item?.variant?.attribute,
-  ]
-    .map((part) => String(part || "").trim())
-    .filter(Boolean);
-  return parts.join(" • ");
+  return formatVariantText(
+    {
+      color: item?.variant?.color,
+      size: item?.variant?.size,
+      attribute: item?.variant?.attribute,
+    },
+    " • "
+  );
 }
 
 function getSelectionsLabel(item) {
@@ -170,7 +171,7 @@ function getSelectionsLabel(item) {
     .map((selection) =>
       [
         selection?.qtyInSet > 1 ? `${selection.qtyInSet}x` : null,
-        selection?.color,
+        formatColorLabel(selection?.color),
         selection?.size,
         selection?.attribute,
       ]

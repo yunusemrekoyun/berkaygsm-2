@@ -27,7 +27,7 @@ import {
   useStaticTranslation,
   formatStaticText,
 } from "../i18n/staticContent.js";
-import { getColorInfo } from "../utils/colors.js";
+import { formatColorLabel, getColorInfo } from "../utils/colors.js";
 import { categoryParamValue } from "../lib/categoryUrl.js";
 
 const isObjectId = (v) => typeof v === "string" && /^[0-9a-fA-F]{24}$/.test(v);
@@ -544,7 +544,7 @@ export default function ShopPage({
         map.set(key, {
           value,
           normalizedValue: info.value || value,
-          label: info.label || String(value),
+          label: info.label,
           swatch: info.isHex ? info.swatch : null,
         });
       });
@@ -730,8 +730,8 @@ export default function ShopPage({
     const match = availableColors.find(
       (color) => String(color.value) === String(selectedColor)
     );
-    return match?.label || selectedColor;
-  }, [availableColors, selectedColor]);
+    return match?.label || formatColorLabel(selectedColor, lang);
+  }, [availableColors, selectedColor, lang]);
   const priceChipActive =
     priceRange.max > 0 && selectedPrice && selectedPrice < priceRange.max;
 
@@ -884,7 +884,7 @@ export default function ShopPage({
   if (selectedColor) {
     activeFilterBadges.push({
       key: "color",
-      label: selectedColorLabel || selectedColor,
+      label: selectedColorLabel,
       onClear: () => setSelectedColor(""),
     });
   }

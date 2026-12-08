@@ -4,7 +4,7 @@
 // schema that strips or rewrites a field.
 import { describe, expect, it } from "vitest";
 import { findRoute, routes } from "./apiRoutes.js";
-import { optionalAuth } from "./middleware/auth.js";
+import { optionalAuth, requireAuth } from "./middleware/auth.js";
 import { sanitizeCheckoutItemsInput } from "./services/order/orderCartInput.js";
 
 const OWNER = "64b7f0c2a1b2c3d4e5f60718";
@@ -133,6 +133,9 @@ const FULL_BODIES = {
   "POST /print-jobs/:id/fail": {
     body: { printerName: "Kasa", error: "Kağıt bitti", retryable: true },
   },
+  "PUT /color-names": {
+    body: { value: "#4D1821", labels: { tr: "Bordo", en: "Burgundy" } },
+  },
   "PUT /print/customer-receipt-config": {
     body: {
       slogan: "Teşekkürler",
@@ -240,6 +243,68 @@ describe("PATCH /stocks/:id", () => {
     const result = runRoute("PATCH", "/stocks/abc", { body: {} });
     expect(result.reached).toBe(false);
     expect(result.status).toBe(400);
+  });
+});
+
+describe("PUT /color-names", () => {
+  it("normalises the code and accepts a missing English name", () => {
+    const result = runRoute("PUT", "/color-names", {
+      body: { value: " 4d1821 ", labels: { tr: " Bordo " } },
+    });
+    expect(result.reached).toBe(true);
+    expect(result.body).toEqual({ value: "#4D1821", labels: { tr: "Bordo", en: "" } });
+  });
+
+  it("expands a 3-digit code", () => {
+    const result = runRoute("PUT", "/color-names", {
+      body: { value: "#abc", labels: { tr: "Açık Mavi" } },
+    });
+    expect(result.body.value).toBe("#AABBCC");
+  });
+
+  it("requires a Turkish name", () => {
+    for (const labels of [{}, { tr: "" }, { tr: "   " }, { en: "Burgundy" }]) {
+      const result = runRoute("PUT", "/color-names", { body: { value: "#4D1821", labels } });
+      expect(result.reached).toBe(false);
+      expect(result.status).toBe(400);
+    }
+  });
+
+  it("rejects a name that is itself a colour code", () => {
+    for (const tr of ["#FFFFFF", "4D1821", "rgb(1, 2, 3)"]) {
+      const result = runRoute("PUT", "/color-names", {
+        body: { value: "#4D1821", labels: { tr } },
+      });
+      expect(result.reached).toBe(false);
+    }
+    const english = runRoute("PUT", "/color-names", {
+      body: { value: "#4D1821", labels: { tr: "Bordo", en: "#4D1821" } },
+    });
+    expect(english.reached).toBe(false);
+  });
+
+  it("rejects something that is not a colour code", () => {
+    for (const value of ["", "kırmızı", "#12", "#GGGGGG", "rgb(1,2,3)"]) {
+      const result = runRoute("PUT", "/color-names", { body: { value, labels: { tr: "Bordo" } } });
+      expect(result.reached).toBe(false);
+      expect(result.status).toBe(400);
+    }
+  });
+
+  it("drops unknown keys", () => {
+    const result = runRoute("PUT", "/color-names", {
+      body: { value: "#4D1821", labels: { tr: "Bordo", de: "Weinrot" }, _id: "x" },
+    });
+    expect(result.body).toEqual({ value: "#4D1821", labels: { tr: "Bordo", en: "" } });
+  });
+
+  it("reading and deleting names need no body schema; writes are admin only", () => {
+    expect(findRoute("GET", ["color-names"])).toBeTruthy();
+    const del = findRoute("DELETE", ["color-names", "4D1821"]);
+    expect(del.params).toEqual({ value: "4D1821" });
+    for (const match of [del, findRoute("PUT", ["color-names"])]) {
+      expect(match.handlers).toContain(requireAuth);
+    }
   });
 });
 

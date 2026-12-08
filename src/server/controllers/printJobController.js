@@ -10,6 +10,7 @@ import {
   markPrintJobFailed,
   markPrintJobPrinted,
   shapePrintJob,
+  snapshotWithColorNames,
 } from "../services/printJobService.js";
 
 function normalizeString(value, fallback = "") {
@@ -62,14 +63,16 @@ export async function claimPrintJob(req, res) {
     }
 
     const customerReceiptConfig = await resolveCustomerReceiptConfig();
+    // The agent prints colour fields as they are: send names, not codes.
+    const snapshot = await snapshotWithColorNames(job.snapshot);
 
     return res.json({
       job: shapePrintJob(job),
       document: {
         format: "tspl",
-        content: buildOrderLabelTspl(job.snapshot, { printerName }),
+        content: buildOrderLabelTspl(snapshot, { printerName }),
         template: job.template || "",
-        snapshot: job.snapshot,
+        snapshot,
         customerReceiptConfig,
       },
     });

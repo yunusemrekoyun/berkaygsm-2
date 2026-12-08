@@ -23,6 +23,7 @@ import {
   getOrderCustomerName,
   getOrderStatusLabel,
 } from "./orderSummary.js";
+import { ensureColorNamesRegistered } from "../colorNameService.js";
 
 export async function sendOrderShippedEmail({
   order,
@@ -33,6 +34,7 @@ export async function sendOrderShippedEmail({
 }) {
   const customerEmail = getOrderCustomerEmail(order, user);
   if (!customerEmail) return { ok: false, skipped: true };
+  await ensureColorNamesRegistered();
 
   const customerName = getOrderCustomerName(order, user);
   const orderAddress = getOrderAddress(order);
