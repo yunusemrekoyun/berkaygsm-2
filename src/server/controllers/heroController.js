@@ -1,3 +1,4 @@
+import { rejectFailedOptionalAuth } from "../middleware/auth.js";
 import Hero from "../models/Hero.js";
 import Category from "../models/Category.js";
 import {
@@ -281,9 +282,9 @@ export async function createHero(req, res) {
 export async function listHeroes(req, res) {
   try {
     const lang = normalizeLang(req.query.lang || DEFAULT_LANG);
-    const includeInactive =
-      req.user?.role === "admin" &&
-      String(req.query.includeInactive || "").toLowerCase() === "true";
+    const wantsInactive = String(req.query.includeInactive || "").toLowerCase() === "true";
+    if (rejectFailedOptionalAuth(req, res, wantsInactive)) return;
+    const includeInactive = req.user?.role === "admin" && wantsInactive;
     const filter = includeInactive ? {} : { isActive: true };
     const heroes = await Hero.find(filter).sort({ sortOrder: 1, createdAt: -1 });
     res.json({

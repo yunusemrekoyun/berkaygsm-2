@@ -4,7 +4,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ findById: vi.fn() }));
 vi.mock("../models/User.js", () => ({ default: { findById: mocks.findById } }));
 
-const { requireAuth } = await import("./auth.js");
+const { requireAuth, optionalAuth, rejectFailedOptionalAuth } = await import("./auth.js");
 
 function createRes() {
   const res = {};
@@ -43,5 +43,29 @@ describe("requireAuth session revocation", () => {
     const next = vi.fn();
     await requireAuth({ headers: { authorization: `Bearer ${token}` } }, res, next);
     expect(next).toHaveBeenCalled();
+  });
+});
+
+describe("optionalAuth", () => {
+  it("continues anonymously but records an expired token", async () => {
+    const token = jwt.sign({ sub: "u1", exp: Math.floor(Date.now() / 1000) - 10 }, "test-access");
+    const req = { headers: { authorization: `Bearer ${token}` } };
+    const next = vi.fn();
+    await optionalAuth(req, createRes(), next);
+    expect(next).toHaveBeenCalled();
+    expect(req.userId).toBeUndefined();
+    expect(req.authError).toMatchObject({ status: 401 });
+
+    const res = createRes();
+    expect(rejectFailedOptionalAuth(req, res, true)).toBe(true);
+    expect(res.status).toHaveBeenCalledWith(401);
+    expect(rejectFailedOptionalAuth(req, createRes(), false)).toBe(false);
+  });
+
+  it("sets no auth error without an Authorization header", async () => {
+    const req = { headers: {} };
+    await optionalAuth(req, createRes(), vi.fn());
+    expect(req.authError).toBeUndefined();
+    expect(rejectFailedOptionalAuth(req, createRes(), true)).toBe(false);
   });
 });

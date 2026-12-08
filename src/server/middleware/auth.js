@@ -67,12 +67,30 @@ export async function requireAuth(req, res, next) {
   }
 }
 
+// Lenient for public traffic: a bad token continues as anonymous, but the
+// failure is kept on req.authError so admin-only views can answer 401 (the
+// client then refreshes the token and retries) instead of silently showing
+// the public data.
 export async function optionalAuth(req, res, next) {
   try {
     const resolved = await resolveUserFromAuthHeader(req);
     attachResolvedUser(req, resolved);
     return next();
-  } catch {
+  } catch (error) {
+    req.authError = {
+      status: error?.status && error.status < 500 ? error.status : 401,
+      message: error?.message || "Geçersiz veya süresi dolmuş token",
+    };
     return next();
   }
+}
+
+/**
+ * For handlers behind optionalAuth: when the caller asked for admin-only data
+ * but its token failed, answer with the auth error. Returns true if handled.
+ */
+export function rejectFailedOptionalAuth(req, res, wantsAdminData) {
+  if (!wantsAdminData || !req?.authError) return false;
+  res.status(req.authError.status).json({ message: req.authError.message });
+  return true;
 }

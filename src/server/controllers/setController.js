@@ -1,3 +1,4 @@
+import { rejectFailedOptionalAuth } from "../middleware/auth.js";
 import Set from "../models/Set.js";
 import Product from "../models/Product.js";
 import Category from "../models/Category.js";
@@ -276,9 +277,10 @@ export async function listSets(req, res) {
   try {
     const lang = normalizeLang(req.query.lang || DEFAULT_LANG);
     const search = String(req.query.search || "").trim();
+    const wantsHidden = parseBool(req.query.includeHidden, false);
+    if (rejectFailedOptionalAuth(req, res, wantsHidden)) return;
     // Hidden sets are for the admin screens only.
-    const includeHidden =
-      req.user?.role === "admin" && parseBool(req.query.includeHidden, false);
+    const includeHidden = req.user?.role === "admin" && wantsHidden;
     const view = String(req.query.view || "").trim().toLowerCase();
     const isCardView = view === "card";
     const limit = Math.min(
@@ -338,6 +340,7 @@ export async function getSet(req, res) {
       : await Set.findOne({ slug: idOrSlug });
     if (!set) return res.status(404).json({ message: "Set bulunamadı" });
     if (set.show === false && req.user?.role !== "admin") {
+      if (rejectFailedOptionalAuth(req, res, true)) return;
       return res.status(404).json({ message: "Set bulunamadı" });
     }
     await set.populate([

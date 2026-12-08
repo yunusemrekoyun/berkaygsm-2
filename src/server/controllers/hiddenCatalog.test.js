@@ -36,7 +36,7 @@ vi.mock("../models/Hero.js", () => ({
 const { listSets, getSet } = await import("./setController.js");
 const { listHeroes } = await import("./heroController.js");
 
-function call(handler, { query = {}, params = {}, user = null } = {}) {
+function call(handler, { query = {}, params = {}, user = null, authError = undefined } = {}) {
   const res = {
     statusCode: 200,
     payload: undefined,
@@ -49,7 +49,7 @@ function call(handler, { query = {}, params = {}, user = null } = {}) {
       return this;
     },
   };
-  return handler({ query, params, user }, res).then(() => res);
+  return handler({ query, params, user, authError }, res).then(() => res);
 }
 
 beforeEach(() => {
@@ -78,4 +78,26 @@ describe("hidden catalog entries", () => {
     await call(listHeroes, { query: { includeInactive: "true" }, user: { role: "admin" } });
     expect(state.heroFilter).toEqual({});
   });
+
+  it("answers 401 to admin views when the optional token failed, so the client refreshes", async () => {
+    const authError = { status: 401, message: "jwt expired" };
+    const sets = await call(listSets, { query: { includeHidden: "true" }, authError });
+    expect(sets.statusCode).toBe(401);
+    expect(state.setFilter).toBeNull();
+
+    const heroes = await call(listHeroes, { query: { includeInactive: "true" }, authError });
+    expect(heroes.statusCode).toBe(401);
+
+    state.set = { _id: "s1", slug: "gizli", show: false };
+    const hidden = await call(getSet, { params: { idOrSlug: "gizli" }, authError });
+    expect(hidden.statusCode).toBe(401);
+  });
+
+  it("keeps public requests with a stale token working", async () => {
+    const authError = { status: 401, message: "jwt expired" };
+    const res = await call(listSets, { authError });
+    expect(res.statusCode).toBe(200);
+    expect(state.setFilter.show).toBe(true);
+  });
 });
+

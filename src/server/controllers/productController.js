@@ -1,3 +1,4 @@
+import { rejectFailedOptionalAuth } from "../middleware/auth.js";
 import mongoose from "mongoose";
 import {
   DEFAULT_LANG,
@@ -72,8 +73,10 @@ export async function listProducts(req, res) {
     );
     const searchCondition = buildSearchCondition(req.query.search);
     const isAdmin = Boolean(req.user?.role === "admin");
+    const wantsHidden = parseBool(req.query.includeHidden, false);
+    if (rejectFailedOptionalAuth(req, res, wantsHidden)) return;
     // Hidden/unlisted products are for the admin screens only.
-    const includeHidden = isAdmin && parseBool(req.query.includeHidden, false);
+    const includeHidden = isAdmin && wantsHidden;
     const category = req.query.category;
     const view = String(req.query.view || "").trim().toLowerCase();
     const isCardView = view === "card";
@@ -108,6 +111,7 @@ export async function getProduct(req, res) {
     if (!product) return res.status(404).json({ message: "Ürün bulunamadı" });
     // includeHidden is honoured for admins only, who see every product anyway.
     if (!isAdmin && (!product.isActive || !product.listedInCatalog)) {
+      if (rejectFailedOptionalAuth(req, res, true)) return;
       return res.status(404).json({ message: "Ürün bulunamadı" });
     }
     const presented = await presentProductDetail(product, lang);
