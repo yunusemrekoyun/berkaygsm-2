@@ -413,8 +413,11 @@ export default function CheckoutPage() {
     } catch (error) {
       if (error?.code === "PRICE_CHANGED") {
         // Bring the cart up to date so the summary and the contract show the
-        // current total; the customer checks it and presses pay again.
+        // current total; the customer checks it, confirms the contract again
+        // and presses pay again.
         await refreshCartAfterPriceChange({ cart, coupon, isAuthenticated });
+        setLegalAccepted(false);
+        setPayAttempted(false);
         setBanner({
           variant: "warning",
           message:
