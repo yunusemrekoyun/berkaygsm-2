@@ -19,6 +19,8 @@ import {
 } from "../utils/guestCheckoutValidation.js";
 import { normaliseInvoiceIdentity } from "../utils/tckn.js";
 import { refreshCartAfterPriceChange } from "../utils/checkoutPriceChange.js";
+import { formatTRY } from "../utils/currency.js";
+import { scrollIntoViewBelowHeader } from "../utils/scrollBelowHeader.js";
 import LegalDocumentModal from "../components/legal/LegalDocumentModal.jsx";
 import {
   LEGAL_DOCUMENT_KEYS,
@@ -309,11 +311,8 @@ export default function CheckoutPage() {
   // Mesaj sayfanın üstünde çıkar; ödeme butonu (özellikle mobildeki sabit
   // çubuk) çok aşağıda kaldığı için görünmüyorsa mesaja kaydır.
   useEffect(() => {
-    const node = bannerRef.current;
-    if (!banner || !node || typeof node.scrollIntoView !== "function") return;
-    const rect = node.getBoundingClientRect();
-    if (rect.top >= 0 && rect.bottom <= window.innerHeight) return;
-    node.scrollIntoView({ behavior: "smooth", block: "center" });
+    if (!banner) return;
+    scrollIntoViewBelowHeader(bannerRef.current, { align: "center" });
   }, [banner]);
 
   const hasItems = checkoutItems.length > 0;
@@ -947,7 +946,7 @@ export default function CheckoutPage() {
                   {it.name} × {it.qty}
                 </span>
                 <span className="shrink-0 pt-0.5 text-secondary">
-                  ₺{Number(it.lineTotal || 0).toFixed(2)}
+                  {formatTRY(it.lineTotal || 0)}
                 </span>
               </li>
             ))}
@@ -958,31 +957,31 @@ export default function CheckoutPage() {
               <div className="flex justify-between">
                 <span className="text-secondary">Ara toplam</span>
                 <span className="text-primary">
-                  ₺{Number(baseSubtotal || subtotal).toFixed(2)}
+                  {formatTRY(baseSubtotal || subtotal)}
                 </span>
               </div>
               {standardDiscountAmount > 0 && (
                 <div className="flex justify-between text-emerald-700">
                   <span className="text-sm">Normal indirim</span>
-                  <span>– ₺{standardDiscountAmount.toFixed(2)}</span>
+                  <span>– {formatTRY(standardDiscountAmount)}</span>
                 </div>
               )}
               {stackedDiscountAmount > 0 && (
                 <div className="flex justify-between text-sky-700">
                   <span className="text-sm">Katlanan indirim</span>
-                  <span>– ₺{stackedDiscountAmount.toFixed(2)}</span>
+                  <span>– {formatTRY(stackedDiscountAmount)}</span>
                 </div>
               )}
               <div className="flex justify-between">
                 <span className="text-secondary">
                   {shippingName ? `Kargo (${shippingName})` : "Kargo"}
                 </span>
-                <span className="text-primary">₺{shippingFee.toFixed(2)}</span>
+                <span className="text-primary">{formatTRY(shippingFee)}</span>
               </div>
               {coupon && couponApplicable && (
                 <div className="flex justify-between text-rose-600">
                   <span className="text-sm">Kupon ({coupon.code})</span>
-                  <span>– ₺{normalizedCouponDiscount.toFixed(2)}</span>
+                  <span>– {formatTRY(normalizedCouponDiscount)}</span>
                 </div>
               )}
               {coupon && !couponApplicable && (
@@ -993,7 +992,7 @@ export default function CheckoutPage() {
               )}
               <div className="flex justify-between border-t border-border/80 pt-3 text-base font-semibold">
                 <span className="text-primary">Toplam</span>
-                <span className="text-primary">₺{totalDue.toFixed(2)}</span>
+                <span className="text-primary">{formatTRY(totalDue)}</span>
               </div>
             </div>
           </div>
@@ -1078,7 +1077,7 @@ export default function CheckoutPage() {
                 Toplam
               </p>
               <p className="truncate text-base font-semibold text-primary">
-                ₺{totalDue.toFixed(2)}
+                {formatTRY(totalDue)}
               </p>
             </div>
             <button

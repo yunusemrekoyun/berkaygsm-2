@@ -1282,7 +1282,7 @@ export default function ShopPage({
       {filtersOpen && (
         <div className="fixed inset-0 z-[130] bg-black/60 lg:hidden">
           <div className="absolute inset-0" onClick={handleCloseFilters} />
-          <div className="glass-surface absolute inset-y-0 right-0 flex h-full w-full max-w-md flex-col shadow-2xl">
+          <div className="absolute inset-y-0 right-0 flex h-full w-full max-w-md flex-col bg-white shadow-2xl">
             <div className="flex shrink-0 items-center justify-between border-b px-4 py-3">
               <h2 className="text-base font-semibold text-primary">
                 {filtersCopy.title || "Filtreler"}

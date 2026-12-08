@@ -7,6 +7,7 @@ import {
   normalizeCustomerReceiptConfig,
 } from "./customerReceiptConfig.js";
 import { formatColorLabel } from "../utils/colors.js";
+import { formatTRY } from "../utils/currency.js";
 
 export const CUSTOMER_PRINT_TEMPLATE = "customer_receipt_100x150";
 export const SELLER_PRINT_TEMPLATE = "seller_receipt_100x150";
@@ -217,15 +218,7 @@ function formatVariantParts(variant) {
 }
 
 export function formatOrderMoney(value) {
-  const amount = Number(value || 0);
-  try {
-    return new Intl.NumberFormat("tr-TR", {
-      style: "currency",
-      currency: "TRY",
-    }).format(amount);
-  } catch {
-    return `TRY ${amount.toFixed(2)}`;
-  }
+  return formatTRY(value);
 }
 
 export function formatOrderDateTime(value) {
