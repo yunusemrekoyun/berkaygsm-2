@@ -254,3 +254,15 @@ describe("signed-in buyer at checkout", () => {
     expect(signedInLegalBuyer({ user: {}, address: { fullName: "Ayşe Kaya" } }).fullName).toBe("Ayşe Kaya");
   });
 });
+
+describe("delivery liability wording", () => {
+  it("keeps the seller liable until delivery to the buyer or a person they name", () => {
+    for (const ctx of [cartContext, { ...cartContext, shippingFee: 0 }]) {
+      for (const doc of [buildPreInformationForm(ctx), buildDistanceSalesContract(ctx)]) {
+        const body = textOf(doc);
+        expect(body).not.toContain("Alıcı dışında bir kişiye");
+        expect(body).toContain("Alıcı'nın belirttiği üçüncü kişiye teslim edilinceye kadar");
+      }
+    }
+  });
+});

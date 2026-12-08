@@ -293,8 +293,11 @@ function deliveryBlocks(ctx) {
     ),
     text(
       ctx.items.length && ctx.shippingFee <= 0
-        ? "Bu siparişte kargo ücretsizdir. Teslimat adresinde Alıcı dışında bir kişiye yapılan teslimattan Satıcı sorumlu tutulamaz."
-        : "Kargo bedeli sipariş özetinde ayrıca gösterilir ve ödenecek toplam tutara dahildir. Teslimat adresinde Alıcı dışında bir kişiye yapılan teslimattan Satıcı sorumlu tutulamaz."
+        ? "Bu siparişte kargo ücretsizdir."
+        : "Kargo bedeli sipariş özetinde ayrıca gösterilir ve ödenecek toplam tutara dahildir."
+    ),
+    text(
+      "Ürün, Alıcı'ya veya Alıcı'nın belirttiği üçüncü kişiye teslim edilinceye kadar oluşan kayıp ve hasarlardan Satıcı sorumludur."
     ),
   ];
 }
