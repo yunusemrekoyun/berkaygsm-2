@@ -324,8 +324,8 @@ export default function AdminPaymentReview() {
             Kontrol edilmesi gereken siparişler
           </h2>
           <p className="text-xs text-[var(--color-text-admin-muted)]">
-            Ödemesi alınmış, otomatik oluşturulmuş ama stok eksiği veya olası mükerrer ödeme olan
-            siparişler.
+            Ödemesi alınmış, otomatik oluşturulmuş ama stok eksiği, olası mükerrer ödeme veya limiti
+            dolduğu için sayılamayan kupon kullanımı olan siparişler.
           </p>
         </div>
         <div className="admin-table-container overflow-x-auto">
