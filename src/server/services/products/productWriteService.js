@@ -19,6 +19,7 @@ import {
 } from "./productInput.js";
 import {
   collectNewProductImages,
+  discardUploadedImages,
   deleteUnsharedProductImages,
   orderProductImages,
   parseImageOrder,
@@ -57,6 +58,9 @@ export async function createProductFromInput({ body, files, price }) {
 
   const categoryDoc = category ? await resolveCategory(category) : null;
 
+  // 🔁 customAttribute’ı da normalize et (yüklemeden önce: hatalıysa dosya yüklenmez)
+  const normalizedAttr = parseCustomAttributeInput(customAttribute);
+
   // Görseller → Cloudinary (direct upload destekli)
   const uploadedAssets = await collectNewProductImages(files, body.images);
   const images = orderProductImages(
@@ -65,37 +69,41 @@ export async function createProductFromInput({ body, files, price }) {
     parseImageOrder(imageOrder)
   );
 
-  // 🔁 customAttribute’ı da normalize et
-  const normalizedAttr = parseCustomAttributeInput(customAttribute);
+  let doc;
+  try {
+    doc = new Product({
+      name: String(name).trim(),
+      price,
+      description: description ?? "",
+      careInstructions: careInstructions ?? "",
+      details: normalizeArray(details),
+      category: categoryDoc?._id ?? null,
+      colors: normalizeArray(colors),
+      sizes: normalizeArray(sizes),
+      showColors: parseBool(showColors, true),
+      showSizes: parseBool(showSizes, true),
+      customAttribute: normalizedAttr,
+      isActive: parseBool(isActive, true),
+      listedInCatalog: parseBool(listedInCatalog, true),
+      sku: sku ? String(sku).trim().toUpperCase() : undefined,
+      images, // ← artık {url, publicId, ...} dolu
+    });
 
-  const doc = new Product({
-    name: String(name).trim(),
-    price,
-    description: description ?? "",
-    careInstructions: careInstructions ?? "",
-    details: normalizeArray(details),
-    category: categoryDoc?._id ?? null,
-    colors: normalizeArray(colors),
-    sizes: normalizeArray(sizes),
-    showColors: parseBool(showColors, true),
-    showSizes: parseBool(showSizes, true),
-    customAttribute: normalizedAttr,
-    isActive: parseBool(isActive, true),
-    listedInCatalog: parseBool(listedInCatalog, true),
-    sku: sku ? String(sku).trim().toUpperCase() : undefined,
-    images, // ← artık {url, publicId, ...} dolu
-  });
+    const incomingTranslations = pickLocalizedPayload(body);
+    syncDocTranslations(
+      doc,
+      incomingTranslations,
+      buildProductTrTranslation,
+      applyProductTrTranslation
+    );
 
-  const incomingTranslations = pickLocalizedPayload(body);
-  syncDocTranslations(
-    doc,
-    incomingTranslations,
-    buildProductTrTranslation,
-    applyProductTrTranslation
-  );
-
-  await assertProductStockSkusFree(doc._id, body?.stockRows);
-  await doc.save();
+    await assertProductStockSkusFree(doc._id, body?.stockRows);
+    await doc.save();
+  } catch (err) {
+    // The product was not saved: the files uploaded for it would be orphans.
+    await discardUploadedImages(uploadedAssets.uploadedPublicIds);
+    throw err;
+  }
   await syncProductStockRows(doc._id, body?.stockRows);
   return doc;
 }
@@ -240,8 +248,13 @@ export async function updateProductFromInput(product, { body, files, lang }) {
     applyProductTrTranslation
   );
 
-  await assertProductStockSkusFree(product._id, body?.stockRows);
-  await product.save();
+  try {
+    await assertProductStockSkusFree(product._id, body?.stockRows);
+    await product.save();
+  } catch (err) {
+    await discardUploadedImages(newImages.uploadedPublicIds);
+    throw err;
+  }
   await syncProductStockRows(product._id, body?.stockRows);
   return product;
 }

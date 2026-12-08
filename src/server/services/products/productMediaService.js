@@ -103,15 +103,35 @@ async function uploadImages(files = [], folderHint = "products") {
     };
   });
 
-  return Promise.all(uploads);
+  // One failed upload must not leave the others behind as orphans.
+  const results = await Promise.allSettled(uploads);
+  const failed = results.find((result) => result.status === "rejected");
+  if (failed) {
+    await discardUploadedImages(
+      results.filter((result) => result.status === "fulfilled").map((result) => result.value.publicId)
+    );
+    throw failed.reason;
+  }
+  return results.map((result) => result.value);
+}
+
+/** Deletes files this request uploaded when the product could not be saved. */
+export async function discardUploadedImages(publicIds = []) {
+  const ids = (Array.isArray(publicIds) ? publicIds : []).filter(Boolean);
+  if (!ids.length) return;
+  await Promise.allSettled(ids.map((id) => deleteFromCloudinary(id, "image")));
 }
 
 // Yeni görseller: direct upload payload (req.body.images) + buffer → Cloudinary.
+// `uploadedPublicIds` lists only the files uploaded here from buffers; direct
+// uploads may be reused library assets and are never discarded.
 export async function collectNewProductImages(files, rawImages) {
   const fileList = Array.isArray(files) ? files : [];
   const directImages = extractAssetList(rawImages, { folder: "products" });
   const uploadedImages = fileList.length
     ? await uploadImages(fileList, "products")
     : [];
-  return [...directImages, ...uploadedImages];
+  return Object.assign([...directImages, ...uploadedImages], {
+    uploadedPublicIds: uploadedImages.map((image) => image.publicId).filter(Boolean),
+  });
 }
