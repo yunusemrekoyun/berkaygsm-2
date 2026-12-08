@@ -351,7 +351,7 @@ export default function FaqTranslationModal({
     try {
       const payload = buildPayloadFromDraft(draft, structure);
       await faqApi.updateTranslations(payload, lang);
-      const refreshed = await faqApi.get(baseLang);
+      const refreshed = await faqApi.manage(baseLang);
       const nextFaq = refreshed?.faq || refreshed;
       setDrafts(
         createTranslationDrafts(nextFaq, langs, buildSectionsStructure(nextFaq))

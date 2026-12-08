@@ -236,7 +236,7 @@ export default function PrivacyTranslationModal({
       };
 
       await privacyApi.updateTranslations(payload, lang);
-      const refreshed = await privacyApi.get(baseLang);
+      const refreshed = await privacyApi.manage(baseLang);
       const nextPrivacy = refreshed?.privacyPolicy || refreshed;
       setDrafts(
         createTranslationDrafts(nextPrivacy, langs, buildSectionsStructure(nextPrivacy))
