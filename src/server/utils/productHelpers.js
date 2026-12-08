@@ -146,6 +146,9 @@ export function shapeProduct(
         name: discount.name,
         percentage: Number(discount.percentage) || 0,
         description: discount.description || "",
+        // Stacking flags: the cart must apply the same rules as the server.
+        allowCouponStacking: discount.allowCouponStacking !== false,
+        allowStackedDiscountStacking: discount.allowStackedDiscountStacking !== false,
       }
     : null;
 
