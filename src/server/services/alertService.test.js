@@ -52,6 +52,22 @@ describe("alertService", () => {
     expect(d.fetchImpl).not.toHaveBeenCalled();
   });
 
+  it("keeps a longer dedupe window for keys that ask for one", async () => {
+    const d = deps({ env: { ...env, ALERT_MAX_PER_HOUR: "100" } });
+    const sixHours = 6 * 60 * 60_000;
+    const send = (now) =>
+      notifyAlert({ title: "MNG", dedupeKey: "mng", dedupeWindowMs: sixHours }, { ...d, now });
+    const results = [];
+    // A day-long outage, retried every 30 minutes.
+    for (let i = 0; i < 48; i += 1) results.push(await send(1_000_000 + i * 30 * 60_000));
+    expect(results.filter(Boolean)).toHaveLength(4);
+    // Other keys still use the 10-minute window, unaffected by the long one.
+    await expect(notifyAlert({ title: "x", dedupeKey: "other" }, { ...d, now: 2_000_000 })).resolves.toBe(true);
+    await expect(
+      notifyAlert({ title: "x", dedupeKey: "other" }, { ...d, now: 2_000_000 + 11 * 60_000 })
+    ).resolves.toBe(true);
+  });
+
   it("does not try e-mail when SMTP is not configured", async () => {
     const d = deps({ mailConfigured: false });
     await expect(notifyAlert({ title: "t" }, d)).resolves.toBe(false);

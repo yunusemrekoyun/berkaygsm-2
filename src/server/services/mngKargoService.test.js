@@ -93,7 +93,7 @@ describe("MNG API calls", () => {
     ).rejects.toBeInstanceOf(MngConfigError);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(notifyAlert).toHaveBeenCalledWith(
-      expect.objectContaining({ dedupeKey: "mng:config" })
+      expect.objectContaining({ dedupeKey: "mng:config", dedupeWindowMs: 6 * 60 * 60 * 1000 })
     );
   });
 

@@ -374,7 +374,7 @@ describe("syncShippedOrders", () => {
     const summary = await syncShippedOrders({ env: {}, deps });
     expect(summary).toMatchObject({ mode: "bulk", checked: 1, errors: 1, aborted: "errors" });
     expect(deps.notifyAlert).toHaveBeenCalledWith(
-      expect.objectContaining({ dedupeKey: "mng-sync:failed" })
+      expect.objectContaining({ dedupeKey: "mng-sync:failed", dedupeWindowMs: 6 * 60 * 60 * 1000 })
     );
   });
 
@@ -397,7 +397,7 @@ describe("syncShippedOrders", () => {
     expect(summary).toMatchObject({ checked: 1, errors: 1, aborted: "config" });
     expect(deps.fetchShipmentStatus).toHaveBeenCalledTimes(1);
     expect(deps.notifyAlert).toHaveBeenCalledWith(
-      expect.objectContaining({ dedupeKey: "mng-sync:failed" })
+      expect.objectContaining({ dedupeKey: "mng-sync:failed", dedupeWindowMs: 6 * 60 * 60 * 1000 })
     );
   });
 

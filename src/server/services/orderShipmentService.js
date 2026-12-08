@@ -626,6 +626,9 @@ export async function syncShippedOrders({
       title: "MNG kargo senkronu çalışmadı",
       details: summary,
       dedupeKey: "mng-sync:failed",
+      // The timer runs every 30 minutes; a long outage mails a few times a
+      // day instead of using up the daily alert e-mail budget.
+      dedupeWindowMs: 6 * 60 * 60 * 1000,
     });
   }
   return summary;

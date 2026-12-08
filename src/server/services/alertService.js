@@ -73,11 +73,15 @@ export function formatAlertText({ level = "error", title = "", details, environm
 
 /**
  * Returns true when an alert with this key may be sent now, and records it.
- * Same key: at most once per DEDUPE_WINDOW_MS. All keys: at most maxPerHour.
+ * Same key: at most once per dedupe window (DEDUPE_WINDOW_MS unless the
+ * caller gives a longer one). All keys: at most maxPerHour.
  */
-export function shouldSendAlert(dedupeKey, { now = Date.now(), maxPerHour = DEFAULT_MAX_PER_HOUR } = {}) {
-  for (const [key, sentAt] of state.lastSentByKey) {
-    if (now - sentAt >= DEDUPE_WINDOW_MS) state.lastSentByKey.delete(key);
+export function shouldSendAlert(
+  dedupeKey,
+  { now = Date.now(), maxPerHour = DEFAULT_MAX_PER_HOUR, dedupeWindowMs = DEDUPE_WINDOW_MS } = {}
+) {
+  for (const [key, entry] of state.lastSentByKey) {
+    if (now - entry.at >= entry.windowMs) state.lastSentByKey.delete(key);
   }
   state.sentTimestamps = state.sentTimestamps.filter((ts) => now - ts < HOURLY_WINDOW_MS);
 
@@ -90,7 +94,10 @@ export function shouldSendAlert(dedupeKey, { now = Date.now(), maxPerHour = DEFA
     return false;
   }
 
-  if (dedupeKey) state.lastSentByKey.set(dedupeKey, now);
+  if (dedupeKey) {
+    const windowMs = Number(dedupeWindowMs) > 0 ? Number(dedupeWindowMs) : DEDUPE_WINDOW_MS;
+    state.lastSentByKey.set(dedupeKey, { at: now, windowMs });
+  }
   state.sentTimestamps.push(now);
   return true;
 }
@@ -191,7 +198,7 @@ async function sendViaTelegram(config, alert, { fetchImpl }) {
  * limited or failed. Never throws.
  */
 export async function notifyAlert(
-  { level = "error", title = "", details = null, dedupeKey = "" } = {},
+  { level = "error", title = "", details = null, dedupeKey = "", dedupeWindowMs = DEDUPE_WINDOW_MS } = {},
   {
     env = process.env,
     fetchImpl = globalThis.fetch,
@@ -205,7 +212,7 @@ export async function notifyAlert(
     if (!config.alertEmail && !config.telegram) return false;
 
     const key = dedupeKey || `${level}:${title}`;
-    if (!shouldSendAlert(key, { now, maxPerHour: config.maxPerHour })) return false;
+    if (!shouldSendAlert(key, { now, maxPerHour: config.maxPerHour, dedupeWindowMs })) return false;
 
     const suppressed = state.suppressedSinceLast;
     state.suppressedSinceLast = 0;

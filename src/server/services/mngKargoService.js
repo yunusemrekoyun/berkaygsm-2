@@ -84,6 +84,7 @@ function requireConfig(env = process.env) {
       title: "MNG Kargo yapılandırması eksik",
       details: config.error,
       dedupeKey: "mng:config",
+      dedupeWindowMs: 6 * 60 * 60 * 1000,
     });
     throw new MngConfigError(config.error);
   }
