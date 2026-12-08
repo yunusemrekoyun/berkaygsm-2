@@ -72,9 +72,13 @@ describe("buildProductJsonLd", () => {
     expect(data.sku).toBeUndefined();
   });
 
-  it("treats products without stock tracking as in stock", () => {
-    const data = buildProductJsonLd({ ...baseProduct, inventory: [] });
-    expect(data.offers.availability).toBe("https://schema.org/InStock");
+  it("reports products without stock rows as out of stock, like checkout", () => {
+    expect(buildProductJsonLd({ ...baseProduct, inventory: [] }).offers.availability).toBe(
+      "https://schema.org/OutOfStock"
+    );
+    expect(buildProductJsonLd({ ...baseProduct, inventory: undefined }).offers.availability).toBe(
+      "https://schema.org/OutOfStock"
+    );
   });
 
   it("falls back to the logo when there is no image", () => {

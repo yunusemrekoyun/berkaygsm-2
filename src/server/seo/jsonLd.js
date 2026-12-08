@@ -98,6 +98,9 @@ function collectImageUrls(images = [], fallback = null) {
 }
 
 export function resolveAvailability(product) {
+  const inventory = Array.isArray(product?.inventory) ? product.inventory : [];
+  // Checkout rejects a product without stock rows, so it cannot be bought.
+  if (inventory.length === 0) return `${SCHEMA}/OutOfStock`;
   const stock = computeAvailableStock(product, { for: "catalog" });
   return stock > 0 ? `${SCHEMA}/InStock` : `${SCHEMA}/OutOfStock`;
 }
