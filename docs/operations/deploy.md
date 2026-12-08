@@ -205,6 +205,12 @@ Add `--network host` when `MONGODB_URI` points at the host. This build has no
 `BUILD_ENV_HASH` (default `none`), so it never shares its `npm run build`
 layer with a deploy build.
 
+These scripts run with plain Node, outside Next: `bootstrapRuntime()` registers
+a resolve hook (`ops/runtime/nextResolveHook.mjs`) so services that import
+`next/cache` still load. Their cache invalidation is only queued and logged, so
+the live site shows changed stock after its own revalidate window (60-300 s)
+or the next deploy.
+
 ## One-time server setup
 
 `ops/deploy/server-setup.sh` (as root) does the following:

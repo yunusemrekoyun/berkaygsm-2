@@ -4,6 +4,7 @@ import path from "path";
 import process from "process";
 import { fileURLToPath } from "url";
 import { connectDB } from "../../src/server/config/db.js";
+import { registerNextResolveHook } from "../runtime/nextResolveHook.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -75,6 +76,8 @@ export async function loadEnvFile(explicitPath) {
 }
 
 export async function bootstrapRuntime({ envFile } = {}) {
+  // Server services reached by maintenance scripts import "next/cache".
+  registerNextResolveHook();
   const loadedEnvFile = await loadEnvFile(envFile);
   await connectDB();
   return { envFile: loadedEnvFile };
