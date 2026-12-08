@@ -259,6 +259,14 @@ export const register = async (req, res) => {
   } = req.body || {};
   if (!firstName || !lastName || !email || !password)
     return res.status(400).json({ message: "Zorunlu alanlar eksik" });
+  if (
+    typeof firstName !== "string" ||
+    typeof lastName !== "string" ||
+    typeof password !== "string" ||
+    (phone != null && typeof phone !== "string")
+  ) {
+    return res.status(400).json({ message: "Geçersiz istek içeriği" });
+  }
 
   if (
     !parseBooleanLike(termsAccepted, false) ||
@@ -293,10 +301,10 @@ export const register = async (req, res) => {
     userAgent: getUserAgent(req),
   });
   const user = await User.create({
-    firstName,
-    lastName,
+    firstName: firstName.trim(),
+    lastName: lastName.trim(),
     email: normalizedEmail,
-    phone,
+    phone: typeof phone === "string" ? phone.trim() : phone,
     maintenanceAnnouncementsEnabled:
       maintenanceAnnouncementsEnabled !== undefined
         ? parseBooleanLike(maintenanceAnnouncementsEnabled, true)
