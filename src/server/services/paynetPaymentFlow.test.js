@@ -689,8 +689,27 @@ describe("payment status endpoint", () => {
 
     expect(res.body.state).toBe("paid");
     expect(res.body.isGuest).toBe(true);
-    expect(res.body.order.items).toEqual([{ name: "Şeffaf Kılıf", qty: 1, unitPrice: 100 }]);
+    expect(res.body.order.items).toEqual([
+      { name: "Şeffaf Kılıf", qty: 1, unitPrice: 100, lineTotal: 100 },
+    ]);
+    expect(res.body.order).toMatchObject({ couponCode: null, couponDiscount: 0 });
     expect(JSON.stringify(res.body)).not.toMatch(/ayse@example\.com|Kütahya/);
+  });
+
+  it("returns the coupon discount so the lines add up to the total charged", async () => {
+    await initialize();
+    const { referanceNo } = latestSession();
+    paynetSays(paidRow(referanceNo));
+    await callback(referanceNo);
+    const [order] = Order.all();
+    const stored = Order.store.get(String(order._id));
+    stored.coupon = { code: "YILBASI" };
+    stored.pricing = { ...(stored.pricing || {}), couponDiscountAmount: 10 };
+
+    const res = makeRes();
+    await getPaynetPaymentStatus({ query: { ref: referanceNo } }, res);
+
+    expect(res.body.order).toMatchObject({ couponCode: "YILBASI", couponDiscount: 10 });
   });
 });
 

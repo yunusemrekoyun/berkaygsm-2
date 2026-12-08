@@ -14,6 +14,7 @@ import { runInMongoTransaction } from "../db/transaction.js";
 import { expireDuePaynetSessions } from "../services/paynetSessionLifecycle.js";
 import { assertOpenSessionCapacity } from "../services/paynetOpenSessionLimit.js";
 import { ipBucket } from "../utils/clientIp.js";
+import { orderLineTotal } from "../services/order/lineTotal.js";
 import { assertPaynetConfigured, getPaynetCallbackUrl, getPaynetReturnUrl } from "../config/paynet.js";
 import {
   checkPaynetTransaction,
@@ -1105,7 +1106,9 @@ export async function getPaynetPaymentStatus(req, res) {
   let order = null;
   if (session.order) {
     const doc = await Order.findById(session.order)
-      .select("orderNumber status payment.status items.name items.qty items.unitPrice shipping shippingName total")
+      .select(
+        "orderNumber status payment.status items.name items.qty items.unitPrice items.pricing subtotal shipping shippingName total coupon.code pricing.couponDiscountAmount"
+      )
       .lean();
     if (doc) {
       order = {
@@ -1116,7 +1119,11 @@ export async function getPaynetPaymentStatus(req, res) {
           name: item.name,
           qty: item.qty,
           unitPrice: item.unitPrice,
+          lineTotal: orderLineTotal(item),
         })),
+        subtotal: Number(doc.subtotal || 0),
+        couponCode: doc.coupon?.code || null,
+        couponDiscount: Number(doc.pricing?.couponDiscountAmount || 0),
         shipping: doc.shipping,
         shippingName: doc.shippingName,
         total: doc.total,

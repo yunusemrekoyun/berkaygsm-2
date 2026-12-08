@@ -222,11 +222,19 @@ export default function SuccessPage() {
                       {it.name} × {it.qty}
                     </span>
                     <span className="text-secondary">
-                      ₺{Number(it.unitPrice * it.qty).toFixed(2)}
+                      ₺{Number(it.lineTotal ?? it.unitPrice * it.qty).toFixed(2)}
                     </span>
                   </li>
                 ))}
               </ul>
+              {Number(order.couponDiscount) > 0 && (
+                <div className="mt-2 flex justify-between text-secondary">
+                  <span>
+                    Kupon indirimi{order.couponCode ? ` (${order.couponCode})` : ""}
+                  </span>
+                  <span>-₺{Number(order.couponDiscount).toFixed(2)}</span>
+                </div>
+              )}
               <div className="mt-3 border-t border-border pt-3 flex justify-between">
                 <span className="text-primary font-semibold">Toplam</span>
                 <span className="text-primary font-semibold">
