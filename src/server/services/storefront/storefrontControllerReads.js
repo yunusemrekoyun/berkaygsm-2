@@ -106,6 +106,9 @@ export async function getSetsPageData(lang = DEFAULT_LANG) {
 export async function getSetPageData(slug, lang = DEFAULT_LANG) {
   const value = String(slug || "").trim();
   if (!value || isObjectIdLike(value)) return null;
+  // Set.slug is `lowercase: true`, so the lookup would match other casing
+  // too; null sends the page to the 308 redirect (findRenamedSetSlug).
+  if (value !== value.toLowerCase()) return null;
   return getCachedSetPageData(value, normalizeLang(lang));
 }
 

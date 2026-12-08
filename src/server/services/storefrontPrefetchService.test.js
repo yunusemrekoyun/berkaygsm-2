@@ -181,6 +181,24 @@ describe("renamed set lookup", () => {
   });
 });
 
+describe("page data for other casing", () => {
+  // Mongoose lowercases slug filters (the schema field is lowercase: true),
+  // so these mocks match regardless of case, like the real models do.
+  it("returns no product page for an uppercase slug, so the page redirects", async () => {
+    state.renamedProduct = product("p9", "iphone-15-kilif", null);
+    expect(await service.getProductPageData("IPhone-15-Kilif")).toBeNull();
+    expect(await service.findRenamedProductSlug("IPhone-15-Kilif")).toBe("iphone-15-kilif");
+  });
+
+  it("returns no set page for an uppercase slug, so the page redirects", async () => {
+    const set = { _id: "64b7f0c2a1b2c3d4e5f60720", slug: "kilif-seti", show: true, products: [] };
+    state.setLookup = (filter) =>
+      String(filter.slug || "").toLowerCase() === set.slug ? set : null;
+    expect(await service.getSetPageData("Kilif-Seti")).toBeNull();
+    state.setLookup = null;
+  });
+});
+
 describe("findCanonicalSlug", () => {
   const ID = "64b7f0c2a1b2c3d4e5f60718";
   const docs = [{ _id: ID, slug: "iphone-15-kilif", previousSlugs: ["eski-kilif"] }];

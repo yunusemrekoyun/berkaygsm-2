@@ -453,7 +453,13 @@ export async function findRenamedSetSlug(param) {
 }
 
 export async function getProductPageData(slug, lang = DEFAULT_LANG) {
-  return getCachedProductPageData(String(slug || ""), normalizeLang(lang));
+  const value = String(slug || "");
+  // Product.slug is `lowercase: true`, so Mongoose would lowercase the filter
+  // and match other casing too. Answer null instead: the page then redirects
+  // (308) to the canonical slug through findRenamedProductSlug, and no cache
+  // entry is made per casing.
+  if (value !== value.toLowerCase()) return null;
+  return getCachedProductPageData(value, normalizeLang(lang));
 }
 
 
