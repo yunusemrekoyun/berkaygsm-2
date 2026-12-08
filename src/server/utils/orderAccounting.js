@@ -70,9 +70,9 @@ function addUsageEntry(targetMap, entry) {
   if (!productId) return;
 
   const variant = {
-    color: normalizeVariantValue(entry?.color),
-    size: normalizeVariantValue(entry?.size),
-    attribute: normalizeVariantValue(entry?.attribute),
+    color: normalizeVariantValue(entry?.color ?? entry?.variant?.color),
+    size: normalizeVariantValue(entry?.size ?? entry?.variant?.size),
+    attribute: normalizeVariantValue(entry?.attribute ?? entry?.variant?.attribute),
   };
   const qty = Math.max(1, Math.floor(Number(entry?.qty || 0) || 0));
   if (qty <= 0) return;
@@ -80,6 +80,9 @@ function addUsageEntry(targetMap, entry) {
   const key = makeStockUsageKey(productId, variant);
   const current = targetMap.get(key) || {
     productId,
+    color: variant.color,
+    size: variant.size,
+    attribute: variant.attribute,
     variant,
     qty: 0,
     source: entry?.source || "product",

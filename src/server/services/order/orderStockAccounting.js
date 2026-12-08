@@ -102,9 +102,9 @@ export async function restoreStockUsageSnapshot(stockEntries = [], session = nul
       const productId = String(entry?.productId || "").trim();
       if (!mongoose.Types.ObjectId.isValid(productId)) return null;
       const variant = {
-        color: entry?.color ?? null,
-        size: entry?.size ?? null,
-        attribute: entry?.attribute ?? null,
+        color: entry?.color ?? entry?.variant?.color ?? null,
+        size: entry?.size ?? entry?.variant?.size ?? null,
+        attribute: entry?.attribute ?? entry?.variant?.attribute ?? null,
       };
       const qty = Math.max(1, Math.floor(Number(entry?.qty || 0) || 0));
       if (qty <= 0) return null;
@@ -193,9 +193,9 @@ export async function applyOrderStockAccounting(order, options = {}) {
     if (qty <= 0) continue;
 
     const variant = {
-      color: entry?.color ?? null,
-      size: entry?.size ?? null,
-      attribute: entry?.attribute ?? null,
+      color: entry?.color ?? entry?.variant?.color ?? null,
+      size: entry?.size ?? entry?.variant?.size ?? null,
+      attribute: entry?.attribute ?? entry?.variant?.attribute ?? null,
     };
     const variantKey = makeVariantKey(variant);
     const bucket = buckets.get(productId);
@@ -318,9 +318,9 @@ export async function deductStockEntriesBestEffort(stockEntries = [], options = 
     if (!mongoose.Types.ObjectId.isValid(productId) || requested <= 0) continue;
 
     const variant = {
-      color: entry?.color ?? null,
-      size: entry?.size ?? null,
-      attribute: entry?.attribute ?? null,
+      color: entry?.color ?? entry?.variant?.color ?? null,
+      size: entry?.size ?? entry?.variant?.size ?? null,
+      attribute: entry?.attribute ?? entry?.variant?.attribute ?? null,
     };
     const variantKey = makeVariantKey(variant);
     const rowsQuery = StockItem.find({
@@ -438,9 +438,9 @@ export function buildReservedStockEntryMap(stockEntries = []) {
     if (!productId) continue;
 
     const variantKey = makeVariantKey({
-      color: entry?.color ?? null,
-      size: entry?.size ?? null,
-      attribute: entry?.attribute ?? null,
+      color: entry?.color ?? entry?.variant?.color ?? null,
+      size: entry?.size ?? entry?.variant?.size ?? null,
+      attribute: entry?.attribute ?? entry?.variant?.attribute ?? null,
     });
     const reservedQty = Math.max(
       0,

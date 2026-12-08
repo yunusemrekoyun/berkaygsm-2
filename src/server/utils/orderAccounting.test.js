@@ -72,6 +72,9 @@ describe("orderAccounting", () => {
     expect(entries).toEqual([
       {
         productId: "p1",
+        color: "Siyah",
+        size: "128GB",
+        attribute: null,
         variant: { color: "Siyah", size: "128GB", attribute: null },
         qty: 2,
         source: "product",
@@ -80,6 +83,9 @@ describe("orderAccounting", () => {
       },
       {
         productId: "p2",
+        color: "Beyaz",
+        size: "Model A",
+        attribute: null,
         variant: { color: "Beyaz", size: "Model A", attribute: null },
         qty: 6,
         source: "set_selection",
@@ -115,6 +121,9 @@ describe("orderAccounting", () => {
     expect(entries).toEqual([
       {
         productId: "p1",
+        color: "Siyah",
+        size: "128GB",
+        attribute: null,
         variant: { color: "Siyah", size: "128GB", attribute: null },
         qty: 1,
         source: "product",
