@@ -122,6 +122,9 @@ export const stocksApi = {
       ...(it?.sku ? { sku: it.sku } : {}),
       ...(it?.note !== undefined ? { note: it.note } : {}),
       ...(it?.isActive !== undefined ? { isActive: !!it.isActive } : {}),
+      ...(Number.isFinite(Number(it?.originalQtyOnHand)) && it?.originalQtyOnHand !== null
+        ? { originalQtyOnHand: Number(it.originalQtyOnHand) }
+        : {}),
     }));
     const data = await http(`/stocks/sync`, {
       method: "PUT",

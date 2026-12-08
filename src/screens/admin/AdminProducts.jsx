@@ -163,8 +163,20 @@ function hasStockChanged(stockLines, originalInventory) {
   });
 }
 
-const normalizeStockLines = (stockLines = []) => {
+const stockLineKey = (line) =>
+  [line?.color ?? "", line?.size ?? "", line?.attributeValue ?? ""].join("||");
+
+/**
+ * originalInventory: stok formunun açıldığı andaki miktarlar. Sunucu yalnızca
+ * farkı uygular; bu sırada siparişlerin/ödeme rezervasyonlarının düştüğü
+ * adetler ezilmez.
+ */
+const normalizeStockLines = (stockLines = [], originalInventory = null) => {
   if (!Array.isArray(stockLines)) return [];
+  const originalMap = new Map();
+  (Array.isArray(originalInventory) ? originalInventory : []).forEach((item) => {
+    originalMap.set(stockLineKey(item), Number(item?.stock) || 0);
+  });
   const map = new Map();
   stockLines.forEach((line) => {
     const key = [
@@ -181,17 +193,18 @@ const normalizeStockLines = (stockLines = []) => {
       sku: line?.sku,
       note: line?.note,
       isActive: line?.isActive,
+      ...(originalMap.has(key) ? { originalQtyOnHand: originalMap.get(key) } : {}),
     });
   });
   return Array.from(map.values());
 };
 
-const syncProductStocks = async (ownerId, stockLines = []) => {
+const syncProductStocks = async (ownerId, stockLines = [], originalInventory = null) => {
   if (!ownerId || !Array.isArray(stockLines)) {
     return { ok: true, count: 0, recovered: false };
   }
 
-  const normalized = normalizeStockLines(stockLines);
+  const normalized = normalizeStockLines(stockLines, originalInventory);
 
   await stocksApi
     .replace({
@@ -566,7 +579,7 @@ export default function AdminProducts() {
           null;
         if (ownerId) {
           try {
-            await syncProductStocks(ownerId, stockLines);
+            await syncProductStocks(ownerId, stockLines, originalInventoryRef.current);
             originalInventoryRef.current = stockLines.map((l) => ({
               color: l.color ?? null,
               size: l.size ?? null,

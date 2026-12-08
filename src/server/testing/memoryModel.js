@@ -3,7 +3,7 @@
  * controller/service code without a database. It supports the query surface
  * the payment flow uses: find/findOne/findById/findOneAndUpdate/updateOne/
  * create/exists/deleteOne/bulkWrite with $set/$inc/$setOnInsert, upsert and
- * the filter operators $in/$ne/$lt/$lte/$gt/$gte/$exists/$or.
+ * the filter operators $in/$nin/$ne/$lt/$lte/$gt/$gte/$exists/$or.
  *
  * Every operation is applied synchronously when the query is awaited, so
  * Promise.all over two "requests" interleaves like two real requests would at
@@ -87,6 +87,10 @@ function matchCondition(value, cond) {
       switch (op) {
         case "$in":
           return arg.some((candidate) =>
+            Array.isArray(value) ? value.some((v) => equals(v, candidate)) : equals(value, candidate)
+          );
+        case "$nin":
+          return !arg.some((candidate) =>
             Array.isArray(value) ? value.some((v) => equals(v, candidate)) : equals(value, candidate)
           );
         case "$ne":

@@ -23,7 +23,10 @@ import {
   orderProductImages,
   parseImageOrder,
 } from "./productMediaService.js";
-import { syncProductStockRows } from "./productStockService.js";
+import {
+  assertProductStockSkusFree,
+  syncProductStockRows,
+} from "./productStockService.js";
 import {
   applyProductTrTranslation,
   buildProductTrTranslation,
@@ -91,6 +94,7 @@ export async function createProductFromInput({ body, files, price }) {
     applyProductTrTranslation
   );
 
+  await assertProductStockSkusFree(doc._id, body?.stockRows);
   await doc.save();
   await syncProductStockRows(doc._id, body?.stockRows);
   return doc;
@@ -236,6 +240,7 @@ export async function updateProductFromInput(product, { body, files, lang }) {
     applyProductTrTranslation
   );
 
+  await assertProductStockSkusFree(product._id, body?.stockRows);
   await product.save();
   await syncProductStockRows(product._id, body?.stockRows);
   return product;

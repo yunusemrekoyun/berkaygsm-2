@@ -4,6 +4,7 @@ import StockItem from "../models/StockItem.js";
 import Product from "../models/Product.js";
 import SetModel from "../models/Set.js";
 import { maybeCreateLowStockNotification } from "../services/adminNotificationService.js";
+import { syncProductStockRows } from "../services/products/productStockService.js";
 
 async function revalidateOwnerCache(ownerModel, owner) {
   if (ownerModel !== "Product") return;
@@ -300,6 +301,12 @@ export async function syncOwnerStocks(req, res) {
   try {
     const { ownerModel, owner, rows = [] } = req.body || {};
     await assertOwner(ownerModel, owner);
+    if (ownerModel === "Product") {
+      // Delta-based, transactional write shared with the product form.
+      const result = await syncProductStockRows(owner, Array.isArray(rows) ? rows : []);
+      await revalidateOwnerCache(ownerModel, owner);
+      return res.json({ ok: true, count: result.count || 0 });
+    }
     if (Array.isArray(rows) && rows.length === 0) {
       await StockItem.deleteMany({ ownerModel, owner });
       return res.json({ ok: true, count: 0 });
@@ -450,9 +457,10 @@ export async function syncOwnerStocks(req, res) {
   } catch (err) {
     if (err?.code === 11000 && err?.keyPattern?.sku)
       return res.status(400).json({ message: "SKU zaten mevcut" });
-    const status = /ownerModel|valid ObjectId|not found/.test(err.message)
-      ? 400
-      : 500;
+    const status =
+      err?.status === 400 || /ownerModel|valid ObjectId|not found/.test(err.message)
+        ? 400
+        : 500;
     res.status(status).json({ message: err.message || "Senkronizasyon başarısız" });
   }
 }

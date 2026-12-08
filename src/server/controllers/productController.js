@@ -56,7 +56,7 @@ export async function createProduct(req, res) {
       product: await presentSavedProduct(doc, lang),
     });
   } catch (err) {
-    if (err?.code === 11000 && err?.keyPattern?.sku)
+    if (err?.code === 11000 && (err?.keyPattern?.sku || /sku/i.test(String(err?.message || ""))))
       return res.status(400).json({ message: "SKU zaten mevcut" });
     res.status(400).json({ message: err.message || "Oluşturma başarısız" });
   }
@@ -142,7 +142,7 @@ export async function updateProduct(req, res) {
     });
     res.json({ product: await presentSavedProduct(product, lang) });
   } catch (err) {
-    if (err?.code === 11000 && err?.keyPattern?.sku)
+    if (err?.code === 11000 && (err?.keyPattern?.sku || /sku/i.test(String(err?.message || ""))))
       return res.status(400).json({ message: "SKU zaten mevcut" });
     res.status(400).json({ message: err.message || "Güncelleme başarısız" });
   }
