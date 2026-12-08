@@ -66,7 +66,8 @@ npm run deploy -- --status
     operational alerts from the app and from the host monitor. Unset: no
     alert mails.
   - `ALERT_MAX_PER_HOUR` (default 20): cap on app alerts per hour; the same
-    alert is sent at most once per 10 minutes.
+    alert is sent at most once per 10 minutes (MNG sync and MNG config
+    alerts: once per 6 hours).
   - `ALERT_EMAIL_MAX_PER_HOUR` (default 6) and `ALERT_EMAIL_MAX_PER_DAY`
     (default 40): stricter caps for alert e-mails only. They go through the
     shop's Gmail account, which also sends order mails (plain Gmail allows
@@ -91,6 +92,19 @@ npm run deploy -- --status
   - `RATE_LIMIT_ACCOUNT_PASSWORD_MAX` (default 10, per account and client IP)
     and `RATE_LIMIT_ACCOUNT_PASSWORD_GLOBAL_MAX` (default 100, per account):
     wrong passwords before login/password change is blocked for 15 minutes.
+    `RATE_LIMIT_ACCOUNT_PASSWORD_WINDOW_MS` (default 900000) sets that window.
+  - `RATE_LIMIT_PASSWORD_RESET_EMAIL_MAX` / `_WINDOW_MS` (3 / 3600000):
+    password reset requests per e-mail address; `RATE_LIMIT_PASSWORD_RESET_IP_MAX`
+    / `_WINDOW_MS` (10 / 900000): per client IP.
+  - `RATE_LIMIT_PAYMENT_STATUS_MAX` (default 60): payment status polls per
+    client per minute.
+  - `PAYNET_MAINTENANCE_TIMER`: leave unset in production. `off` turns off the
+    in-process timer that expires payment sessions and releases their held
+    stock (for tests or one-off scripts only).
+  - `MNG_TRACKING_URL_TEMPLATE`: optional, must contain `{barcode}`. Used when
+    MNG returns no tracking URL; unset, those shipments have no tracking link
+    in mails. `MNG_SYNC_BATCH_SIZE` (25) and `MNG_SYNC_TIME_BUDGET_MS` (55000)
+    tune each mng-sync run.
 - Backup and cron (host jobs, read from the same `.env`):
   - `BACKUP_RCLONE_REMOTE`: rclone target for the Drive copy (unset: no Drive
     copy, logged; the local dump then counts as the successful backup the
