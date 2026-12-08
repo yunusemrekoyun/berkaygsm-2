@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  expandIPv6,
   getClientIp,
+  ipBucket,
   isLoopbackIp,
   shouldTrustProxyIpHeaders,
 } from "./clientIp.js";
@@ -107,5 +109,27 @@ describe("clientIp utils", () => {
     expect(isLoopbackIp("::ffff:127.0.0.1")).toBe(true);
     expect(isLoopbackIp("localhost")).toBe(true);
     expect(isLoopbackIp("10.0.0.1")).toBe(false);
+  });
+});
+
+describe("ipBucket", () => {
+  it("keeps IPv4 addresses as they are", () => {
+    expect(ipBucket("85.105.1.2")).toBe("85.105.1.2");
+    expect(ipBucket("")).toBe("");
+  });
+
+  it("maps every address in one IPv6 /64 to the same bucket", () => {
+    const a = ipBucket("2a02:ff0:1:2::1");
+    const b = ipBucket("2a02:0ff0:0001:0002:abcd:ef01:2345:6789");
+    expect(a).toBe("2a02:0ff0:0001:0002::/64");
+    expect(b).toBe(a);
+    expect(ipBucket("2a02:ff0:1:3::1")).not.toBe(a);
+  });
+
+  it("expands compressed forms", () => {
+    expect(expandIPv6("::1")).toBe("0000:0000:0000:0000:0000:0000:0000:0001");
+    expect(expandIPv6("fe80::")).toBe("fe80:0000:0000:0000:0000:0000:0000:0000");
+    expect(expandIPv6("::ffff:1.2.3.4")).toBe("0000:0000:0000:0000:0000:ffff:0102:0304");
+    expect(expandIPv6("1.2.3.4")).toBe("");
   });
 });

@@ -112,3 +112,48 @@ export function getClientIp(headers = {}, options = {}) {
 
   return candidates.find(Boolean) || "";
 }
+
+/** Expands an IPv6 address to 8 groups of 4 hex digits ("" if invalid). */
+export function expandIPv6(value = "") {
+  let ip = String(value || "").trim().toLowerCase();
+  if (!net.isIPv6(ip)) return "";
+  const zoneIndex = ip.indexOf("%");
+  if (zoneIndex >= 0) ip = ip.slice(0, zoneIndex);
+
+  // Trailing dotted IPv4 (e.g. ::ffff:1.2.3.4) becomes two hex groups.
+  const v4Match = ip.match(/(\d{1,3}(?:\.\d{1,3}){3})$/);
+  if (v4Match) {
+    const octets = v4Match[1].split(".").map(Number);
+    const tail = [
+      ((octets[0] << 8) | octets[1]).toString(16),
+      ((octets[2] << 8) | octets[3]).toString(16),
+    ].join(":");
+    ip = ip.slice(0, -v4Match[1].length) + tail;
+  }
+
+  const [head, tail = null] = ip.split("::");
+  const headGroups = head ? head.split(":") : [];
+  const tailGroups = tail === null ? [] : tail ? tail.split(":") : [];
+  const missing = 8 - headGroups.length - tailGroups.length;
+  const groups =
+    tail === null
+      ? headGroups
+      : [...headGroups, ...Array(Math.max(missing, 0)).fill("0"), ...tailGroups];
+  if (groups.length !== 8) return "";
+  return groups.map((group) => group.padStart(4, "0")).join(":");
+}
+
+/**
+ * Key for per-client limits. One IPv6 subscriber usually owns a whole /64 and
+ * can rotate addresses inside it, so IPv6 is bucketed by /64; IPv4 stays as is.
+ */
+export function ipBucket(value = "") {
+  const ip = String(value || "").trim();
+  if (!ip) return "";
+  if (net.isIPv6(ip)) {
+    const full = expandIPv6(ip);
+    if (!full) return ip;
+    return `${full.split(":").slice(0, 4).join(":")}::/64`;
+  }
+  return ip;
+}

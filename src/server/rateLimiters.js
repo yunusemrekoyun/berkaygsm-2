@@ -2,6 +2,7 @@ import crypto from "crypto";
 import RateLimitBucket from "./models/RateLimitBucket.js";
 import { logger } from "./utils/logger.js";
 import { notifyAlert } from "./services/alertService.js";
+import { ipBucket } from "./utils/clientIp.js";
 
 const memoryBuckets = new Map();
 
@@ -45,7 +46,9 @@ export function resetUnresolvedIpWarning() {
 }
 
 function resolveKey(req) {
-  const ip = req.ip || "unresolved";
+  // IPv6 clients are keyed by /64 so rotating addresses in one prefix does
+  // not give a fresh budget per address.
+  const ip = ipBucket(req.ip) || "unresolved";
   const method = String(req.method || "GET").toUpperCase();
   let path = "";
   try {

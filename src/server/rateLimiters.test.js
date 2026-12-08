@@ -64,4 +64,20 @@ describe("rateLimit", () => {
     expect(res.statusCode).toBe(429);
     expect(warn).toHaveBeenCalledTimes(1);
   });
+
+  it("shares one budget across addresses of the same IPv6 /64", async () => {
+    const limiter = rateLimit({ windowMs: 60_000, max: 2 });
+    const run = async (ip) => {
+      const res = makeRes();
+      const next = vi.fn();
+      await limiter({ ip, method: "POST", url: "http://x/api/v6" }, res, next);
+      return { res, next };
+    };
+    await run("2a02:ff0:1:2::1");
+    await run("2a02:ff0:1:2::2");
+    const blocked = await run("2a02:ff0:1:2:aaaa::3");
+    expect(blocked.res.statusCode).toBe(429);
+    const otherPrefix = await run("2a02:ff0:1:3::1");
+    expect(otherPrefix.next).toHaveBeenCalled();
+  });
 });
