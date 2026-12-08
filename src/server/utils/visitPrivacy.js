@@ -17,6 +17,44 @@ export const VISIT_RETENTION_DAYS = 400;
 export const VISIT_DEDUPE_WINDOW_MS = 4000;
 const NAV_ID_PATTERN = /^[A-Za-z0-9-]{8,64}$/;
 
+// Pages whose URL carries a secret (the e-mailed password reset link).
+const PRIVATE_VISIT_PATHS = ["/reset-password"];
+const SECRET_QUERY_PARAMS = ["token"];
+
+/** True for pages that must never be stored as a visit. */
+export function isPrivateVisitPath(path) {
+  const value = String(path || "");
+  return PRIVATE_VISIT_PATHS.some((prefix) => value === prefix || value.startsWith(`${prefix}/`) || value.startsWith(`${prefix}?`));
+}
+
+/** Removes secret parameters (e.g. a reset token) from a query string. */
+export function stripSecretQueryParams(query) {
+  const raw = String(query || "").replace(/^\?/, "");
+  if (!raw) return "";
+  const params = new URLSearchParams(raw);
+  let changed = false;
+  SECRET_QUERY_PARAMS.forEach((name) => {
+    if (params.has(name)) {
+      params.delete(name);
+      changed = true;
+    }
+  });
+  return changed ? params.toString() : raw;
+}
+
+/** Same as stripSecretQueryParams for a full URL (the referrer). */
+export function stripSecretUrlParams(url) {
+  const value = String(url || "");
+  const index = value.indexOf("?");
+  if (index < 0) return value;
+  const hashIndex = value.indexOf("#", index);
+  const query = value.slice(index + 1, hashIndex < 0 ? undefined : hashIndex);
+  const stripped = stripSecretQueryParams(query);
+  if (stripped === query) return value;
+  const hash = hashIndex < 0 ? "" : value.slice(hashIndex);
+  return `${value.slice(0, index)}${stripped ? `?${stripped}` : ""}${hash}`;
+}
+
 /** Per-navigation id sent by the client; anything else is ignored. */
 export function normalizeNavId(value) {
   const text = String(value || "").trim();

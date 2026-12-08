@@ -7,7 +7,10 @@ import {
   buildVisitDedupeKey,
   detectBrowserFamily,
   detectDevice,
+  isPrivateVisitPath,
   normalizeNavId,
+  stripSecretQueryParams,
+  stripSecretUrlParams,
 } from "./visitPrivacy.js";
 import VisitEvent, { VISIT_EVENT_INDEX_NAMES } from "../models/VisitEvent.js";
 
@@ -100,5 +103,24 @@ describe("VisitEvent schema", () => {
     expect(indexes.map(([, options]) => options?.name).sort()).toEqual(
       VISIT_EVENT_INDEX_NAMES.filter((name) => name !== "_id_").sort()
     );
+  });
+});
+
+describe("secret URL parts", () => {
+  it("never stores the password reset page", () => {
+    expect(isPrivateVisitPath("/reset-password")).toBe(true);
+    expect(isPrivateVisitPath("/reset-password/x")).toBe(true);
+    expect(isPrivateVisitPath("/reset-passwords-faq")).toBe(false);
+    expect(isPrivateVisitPath("/shop")).toBe(false);
+  });
+
+  it("removes a reset token from the query and the referrer", () => {
+    expect(stripSecretQueryParams("token=XYZ&utm_source=mail")).toBe("utm_source=mail");
+    expect(stripSecretQueryParams("?token=XYZ")).toBe("");
+    expect(stripSecretQueryParams("q=kılıf")).toBe("q=kılıf");
+    expect(stripSecretUrlParams("https://www.ceplife.com/reset-password?token=XYZ#a")).toBe(
+      "https://www.ceplife.com/reset-password#a"
+    );
+    expect(stripSecretUrlParams("https://www.google.com/")).toBe("https://www.google.com/");
   });
 });

@@ -15,6 +15,9 @@ import {
   buildVisitDedupeKey,
   detectBrowserFamily,
   detectDevice,
+  isPrivateVisitPath,
+  stripSecretQueryParams,
+  stripSecretUrlParams,
 } from "../utils/visitPrivacy.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -272,7 +275,7 @@ export async function trackVisit(req, res) {
       return res.status(400).json({ message: "Geçersiz path" });
     }
 
-    if (path.startsWith("/api") || path.startsWith("/admin")) {
+    if (path.startsWith("/api") || path.startsWith("/admin") || isPrivateVisitPath(path)) {
       return res.json({ ok: true, skipped: true });
     }
 
@@ -287,9 +290,9 @@ export async function trackVisit(req, res) {
       return res.json({ ok: true, skipped: true, reason: "loopback_host" });
     }
 
-    const referrer = String(req.body.referrer || req.headers.referer || "")
-      .trim()
-      .slice(0, 600);
+    const referrer = stripSecretUrlParams(
+      String(req.body.referrer || req.headers.referer || "").trim()
+    ).slice(0, 600);
     if (isAdminReferrer(referrer, host)) {
       return res.json({ ok: true, skipped: true, reason: "admin_referrer" });
     }
@@ -315,7 +318,7 @@ export async function trackVisit(req, res) {
         req.headers["cloudfront-viewer-country"] ||
         req.body.country
     );
-    const query = String(req.body.query || "").slice(0, 400);
+    const query = stripSecretQueryParams(req.body.query).slice(0, 400);
     const ip = anonymizeIp(req.ip);
     const isEntry = normalizeBoolean(req.body.isEntry);
     const firstTouchSource = normalizeText(req.body.firstTouchSource, 64).toLowerCase();

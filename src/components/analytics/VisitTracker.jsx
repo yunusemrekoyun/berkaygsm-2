@@ -76,6 +76,8 @@ function shouldTrackPath(pathname) {
   if (!pathname.startsWith("/")) return false;
   if (pathname.startsWith("/admin")) return false;
   if (pathname.startsWith("/api")) return false;
+  // The reset link carries a live token in its query string.
+  if (pathname.startsWith("/reset-password")) return false;
   return true;
 }
 
