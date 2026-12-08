@@ -22,6 +22,9 @@ const DEFAULT_MAX_PER_HOUR = 20;
 // about 500 a day), so it gets its own, much stricter budget.
 const DEFAULT_MAX_EMAIL_PER_HOUR = 6;
 const DEFAULT_MAX_EMAIL_PER_DAY = 40;
+// Critical alerts (payment held for review, crashes, ...) must not be starved
+// by a flood of ordinary ones, so they have their own daily budget.
+const DEFAULT_MAX_CRITICAL_EMAIL_PER_DAY = 20;
 const REQUEST_TIMEOUT_MS = 5000;
 const MAX_TELEGRAM_LENGTH = 3500; // Telegram limit is 4096
 
@@ -33,10 +36,12 @@ const state =
     suppressedSinceLast: 0,
     bursts: new Map(),
     emailSentTimestamps: [],
+    criticalEmailSentTimestamps: [],
     emailSkipped: 0,
   });
 if (!state.bursts) state.bursts = new Map();
 if (!state.emailSentTimestamps) state.emailSentTimestamps = [];
+if (!state.criticalEmailSentTimestamps) state.criticalEmailSentTimestamps = [];
 if (!Number.isFinite(state.emailSkipped)) state.emailSkipped = 0;
 
 function positiveNumber(value, fallback) {
@@ -54,6 +59,10 @@ function getConfig(env = process.env) {
     maxPerHour: positiveNumber(env.ALERT_MAX_PER_HOUR, DEFAULT_MAX_PER_HOUR),
     maxEmailPerHour: positiveNumber(env.ALERT_EMAIL_MAX_PER_HOUR, DEFAULT_MAX_EMAIL_PER_HOUR),
     maxEmailPerDay: positiveNumber(env.ALERT_EMAIL_MAX_PER_DAY, DEFAULT_MAX_EMAIL_PER_DAY),
+    maxCriticalEmailPerDay: positiveNumber(
+      env.ALERT_CRITICAL_EMAIL_MAX_PER_DAY,
+      DEFAULT_MAX_CRITICAL_EMAIL_PER_DAY
+    ),
     environment: String(env.APP_ENV_NAME || "").trim(),
   };
 }
@@ -124,15 +133,25 @@ export function resetAlertState() {
   state.suppressedSinceLast = 0;
   state.bursts.clear();
   state.emailSentTimestamps = [];
+  state.criticalEmailSentTimestamps = [];
   state.emailSkipped = 0;
 }
 
 /**
  * Reserves one slot in the e-mail budget (per hour and per day). Returns
  * false when either limit is reached; the alert is then counted as skipped
- * and reported in the next e-mail that does go out.
+ * and reported in the next e-mail that does go out. Critical alerts use a
+ * separate daily budget so ordinary alerts can never use it up.
  */
-function takeEmailBudget(config, now) {
+function takeEmailBudget(config, now, level) {
+  if (level === "critical") {
+    state.criticalEmailSentTimestamps = state.criticalEmailSentTimestamps.filter(
+      (ts) => now - ts < DAILY_WINDOW_MS
+    );
+    if (state.criticalEmailSentTimestamps.length >= config.maxCriticalEmailPerDay) return false;
+    state.criticalEmailSentTimestamps.push(now);
+    return true;
+  }
   state.emailSentTimestamps = state.emailSentTimestamps.filter((ts) => now - ts < DAILY_WINDOW_MS);
   const lastHour = state.emailSentTimestamps.filter((ts) => now - ts < HOURLY_WINDOW_MS).length;
   if (lastHour >= config.maxEmailPerHour || state.emailSentTimestamps.length >= config.maxEmailPerDay) {
@@ -145,7 +164,7 @@ function takeEmailBudget(config, now) {
 async function sendViaEmail(config, alert, { sendEmailImpl, mailConfigured }) {
   if (!config.alertEmail || !mailConfigured) return false;
   const now = Number.isFinite(alert.now) ? alert.now : Date.now();
-  if (!takeEmailBudget(config, now)) {
+  if (!takeEmailBudget(config, now, alert.level)) {
     state.emailSkipped += 1 + (alert.suppressed || 0);
     logger.warn({ alertTitle: alert.title }, "alert: e-mail budget reached, alert not mailed");
     return false;

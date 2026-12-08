@@ -42,6 +42,7 @@ describe("errorReporter", () => {
     expect(entry.err.stack).toContain("TypeError");
     expect(notifyAlert).toHaveBeenCalledTimes(1);
     expect(notifyAlert.mock.calls[0][0].dedupeKey).toBe("api:POST:/orders:TypeError");
+    expect(notifyAlert.mock.calls[0][0].dedupeWindowMs).toBe(60 * 60 * 1000);
   });
 
   it("alerts on process-level errors with critical level", () => {

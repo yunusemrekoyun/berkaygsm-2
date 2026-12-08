@@ -6,6 +6,8 @@ import { serializeError } from "./errors.js";
 // line and an operational alert (e-mail, deduped; see alertService).
 // Every function here is best-effort and never throws.
 
+const API_ALERT_DEDUPE_WINDOW_MS = 60 * 60 * 1000;
+
 /**
  * Reports a server error (5xx or unhandled). Context must not contain request
  * bodies or secrets: { errorId, method, route, path, status, userId, originalMessage }.
@@ -38,6 +40,8 @@ export function reportServerError(error, context = {}) {
         path: context.path,
       },
       dedupeKey: `api:${context.method}:${context.route}:${errorName}`,
+      // One route failing over and over must not eat the alert e-mail budget.
+      dedupeWindowMs: API_ALERT_DEDUPE_WINDOW_MS,
     });
   } catch {
     // reporting must never break the response path

@@ -130,6 +130,31 @@ describe("alertService", () => {
     expect(d.sendEmailImpl).toHaveBeenCalledTimes(4);
   });
 
+  it("still mails critical alerts after ordinary alerts used up the e-mail budget", async () => {
+    const d = deps({
+      env: { ...env, ALERT_MAX_PER_HOUR: "100", ALERT_EMAIL_MAX_PER_HOUR: "2", ALERT_EMAIL_MAX_PER_DAY: "2" },
+    });
+    await notifyAlert({ title: "a", dedupeKey: "n1" }, { ...d, now: 20_000 });
+    await notifyAlert({ title: "b", dedupeKey: "n2" }, { ...d, now: 20_001 });
+    await expect(notifyAlert({ title: "c", dedupeKey: "n3" }, { ...d, now: 20_002 })).resolves.toBe(false);
+    await expect(
+      notifyAlert({ level: "critical", title: "pay", dedupeKey: "c1" }, { ...d, now: 20_003 })
+    ).resolves.toBe(true);
+    expect(d.sendEmailImpl).toHaveBeenCalledTimes(3);
+  });
+
+  it("caps critical alert e-mails with their own daily budget", async () => {
+    const d = deps({
+      env: { ...env, ALERT_MAX_PER_HOUR: "100", ALERT_CRITICAL_EMAIL_MAX_PER_DAY: "2" },
+    });
+    for (let i = 0; i < 3; i += 1) {
+      await notifyAlert({ level: "critical", title: "x", dedupeKey: `cc${i}` }, { ...d, now: 30_000 + i });
+    }
+    expect(d.sendEmailImpl).toHaveBeenCalledTimes(2);
+    // Ordinary alerts still have their own budget.
+    await expect(notifyAlert({ title: "y", dedupeKey: "o1" }, { ...d, now: 30_010 })).resolves.toBe(true);
+  });
+
   it("uses default e-mail caps of 6 per hour", async () => {
     const d = deps({ env: { ALERT_EMAIL: "dev@example.com" } });
     for (let i = 0; i < 10; i += 1) {
