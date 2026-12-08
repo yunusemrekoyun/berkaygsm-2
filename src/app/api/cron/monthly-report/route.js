@@ -16,6 +16,10 @@ import { runMonthlyReport } from "../../../../server/services/reportService.js";
 import { isCronAuthorized } from "../../../../server/utils/cronAuth.js";
 import { reportServerError } from "../../../../server/errorReporter.js";
 
+// systemd retries a failed run for up to StartLimitIntervalSec=4h and sends
+// its own OnFailure mail after the last try; one app alert covers the rest.
+const MONTHLY_REPORT_ALERT_WINDOW_MS = 5 * 60 * 60 * 1000;
+
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
@@ -52,7 +56,13 @@ export async function GET(request) {
     if (error?.status === 400) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
-    reportServerError(error, { method: "GET", route: "/cron/monthly-report", path: "/api/cron/monthly-report", status: 500 });
+    reportServerError(error, {
+      method: "GET",
+      route: "/cron/monthly-report",
+      path: "/api/cron/monthly-report",
+      status: 500,
+      dedupeWindowMs: MONTHLY_REPORT_ALERT_WINDOW_MS,
+    });
     return NextResponse.json({ error: "Rapor oluşturulamadı" }, { status: 500 });
   }
 }

@@ -45,6 +45,11 @@ describe("errorReporter", () => {
     expect(notifyAlert.mock.calls[0][0].dedupeWindowMs).toBe(60 * 60 * 1000);
   });
 
+  it("lets a caller widen the alert dedupe window", () => {
+    reportServerError(new Error("x"), { method: "GET", route: "/cron/x", dedupeWindowMs: 5 * 60 * 60 * 1000 });
+    expect(notifyAlert.mock.calls[0][0].dedupeWindowMs).toBe(5 * 60 * 60 * 1000);
+  });
+
   it("alerts on process-level errors with critical level", () => {
     reportProcessError("uncaughtException", new RangeError("deep"));
     expect(notifyAlert).toHaveBeenCalledTimes(1);

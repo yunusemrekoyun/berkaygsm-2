@@ -41,7 +41,9 @@ export function reportServerError(error, context = {}) {
       },
       dedupeKey: `api:${context.method}:${context.route}:${errorName}`,
       // One route failing over and over must not eat the alert e-mail budget.
-      dedupeWindowMs: API_ALERT_DEDUPE_WINDOW_MS,
+      // Callers with a known retry span (cron jobs) may ask for a longer window.
+      dedupeWindowMs:
+        Number(context.dedupeWindowMs) > 0 ? Number(context.dedupeWindowMs) : API_ALERT_DEDUPE_WINDOW_MS,
     });
   } catch {
     // reporting must never break the response path
