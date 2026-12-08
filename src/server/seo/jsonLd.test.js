@@ -5,6 +5,7 @@ import {
   buildProductJsonLd,
   categoryTrail,
   serializeJsonLd,
+  withCategoryPath,
 } from "./jsonLd.js";
 import { SITE_URL } from "./site.js";
 import { categoryShopPath } from "../../lib/categoryUrl.js";
@@ -111,5 +112,26 @@ describe("breadcrumbs", () => {
       "/shop?category=kiliflar",
       "/shop?category=iphone-kiliflari",
     ]);
+  });
+
+  it("gives a product's category the same parents as the category page", () => {
+    const nodes = [
+      { id: "1", name: "Kılıflar", slug: "kiliflar", path: [] },
+      {
+        id: "2",
+        name: "iPhone Kılıfları",
+        slug: "iphone-kiliflari",
+        path: [{ id: "1", name: "Kılıflar", slug: "kiliflar" }],
+      },
+    ];
+    const category = withCategoryPath({ id: "2", name: "iPhone Kılıfları", slug: "iphone-kiliflari" }, nodes);
+    expect(categoryTrail(category, categoryShopPath).map((item) => item.name)).toEqual([
+      "Ana Sayfa",
+      "Ürünler",
+      "Kılıflar",
+      "iPhone Kılıfları",
+    ]);
+    const unknown = { id: "9", name: "Eski" };
+    expect(withCategoryPath(unknown, nodes)).toBe(unknown);
   });
 });

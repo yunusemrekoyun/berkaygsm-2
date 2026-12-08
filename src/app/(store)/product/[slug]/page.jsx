@@ -4,7 +4,9 @@ import ProductDetailPage from "../../../../screens/ProductDetailPage.jsx";
 import { DEFAULT_LANG } from "../../../../constants/lang.js";
 import {
   findRenamedProductSlug,
+  flattenCategoryTree,
   getProductPageData,
+  getStorefrontCategoryTree,
 } from "../../../../server/services/storefrontPrefetchService.js";
 import {
   buildNoindexMetadata,
@@ -15,6 +17,7 @@ import {
   buildProductJsonLd,
   categoryTrail,
   resolveAvailability,
+  withCategoryPath,
 } from "../../../../server/seo/jsonLd.js";
 import JsonLd from "../../../../server/seo/JsonLd.jsx";
 import { categoryShopPath } from "../../../../lib/categoryUrl.js";
@@ -62,7 +65,18 @@ export default async function Page({ params }) {
   const slug = await resolveSlug(params);
   const data = await loadProduct(slug);
   const product = data?.product || null;
-  const category = product?.category?.name ? product.category : null;
+  let category = product?.category?.name ? product.category : null;
+  if (category) {
+    try {
+      // The tree node carries the parent categories for the breadcrumb.
+      category = withCategoryPath(
+        category,
+        flattenCategoryTree(await getStorefrontCategoryTree(DEFAULT_LANG))
+      );
+    } catch {
+      // Keep the product's own category when the tree is unavailable.
+    }
+  }
 
   return (
     <>

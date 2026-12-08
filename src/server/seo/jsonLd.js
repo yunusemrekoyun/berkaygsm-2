@@ -144,6 +144,17 @@ export function buildProductJsonLd(product) {
   return data;
 }
 
+/**
+ * The product's category as a node of the flattened storefront category tree
+ * (which carries the parent `path`), so product and category breadcrumbs
+ * match. Falls back to the given category.
+ */
+export function withCategoryPath(category, nodes = []) {
+  const id = String(category?.id || category?._id || "");
+  if (!id || !Array.isArray(nodes)) return category;
+  return nodes.find((node) => String(node?.id || "") === id) || category;
+}
+
 /** Breadcrumb trail for a category view: Ana Sayfa › Ürünler › parents › category. */
 export function categoryTrail(category, categoryPath) {
   const trail = [
