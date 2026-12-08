@@ -482,6 +482,9 @@ export default function ShopPage({
     };
   }, [products]);
 
+  // Pending debounced price write (see handlePriceChange).
+  const priceUrlTimerRef = useRef(null);
+
   // URL paramlarını uygula: category (id/slug), price
   useEffect(() => {
     let mounted = true;
@@ -507,9 +510,12 @@ export default function ShopPage({
         }
       }
 
-      // PRICE
+      // PRICE. Skipped while a debounced price write is pending: the URL
+      // still holds the previous price, and the timer brings it up to date.
       const priceParam = searchParams.get("price");
-      if (priceParam) {
+      if (priceUrlTimerRef.current) {
+        // keep the price the user just picked
+      } else if (priceParam) {
         const next = Number(priceParam);
         if (mounted) {
           setSelectedPrice(Number.isFinite(next) ? next : priceRange.max);
@@ -770,7 +776,6 @@ export default function ShopPage({
   // Filtre eventleri (URL senkron).
   // Filters work on the product list already in the browser, so they only
   // rewrite the URL in place: no new history entry, no server round trip.
-  const priceUrlTimerRef = useRef(null);
   useEffect(
     () => () => {
       if (priceUrlTimerRef.current) clearTimeout(priceUrlTimerRef.current);
@@ -784,7 +789,10 @@ export default function ShopPage({
     update(params);
     const query = params.toString();
     const href = `${window.location.pathname}${query ? `?${query}` : ""}`;
-    window.history.replaceState(window.history.state, "", href);
+    // Pass null, not window.history.state: Next.js skips its own state that
+    // still carries __NA, so useSearchParams would keep the old query and the
+    // URL-sync effect would switch the filters back (e.g. the header category).
+    window.history.replaceState(null, "", href);
   }, []);
 
   const handleCategoryChange = (id) => {
