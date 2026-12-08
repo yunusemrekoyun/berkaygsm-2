@@ -5,6 +5,7 @@ import toast from "react-hot-toast";
 import LoginForm from "../components/auth/LoginForm";
 import RegisterForm from "../components/auth/RegisterForm";
 import { authApi } from "../api/auth";
+import { toSameOriginPath } from "../utils/safeRedirect";
 
 export default function AuthPage({ initialView = "register", onAuthSuccess }) {
   const [view, setView] = useState(initialView);
@@ -23,7 +24,10 @@ export default function AuthPage({ initialView = "register", onAuthSuccess }) {
     } catch {
       decoded = r;
     }
-    return decoded && decoded.startsWith("/") ? decoded : null;
+    return toSameOriginPath(
+      decoded,
+      typeof window !== "undefined" ? window.location.origin : undefined
+    );
   }, [location.search]);
 
   const handleRegister = async (vals) => {
