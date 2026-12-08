@@ -213,6 +213,9 @@ export async function buildOrderPreparation({
     } else if (raw.kind === "set") {
       const s = sMap.get(String(raw.id));
       if (!s) fail(404, "Set bulunamadı: " + raw.id, { setId: raw.id });
+      if (s.show === false) {
+        fail(409, `Set artık satışta değil: ${s.name || s._id}`, { setId: String(s._id) });
+      }
 
       const rawSelections = Array.isArray(raw.selections)
         ? raw.selections
