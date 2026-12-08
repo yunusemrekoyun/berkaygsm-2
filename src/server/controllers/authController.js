@@ -5,6 +5,7 @@ import UserDetails from "../models/UserDetails.js";
 import { shapeUser } from "../utils/userPresenter.js";
 import { issueAutoCouponsForNewUser } from "../utils/couponEngine.js";
 import { validatePasswordPolicy } from "../../utils/passwordPolicy.js";
+import { isOptionalTrPhoneValid } from "../../utils/phone.js";
 import {
   buildRefreshSessionRecord,
   findRefreshSession,
@@ -266,6 +267,9 @@ export const register = async (req, res) => {
     (phone != null && typeof phone !== "string")
   ) {
     return res.status(400).json({ message: "Geçersiz istek içeriği" });
+  }
+  if (!isOptionalTrPhoneValid(phone)) {
+    return res.status(400).json({ message: "Geçerli bir telefon numarası girin." });
   }
 
   if (

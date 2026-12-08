@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isOptionalTrPhoneValid } from "../../utils/phone.js";
 
 const objectId = z
   .string()
@@ -35,6 +36,13 @@ const optionalTrimmedPatch = (schema) =>
       }
       return val;
     });
+
+// Optional TR phone: blank or a full number ("+90532" is rejected).
+const optionalTrPhone = z
+  .string()
+  .trim()
+  .max(32, "Telefon numarası geçersiz")
+  .refine(isOptionalTrPhoneValid, "Telefon numarası geçersiz");
 
 const isBlank = (value) =>
   value === undefined ||
@@ -308,10 +316,7 @@ export const paynetInitializeSchema = orderCreateBaseSchema
         fullName: optionalTrimmed(z.string().min(2).max(120)),
         email: optionalTrimmed(z.string().trim().email().max(160)),
         phone: optionalTrimmed(
-          z
-            .string()
-            .trim()
-            .regex(/^[0-9+()\-\s]{6,32}$/, "Telefon numarası geçersiz")
+          optionalTrPhone
         ),
       })
       .optional(),
@@ -366,10 +371,7 @@ export const contactMessageSchema = z.object({
   name: z.string().trim().min(2, "Ad Soyad zorunlu").max(120),
   email: z.string().trim().email("Geçerli bir e-posta adresi girin").max(160),
   phone: optionalTrimmed(
-    z
-      .string()
-      .trim()
-      .regex(/^[0-9+()\-\s]{6,32}$/, "Telefon numarası geçersiz")
+    optionalTrPhone
   ),
   subject: z.string().trim().min(3, "Konu zorunlu").max(160),
   message: z.string().trim().min(10, "Mesaj çok kısa").max(4000),

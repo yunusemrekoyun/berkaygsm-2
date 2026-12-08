@@ -11,6 +11,7 @@ import {
   X,
 } from "lucide-react";
 import { orderApi } from "../../api/orders";
+import { getApiErrorMessage } from "../../api/client";
 import AppImage from "../ui/AppImage.jsx";
 import {
   OFFICIAL_PHONE,
@@ -177,7 +178,7 @@ export default function CustomerOrderDetailsModal({
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 60_000);
     } catch (err) {
-      setInvoiceError(err?.message || "Fatura indirilemedi.");
+      setInvoiceError(getApiErrorMessage(err, "Fatura indirilemedi."));
     } finally {
       setInvoiceBusy(false);
     }
@@ -206,7 +207,7 @@ export default function CustomerOrderDetailsModal({
       } catch (err) {
         if (!mounted) return;
         console.error("customer order detail error:", err);
-        setError(err?.message || "Sipariş detayları yüklenemedi.");
+        setError(getApiErrorMessage(err, "Sipariş detayları yüklenemedi."));
       } finally {
         if (mounted) setLoading(false);
       }

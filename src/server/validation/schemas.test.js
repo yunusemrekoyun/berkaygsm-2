@@ -208,6 +208,22 @@ describe("misc schemas", () => {
     expect(contactMessageSchema.parse({ ...ok, turnstileToken: " tok " }).turnstileToken).toBe("tok");
   });
 
+  it("contact message: rejects an incomplete phone number", () => {
+    const base = {
+      name: "Ayşe",
+      email: "a@b.co",
+      subject: "Soru",
+      message: "Merhaba, bir sorum var.",
+    };
+    expect(
+      contactMessageSchema.safeParse({ ...base, phone: "+90532" }).error.issues[0].message
+    ).toBe("Telefon numarası geçersiz");
+    expect(contactMessageSchema.parse({ ...base, phone: "+905321234567" }).phone).toBe(
+      "+905321234567"
+    );
+    expect(contactMessageSchema.parse({ ...base, phone: "" }).phone).toBeNull();
+  });
+
   it("order status update: null means unchanged", () => {
     expect(
       orderStatusUpdateSchema.parse({

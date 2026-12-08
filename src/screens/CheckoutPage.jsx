@@ -298,12 +298,23 @@ export default function CheckoutPage() {
   const [identityInfoOpen, setIdentityInfoOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const identityInfoRef = useRef(null);
+  const bannerRef = useRef(null);
   const [guestForm, setGuestForm] = useState(() => emptyGuestCheckoutForm());
   const [guestTouched, setGuestTouched] = useState({});
   const [identityTouched, setIdentityTouched] = useState(false);
   const [legalAccepted, setLegalAccepted] = useState(false);
   const [legalDoc, setLegalDoc] = useState(null);
   const [payAttempted, setPayAttempted] = useState(false);
+
+  // Mesaj sayfanın üstünde çıkar; ödeme butonu (özellikle mobildeki sabit
+  // çubuk) çok aşağıda kaldığı için görünmüyorsa mesaja kaydır.
+  useEffect(() => {
+    const node = bannerRef.current;
+    if (!banner || !node || typeof node.scrollIntoView !== "function") return;
+    const rect = node.getBoundingClientRect();
+    if (rect.top >= 0 && rect.bottom <= window.innerHeight) return;
+    node.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [banner]);
 
   const hasItems = checkoutItems.length > 0;
   const isAuthenticated = authState === "authenticated";
@@ -545,7 +556,7 @@ export default function CheckoutPage() {
       </div>
 
       {banner && (
-        <div className="mx-auto max-w-[1400px] px-4 sm:px-6 pb-2">
+        <div ref={bannerRef} className="mx-auto max-w-[1400px] px-4 sm:px-6 pb-2">
           <AlertBanner
             variant={banner.variant}
             message={banner.message}

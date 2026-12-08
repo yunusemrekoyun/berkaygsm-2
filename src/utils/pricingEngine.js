@@ -357,15 +357,21 @@ function buildScenario({
   );
 
   const linesAfterStacked = linesAfterStandard.map((line) => {
-    const stackedAmount = roundCurrency(stackedAllocation.get(line.lineId) || 0);
-    const lineTotalBeforeCoupon = roundCurrency(
-      line.lineTotalAfterStandard - stackedAmount
+    const allocatedAmount = roundCurrency(stackedAllocation.get(line.lineId) || 0);
+    // Birim fiyatı önce kuruşa yuvarla, satır toplamını ondan türet; böylece
+    // birim × adet her zaman satır toplamını tutar (fark indirime yansır).
+    const unitPriceBeforeCoupon = roundCurrency(
+      (line.lineTotalAfterStandard - allocatedAmount) / line.qty
+    );
+    const lineTotalBeforeCoupon = roundCurrency(unitPriceBeforeCoupon * line.qty);
+    const stackedAmount = roundCurrency(
+      line.lineTotalAfterStandard - lineTotalBeforeCoupon
     );
     return {
       ...line,
       stackedDiscountAmount: stackedAmount,
       lineTotalBeforeCoupon,
-      unitPriceBeforeCoupon: roundCurrency(lineTotalBeforeCoupon / line.qty),
+      unitPriceBeforeCoupon,
       stackedDiscountApplied: stackedAmount > 0,
       stackedDiscountTier: activeTier
         ? {
@@ -375,6 +381,10 @@ function buildScenario({
         : null,
     };
   });
+
+  const stackedDiscountTotal = roundCurrency(
+    linesAfterStacked.reduce((sum, line) => sum + line.stackedDiscountAmount, 0)
+  );
 
   const subtotalBeforeCoupon = roundCurrency(
     linesAfterStacked.reduce((sum, line) => sum + line.lineTotalBeforeCoupon, 0)
@@ -422,9 +432,7 @@ function buildScenario({
     standardDiscountAmount: roundCurrency(
       pricedLines.reduce((sum, line) => sum + line.standardDiscountAmount, 0)
     ),
-    stackedDiscountAmount: roundCurrency(
-      pricedLines.reduce((sum, line) => sum + line.stackedDiscountAmount, 0)
-    ),
+    stackedDiscountAmount: stackedDiscountTotal,
     subtotalBeforeCoupon,
     coupon: couponSummary
       ? {
@@ -446,7 +454,7 @@ function buildScenario({
           percentage: activeTier?.percentage || 0,
           quantity: activeTier?.quantity || 0,
           eligibleSubtotal: stackedEligibleSubtotal,
-          discountAmount: stackedDiscountAmount,
+          discountAmount: stackedDiscountTotal,
           disabledByCoupon: stackedDisabledByCoupon,
           allowCouponStacking: stackedConfig.allowCouponStacking !== false,
           allowDiscountStacking: stackedConfig.allowDiscountStacking !== false,

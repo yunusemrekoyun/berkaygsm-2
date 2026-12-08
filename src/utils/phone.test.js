@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  isOptionalTrPhoneValid,
   normalizeTrMobile,
   normalizeTrPhoneLocal,
   toTrMobileWithCountryCode,
@@ -71,5 +72,21 @@ describe("toTrMobileWithCountryCode", () => {
   it("returns null for invalid input", () => {
     expect(toTrMobileWithCountryCode("12345")).toBeNull();
     expect(toTrMobileWithCountryCode("")).toBeNull();
+  });
+});
+
+describe("isOptionalTrPhoneValid", () => {
+  it("accepts blank values and full numbers", () => {
+    expect(isOptionalTrPhoneValid(undefined)).toBe(true);
+    expect(isOptionalTrPhoneValid(null)).toBe(true);
+    expect(isOptionalTrPhoneValid("  ")).toBe(true);
+    expect(isOptionalTrPhoneValid("+905321234567")).toBe(true);
+    expect(isOptionalTrPhoneValid("0212 123 45 67")).toBe(true);
+  });
+
+  it("rejects incomplete numbers", () => {
+    expect(isOptionalTrPhoneValid("+90532")).toBe(false);
+    expect(isOptionalTrPhoneValid("+909")).toBe(false);
+    expect(isOptionalTrPhoneValid(formatTrPhoneForSubmit("+90 9"))).toBe(false);
   });
 });

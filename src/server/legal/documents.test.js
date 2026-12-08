@@ -276,3 +276,19 @@ describe("returns wording", () => {
     }
   });
 });
+
+describe("variant colors", () => {
+  it("prints the color name instead of a hex code", () => {
+    const ctx = normaliseLegalContext({
+      items: [
+        {
+          name: "Type-C Kablo",
+          variant: { color: "#FFFFFF", size: null, attribute: null },
+          qty: 1,
+          unitPrice: 100,
+        },
+      ],
+    });
+    expect(ctx.items[0].variant).toBe("Beyaz");
+  });
+});

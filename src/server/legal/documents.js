@@ -5,6 +5,7 @@
 // siparişte saklanan sürüm, müşterinin onayladığı metni gösterir.
 import { SELLER_INFO, getSellerInfoRows } from "./seller.js";
 import { lineTotalFromPricing } from "../services/order/lineTotal.js";
+import { formatColorLabel } from "../../utils/colors.js";
 
 export const LEGAL_DOCUMENT_VERSION = "2026-12-v1";
 
@@ -73,7 +74,9 @@ function formatLegalDate(value) {
 function variantText(variant) {
   if (!variant) return "";
   if (typeof variant === "string") return str(variant);
-  return [variant.color, variant.size, variant.attribute]
+  // Renk sepette "#FFFFFF" gibi kod olarak tutulur; belgede adını yaz.
+  const color = str(variant.color);
+  return [color ? formatColorLabel(color, "tr") : "", variant.size, variant.attribute]
     .map(str)
     .filter(Boolean)
     .join(" / ");

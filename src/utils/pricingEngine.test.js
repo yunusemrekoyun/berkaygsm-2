@@ -146,5 +146,34 @@ describe("calculateCartPricing", () => {
     expect(pricing.lines[0].standardDiscountApplied).toBe(true);
     expect(pricing.subtotalBeforeCoupon).toBe(80);
   });
-});
 
+  it("keeps unit price x qty equal to the line total under stacked discount", () => {
+    const pricing = calculateCartPricing({
+      lines: [
+        { lineId: "1", kind: "product", ref: "p1", qty: 3, baseUnitPrice: 339.99 },
+        { lineId: "2", kind: "product", ref: "p2", qty: 1, baseUnitPrice: 129.99 },
+      ],
+      stackedDiscount: {
+        active: true,
+        targets: { products: ["p1", "p2"] },
+        tiers: [{ quantity: 4, percentage: 15 }],
+      },
+    });
+
+    for (const line of pricing.lines) {
+      expect(Math.round(line.unitPriceBeforeCoupon * line.qty * 100)).toBe(
+        Math.round(line.lineTotalBeforeCoupon * 100)
+      );
+    }
+    const lineDiscounts = pricing.lines.reduce(
+      (sum, line) => sum + line.stackedDiscountAmount,
+      0
+    );
+    expect(pricing.stacked?.discountAmount).toBeCloseTo(lineDiscounts, 2);
+    expect(pricing.stackedDiscountAmount).toBeCloseTo(lineDiscounts, 2);
+    expect(pricing.subtotalBeforeCoupon).toBeCloseTo(
+      pricing.baseSubtotal - pricing.stackedDiscountAmount,
+      2
+    );
+  });
+});
