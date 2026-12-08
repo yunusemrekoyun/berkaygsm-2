@@ -14,6 +14,7 @@ import { paymentApi } from "../api/payments";
 import { formatTrPhoneForInput } from "../utils/phoneMask.js";
 import {
   normaliseGuestPhone,
+  shouldDropCouponForGuest,
   validateGuestCheckoutForm,
 } from "../utils/guestCheckoutValidation.js";
 import { normaliseInvoiceIdentity } from "../utils/tckn.js";
@@ -412,6 +413,7 @@ export default function CheckoutPage() {
       if (error?.code === "PRICE_CHANGED") {
         // Bring the cart up to date so the summary and the contract show the
         // current total; the customer checks it and presses pay again.
+        if (!isAuthenticated && coupon) cart.clearCoupon?.();
         await cart.refreshPrices?.().catch(() => null);
         setBanner({
           variant: "warning",
@@ -476,6 +478,15 @@ export default function CheckoutPage() {
       mounted = false;
     };
   }, [isAuthenticated, navigate]);
+
+  // Coupons apply only to signed-in customers; a coupon kept from an earlier
+  // sign-in would make the shown total differ from the charged one.
+  const clearCartCoupon = cart.clearCoupon;
+  useEffect(() => {
+    if (shouldDropCouponForGuest(authState, coupon)) {
+      clearCartCoupon?.();
+    }
+  }, [authState, coupon, clearCartCoupon]);
 
   useEffect(() => {
     if (authState === "checking") return;

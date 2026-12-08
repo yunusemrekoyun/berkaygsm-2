@@ -47,3 +47,14 @@ export function normaliseGuestPhone(value) {
   const mobile = normalizeTrMobile(value);
   return mobile ? `+90${mobile}` : "";
 }
+
+/**
+ * Coupons are only applied for signed-in customers. A coupon left in the cart
+ * from an earlier sign-in must be dropped once checkout runs as a guest, or the
+ * shown total (and the contract) would not match the total the server charges.
+ * @param {string} authState checkout auth state
+ * @param {object|null} coupon cart coupon
+ */
+export function shouldDropCouponForGuest(authState, coupon) {
+  return Boolean(coupon) && (authState === "guest" || authState === "guest-choice");
+}

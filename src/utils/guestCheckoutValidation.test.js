@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  shouldDropCouponForGuest,
   isValidEmail,
   normaliseGuestPhone,
   validateGuestCheckoutForm,
@@ -86,5 +87,16 @@ describe("normaliseGuestPhone", () => {
   it("returns empty for landlines and garbage", () => {
     expect(normaliseGuestPhone("0274 123 45 67")).toBe("");
     expect(normaliseGuestPhone("12")).toBe("");
+  });
+});
+
+describe("shouldDropCouponForGuest", () => {
+  it("drops a leftover coupon only for guest checkouts", () => {
+    const coupon = { code: "YAZ10" };
+    expect(shouldDropCouponForGuest("guest", coupon)).toBe(true);
+    expect(shouldDropCouponForGuest("guest-choice", coupon)).toBe(true);
+    expect(shouldDropCouponForGuest("authenticated", coupon)).toBe(false);
+    expect(shouldDropCouponForGuest("checking", coupon)).toBe(false);
+    expect(shouldDropCouponForGuest("guest", null)).toBe(false);
   });
 });
