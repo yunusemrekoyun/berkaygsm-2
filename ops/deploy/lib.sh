@@ -108,7 +108,7 @@ for n, raw in enumerate(open(sys.argv[1], encoding="utf-8"), 1):
     key, val = m.group(1), m.group(2)
     if len(val) >= 2 and val[0] == val[-1] and val[0] in "\"'":
         val = val[1:-1]
-    elif val[:1] in "\"'":
+    elif val and val[0] in "\"'":
         sys.exit(f"env satır {n} ({key}): kapanmayan tırnak")
     if "\t" in val or "\n" in val:
         sys.exit(f"env satır {n} ({key}): desteklenmeyen karakter")
