@@ -279,4 +279,16 @@ describe("adapter upload routes", () => {
       expect(entry.handlers.length, entry.path.join("/")).toBeGreaterThan(1);
     }
   });
+
+  it("the product sets route is admin only", async () => {
+    const { findRoute } = await import("./apiRoutes.js");
+    const { requireAuth } = await import("./middleware/auth.js");
+    const { listProductSets } = await import("./controllers/productController.js");
+    const found = findRoute("GET", ["products", "some-slug", "sets"]);
+    const { handlers } = found;
+    expect(handlers[0]).toBe(requireAuth);
+    expect(handlers).toHaveLength(3);
+    expect(handlers[2]).toBe(listProductSets);
+  });
 });
+

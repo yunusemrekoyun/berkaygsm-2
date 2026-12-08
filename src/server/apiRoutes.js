@@ -324,7 +324,8 @@ export const routes = [
       upload: { type: "array", field: "images", limits: { ...imageUploadLimits, maxFiles: 8 } },
     }
   ),
-  route("GET", ["products", ":idOrSlug", "sets"], [listProductSets]),
+  // Admin only: it lists hidden products and sets.
+  route("GET", ["products", ":idOrSlug", "sets"], [requireAuth, requireRole("admin"), listProductSets]),
   route("GET", ["products", ":idOrSlug"], [optionalAuth, getProduct]),
   route(
     "PUT",
