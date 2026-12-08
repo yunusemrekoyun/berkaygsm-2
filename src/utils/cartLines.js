@@ -201,3 +201,28 @@ export function planCartAdd(items, product, options = {}) {
     qtyToAdd: Math.min(requestedQty, allowedAdditional),
   };
 }
+
+// Earlier builds keyed cart lines case-sensitively, so a saved cart can hold
+// "iPhone 13 Pro" and "iphone 13 pro" as two lines of the same stock. Merge
+// lines that share one key: the first line wins, quantities add up and are
+// capped at its known stock limit.
+export function mergeDuplicateLines(items = []) {
+  const merged = [];
+  const byKey = new Map();
+  for (const item of Array.isArray(items) ? items : []) {
+    const key = lineKeyOf(item);
+    const existing = key ? byKey.get(key) : null;
+    if (!existing) {
+      const copy = { ...item };
+      merged.push(copy);
+      if (key) byKey.set(key, copy);
+      continue;
+    }
+    const total = (Number(existing.qty) || 0) + (Number(item.qty) || 0);
+    const limit = Number.isFinite(Number(existing.maxQty)) && existing.maxQty !== null
+      ? Math.max(1, Number(existing.maxQty))
+      : null;
+    existing.qty = limit === null ? total : Math.min(total, limit);
+  }
+  return merged;
+}

@@ -5,6 +5,7 @@ import {
   mergeVariantValues,
   pickInitialVariant,
   planCartAdd,
+  mergeDuplicateLines,
 } from "./cartLines.js";
 
 const product = {
@@ -94,5 +95,23 @@ describe("pickInitialVariant", () => {
       { color: "Mandalina", stock: 1 },
     ];
     expect(pickInitialVariant(inventory, { colors }).color).toBe("Mandalina");
+  });
+});
+
+describe("mergeDuplicateLines", () => {
+  it("merges lines that differ only by letter case and caps them at stock", () => {
+    const a = { id: "p1", kind: "product", size: "iPhone 13 Pro", qty: 6, maxQty: 8, lineId: "a" };
+    const b = { id: "p1", kind: "product", size: "iphone 13 pro", qty: 6, maxQty: 8, lineId: "b" };
+    const c = { id: "p2", kind: "product", qty: 1, lineId: "c" };
+    const merged = mergeDuplicateLines([a, b, c]);
+    expect(merged).toHaveLength(2);
+    expect(merged[0]).toMatchObject({ lineId: "a", qty: 8 });
+    expect(merged[1]).toMatchObject({ lineId: "c", qty: 1 });
+  });
+
+  it("adds quantities when the stock limit is unknown", () => {
+    const a = { id: "p1", kind: "product", color: "Siyah", qty: 2, lineId: "a" };
+    const b = { id: "p1", kind: "product", color: "siyah", qty: 3, lineId: "b" };
+    expect(mergeDuplicateLines([a, b])).toEqual([expect.objectContaining({ lineId: "a", qty: 5 })]);
   });
 });

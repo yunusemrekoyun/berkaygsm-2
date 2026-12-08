@@ -20,6 +20,7 @@ import {
 } from "../utils/cartPriceRefresh.js";
 import {
   lineKeyOf,
+  mergeDuplicateLines,
   normalizeQty,
   normalizeStockLimit,
   planCartAdd,
@@ -27,6 +28,8 @@ import {
 
 // Guests get a 401 from coupons/apply; show what to do, not "Token bulunamadı".
 const COUPON_LOGIN_MESSAGE = "Kupon kullanmak için giriş yapın.";
+
+const LEGACY_PLACEHOLDER_PATHS = /^\/(pd-1|shop-1|set-placeholder|cat-1)\.jpg$/;
 
 function normalizeItem(raw) {
   if (!raw || typeof raw !== "object") return null;
@@ -41,6 +44,10 @@ function normalizeItem(raw) {
   base.kind = kind === "set" ? "set" : "product";
   base.productId = base.kind === "product" ? id : null;
   base.setId = base.kind === "set" ? id : null;
+  // Older builds stored fallback image paths that do not exist in public/.
+  if (!base.image || LEGACY_PLACEHOLDER_PATHS.test(String(base.image))) {
+    base.image = PLACEHOLDER_IMAGE;
+  }
 
   return base;
 }
@@ -91,7 +98,7 @@ function readStoredCart() {
     const stored = window.localStorage.getItem("cart");
     const parsed = stored ? JSON.parse(stored) : [];
     if (!Array.isArray(parsed)) return [];
-    return parsed
+    const items = parsed
       .map((item) => {
         const normalized = normalizeItem(item);
         if (!normalized) return null;
@@ -131,6 +138,7 @@ function readStoredCart() {
         return normalized;
       })
       .filter(Boolean);
+    return mergeDuplicateLines(items);
   } catch {
     return [];
   }
