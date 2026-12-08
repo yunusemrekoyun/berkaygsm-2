@@ -154,6 +154,9 @@ app has already sent its own alert.
    every 6 hours while it lasts, and a "DÜZELDİ" mail when it is over. Its
    mails go through the same Gmail account with curl, so when that account is
    broken the mail-failure alert only reaches `journalctl -u ceplife-monitor`.
+   The host scripts drop any spaces in `MAIL_APP_PASSWORD` (Google shows app
+   passwords in groups of four). A failed alarm test with `curl exit 67` in
+   the journal means the SMTP login itself failed: check the app password.
    State: `/var/lib/ceplife-monitor`.
    The same install adds `ceplife-monthly-report.timer` (1st of the month,
    09:00 Europe/Istanbul), which calls `/api/cron/monthly-report`. The report

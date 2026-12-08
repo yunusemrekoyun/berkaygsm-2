@@ -12,6 +12,8 @@ source "${script_dir}/lib.sh"
 unit="${1:-ceplife-backup.service}"
 from="$(env_value MAIL_FROM_ADDRESS)"
 pass="$(env_value MAIL_APP_PASSWORD)"
+# Google shows app passwords in space-separated groups; netrc splits on spaces.
+pass="${pass//[[:space:]]/}"
 to="$(env_value BACKUP_ALERT_EMAIL)"
 to="${to:-$(env_value ALERT_EMAIL)}"
 

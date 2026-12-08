@@ -36,6 +36,8 @@ send_mail() {
   local subject="$1" body="$2" from pass to file netrc rc
   from="$(env_value MAIL_FROM_ADDRESS)"
   pass="$(env_value MAIL_APP_PASSWORD)"
+  # Google shows app passwords in space-separated groups; netrc splits on spaces.
+  pass="${pass//[[:space:]]/}"
   to="$(env_value ALERT_EMAIL)"
   if [[ -z "$from" || -z "$pass" || -z "$to" ]]; then
     log "mail: ALERT_EMAIL / MAIL_FROM_ADDRESS / MAIL_APP_PASSWORD missing; cannot send: ${subject}" >&2
