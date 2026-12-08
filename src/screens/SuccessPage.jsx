@@ -17,6 +17,7 @@ import {
   formatPaymentFailureMessage,
   formatPaymentStatus,
 } from "../utils/paymentReviewReasons";
+import { formatTRY } from "../utils/currency.js";
 
 const POLL_INTERVAL_MS = 4000;
 const POLL_MAX_ATTEMPTS = 15; // ~1 dakika
@@ -212,8 +213,8 @@ export default function SuccessPage() {
                     • Ödeme: <span>{formatPaymentStatus(orderPaymentStatus)}</span>
                   </>
                 )}{" "}
-                • {order.shippingName || "Kargo"}: ₺
-                {Number(order.shipping || 0).toFixed(2)}
+                • {order.shippingName || "Kargo"}:{" "}
+                {formatTRY(order.shipping)}
               </div>
               <ul className="mt-2 space-y-1">
                 {(order.items || []).map((it, i) => (
@@ -222,7 +223,7 @@ export default function SuccessPage() {
                       {it.name} × {it.qty}
                     </span>
                     <span className="text-secondary">
-                      ₺{Number(it.lineTotal ?? it.unitPrice * it.qty).toFixed(2)}
+                      {formatTRY(it.lineTotal ?? it.unitPrice * it.qty)}
                     </span>
                   </li>
                 ))}
@@ -232,13 +233,13 @@ export default function SuccessPage() {
                   <span>
                     Kupon indirimi{order.couponCode ? ` (${order.couponCode})` : ""}
                   </span>
-                  <span>-₺{Number(order.couponDiscount).toFixed(2)}</span>
+                  <span>-{formatTRY(order.couponDiscount)}</span>
                 </div>
               )}
               <div className="mt-3 border-t border-border pt-3 flex justify-between">
                 <span className="text-primary font-semibold">Toplam</span>
                 <span className="text-primary font-semibold">
-                  ₺{Number(order.total).toFixed(2)}
+                  {formatTRY(order.total)}
                 </span>
               </div>
             </div>

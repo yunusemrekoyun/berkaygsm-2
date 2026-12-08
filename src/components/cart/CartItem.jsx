@@ -4,6 +4,7 @@ import { useStaticTranslation } from "../../i18n/staticContent.js";
 import { useStorefrontLang } from "../../context/LangContext.jsx";
 import { getColorInfo } from "../../utils/colors.js";
 import AppImage from "../ui/AppImage.jsx";
+import { formatTRY } from "../../utils/currency.js";
 
 export default function CartItem({ item, onQty, onRemove }) {
   const t = useStaticTranslation();
@@ -166,7 +167,7 @@ export default function CartItem({ item, onQty, onRemove }) {
           <div className="mt-2 flex flex-wrap gap-2 text-xs">
             {pricing.standard?.amount > 0 && pricing.standard?.applied && (
               <span className="rounded-full bg-emerald-50 px-2 py-1 text-emerald-700 ring-1 ring-emerald-200">
-                Normal indirim: -₺{Number(pricing.standard.amount || 0).toFixed(2)}
+                Normal indirim: -{formatTRY(pricing.standard.amount || 0)}
               </span>
             )}
             {pricing.standard?.removedBy === "coupon" && (
@@ -181,7 +182,7 @@ export default function CartItem({ item, onQty, onRemove }) {
             )}
             {pricing.stacked?.amount > 0 && pricing.stacked?.applied && (
               <span className="rounded-full bg-sky-50 px-2 py-1 text-sky-700 ring-1 ring-sky-200">
-                Katlanan indirim: -₺{Number(pricing.stacked.amount || 0).toFixed(2)}
+                Katlanan indirim: -{formatTRY(pricing.stacked.amount || 0)}
               </span>
             )}
           </div>
@@ -216,11 +217,11 @@ export default function CartItem({ item, onQty, onRemove }) {
           <p className="text-sm text-secondary">{unitLabel}</p>
           <div className="mt-1 flex items-baseline gap-2 sm:justify-end">
             <span className="font-semibold text-primary">
-              ₺{unitFinal.toFixed(2)}
+              {formatTRY(unitFinal)}
             </span>
             {showStrike && (
               <span className="text-xs text-secondary/60 line-through">
-                ₺{unitOriginal.toFixed(2)}
+                {formatTRY(unitOriginal)}
               </span>
             )}
           </div>
@@ -230,11 +231,11 @@ export default function CartItem({ item, onQty, onRemove }) {
           <p className="text-sm text-secondary">{totalLabel}</p>
           <div className="mt-1 flex items-baseline justify-end gap-2">
             <span className="font-semibold text-primary">
-              ₺{lineTotal.toFixed(2)}
+              {formatTRY(lineTotal)}
             </span>
             {showStrike && (
               <span className="text-xs text-secondary/60 line-through">
-                ₺{originalTotal.toFixed(2)}
+                {formatTRY(originalTotal)}
               </span>
             )}
           </div>
