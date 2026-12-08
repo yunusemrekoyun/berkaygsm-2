@@ -10,6 +10,8 @@ const {
   invalidateStorefront,
   tagsForApiWrite,
   expireCatalogAfterStockChange,
+  flushPendingStorefrontInvalidations,
+  pendingStorefrontInvalidations,
 } = await import("./storefrontCache.js");
 
 beforeEach(() => {
@@ -81,5 +83,38 @@ describe("invalidateAfterApiWrite", () => {
       STOREFRONT_TAGS.layout,
     ]);
     expect(revalidateTag).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("background stock changes", () => {
+  beforeEach(() => {
+    flushPendingStorefrontInvalidations();
+    revalidateTag.mockReset();
+  });
+
+  it("queues the catalog tag outside a request and expires it on the next request", () => {
+    revalidateTag.mockImplementationOnce(() => {
+      throw new Error("Invariant: static generation store missing");
+    });
+    expireCatalogAfterStockChange();
+    expect(pendingStorefrontInvalidations()).toEqual([STOREFRONT_TAGS.catalog]);
+
+    revalidateTag.mockReset();
+    expect(flushPendingStorefrontInvalidations()).toEqual([STOREFRONT_TAGS.catalog]);
+    expect(revalidateTag).toHaveBeenCalledWith(STOREFRONT_TAGS.catalog, { expire: 0 });
+    expect(pendingStorefrontInvalidations()).toEqual([]);
+    expect(flushPendingStorefrontInvalidations()).toEqual([]);
+  });
+
+  it("keeps a tag queued when the flush also runs outside a request", () => {
+    revalidateTag.mockImplementation(() => {
+      throw new Error("no store");
+    });
+    invalidateStorefront(STOREFRONT_TAGS.catalog);
+    expect(flushPendingStorefrontInvalidations()).toEqual([]);
+    expect(pendingStorefrontInvalidations()).toEqual([STOREFRONT_TAGS.catalog]);
+    revalidateTag.mockReset();
+    flushPendingStorefrontInvalidations();
+    expect(pendingStorefrontInvalidations()).toEqual([]);
   });
 });

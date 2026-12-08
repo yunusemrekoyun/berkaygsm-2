@@ -76,6 +76,11 @@ export function tagsForApiWrite(method, path) {
   return WRITE_SCOPES[segments[0]] || [];
 }
 
+// Tags whose expiry failed because no Next request was active (background
+// timers such as the Paynet session maintenance). The next API request
+// expires them; see flushPendingStorefrontInvalidations().
+const pendingTags = (globalThis.__storefrontPendingTags ||= new Set());
+
 /** Expires storefront cache tags immediately (next read is a cache miss). */
 export function invalidateStorefront(...tags) {
   const unique = Array.from(new Set(tags.flat().filter(Boolean)));
@@ -83,14 +88,40 @@ export function invalidateStorefront(...tags) {
     try {
       revalidateTag(tag, { expire: 0 });
     } catch (error) {
-      // Outside a Next request (scripts, tests) there is no cache to expire.
+      // Outside a Next request there is no work store: queue the tag.
+      pendingTags.add(tag);
       logger.warn(
         { tag, err: error?.message || String(error) },
-        "Storefront cache invalidation skipped",
+        "Storefront cache invalidation deferred",
       );
     }
   }
   return unique;
+}
+
+/** Tags still waiting for a request to expire them (for tests/diagnostics). */
+export function pendingStorefrontInvalidations() {
+  return Array.from(pendingTags);
+}
+
+/**
+ * Expires queued tags. Call it while a Next request is active (handleApi,
+ * cron routes); a tag that still fails stays queued.
+ */
+export function flushPendingStorefrontInvalidations() {
+  if (!pendingTags.size) return [];
+  const tags = Array.from(pendingTags);
+  pendingTags.clear();
+  const flushed = [];
+  for (const tag of tags) {
+    try {
+      revalidateTag(tag, { expire: 0 });
+      flushed.push(tag);
+    } catch {
+      pendingTags.add(tag);
+    }
+  }
+  return flushed;
 }
 
 /** Called by handleApi after a request finished; only successful writes count. */

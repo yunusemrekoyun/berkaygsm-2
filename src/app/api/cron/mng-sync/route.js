@@ -13,6 +13,7 @@ import { connectDB } from "../../../../server/config/db.js";
 import { syncShippedOrders } from "../../../../server/services/orderShipmentService.js";
 import { authorizeCronRequest } from "../../../../server/utils/cronAuth.js";
 import { logger } from "../../../../server/utils/logger.js";
+import { flushPendingStorefrontInvalidations } from "../../../../server/services/storefrontCache.js";
 
 export const dynamic = "force-dynamic";
 
@@ -25,6 +26,9 @@ async function handle(request) {
     }
     return NextResponse.json({ error: "Yetkisiz" }, { status: 401 });
   }
+
+  // Expires catalog tags queued by background stock releases.
+  flushPendingStorefrontInvalidations();
 
   try {
     await connectDB();

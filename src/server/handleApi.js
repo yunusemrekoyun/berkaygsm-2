@@ -6,7 +6,10 @@ import { connectDB } from "./config/db.js";
 import { serviceUnavailable } from "./errors.js";
 import { registerProcessHooks } from "./errorReporter.js";
 import { kickPaynetSessionMaintenance } from "./services/paynetSessionMaintenanceService.js";
-import { invalidateAfterApiWrite } from "./services/storefrontCache.js";
+import {
+  flushPendingStorefrontInvalidations,
+  invalidateAfterApiWrite,
+} from "./services/storefrontCache.js";
 
 registerProcessHooks();
 
@@ -54,6 +57,8 @@ export async function handleApi(request, context = {}) {
       path: match.path,
       status: response?.status,
     });
+    // Stock released by background timers could not expire the cache there.
+    flushPendingStorefrontInvalidations();
     return response;
   } catch (error) {
     // Last line of defence: anything escaping runHandlers.
