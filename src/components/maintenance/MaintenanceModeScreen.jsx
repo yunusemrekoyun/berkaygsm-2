@@ -7,6 +7,8 @@ import {
 export default function MaintenanceModeScreen() {
   return (
     <section className="min-h-screen bg-[linear-gradient(180deg,#eef7ff_0%,#ffffff_100%)] px-4 py-10 sm:px-6">
+      {/* Keep maintenance text out of search results; React hoists this into <head>. */}
+      <meta name="robots" content="noindex, nofollow" />
       <div className="mx-auto flex min-h-[calc(100vh-80px)] max-w-3xl items-center justify-center">
         <div className="w-full rounded-[32px] border border-sky-200 bg-white px-6 py-10 text-center shadow-[0_24px_60px_rgba(12,74,110,0.12)] sm:px-10">
           <div className="mx-auto inline-flex rounded-full border border-sky-200 bg-sky-50 px-4 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-sky-800">
