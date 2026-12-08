@@ -1,7 +1,7 @@
 import { ZodError } from "zod";
 
 export function validateBody(schema) {
-  return (req, res, next) => {
+  const middleware = (req, res, next) => {
     try {
       const parsed = schema.parse(req.body ?? {});
       req.body = parsed;
@@ -18,4 +18,7 @@ export function validateBody(schema) {
       });
     }
   };
+  // Exposed so route-level tests can find the schema a route validates with.
+  middleware.schema = schema;
+  return middleware;
 }

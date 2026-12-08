@@ -236,7 +236,7 @@ import { requireRole } from "./middleware/roles.js";
 import { validateBody } from "./middleware/validate.js";
 import { healthHandler } from "./db/healthHandler.js";
 import {
-  orderCreateSchema,
+  orderStatusUpdateSchema,
   paynetInitializeSchema,
   printJobClaimSchema,
   printJobCompleteSchema,
@@ -494,7 +494,8 @@ export const routes = [
   route(
     "POST",
     ["orders"],
-    [requireAuth, validateBody(orderCreateSchema), createOrder]
+    // Retired: createOrder always answers 410, so the body is not validated.
+    [requireAuth, createOrder]
   ),
   route("GET", ["orders", "mine"], [requireAuth, myOrders]),
   route("GET", ["orders", "track", ":idOrNumber"], [strictLimiter, trackOrder]),
@@ -518,7 +519,7 @@ export const routes = [
   route(
     "PATCH",
     ["orders", "admin", ":id", "status"],
-    [requireAuth, requireRole("admin"), updateOrderStatus]
+    [requireAuth, requireRole("admin"), validateBody(orderStatusUpdateSchema), updateOrderStatus]
   ),
   route("GET", ["orders", ":id", "invoice-pdf"], [requireAuth, downloadMyOrderInvoicePdf]),
   route("GET", ["orders", ":id"], [requireAuth, getOrder]),
@@ -744,7 +745,7 @@ export const routes = [
 
   // contact
   route("GET", ["contact"], [getContact]),
-  route("POST", ["contact", "messages"], [contactMessageLimiter, submitMessage]),
+  route("POST", ["contact", "messages"], [contactMessageLimiter, optionalAuth, submitMessage]),
   route(
     "PUT",
     ["contact"],

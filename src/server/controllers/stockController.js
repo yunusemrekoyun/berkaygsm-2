@@ -209,7 +209,7 @@ export async function upsertStock(req, res) {
     }
     if (sku) found.sku = String(sku).trim().toUpperCase();
     if (isActive !== undefined) found.isActive = !!isActive;
-    if (note !== undefined) found.note = String(note);
+    if (note !== undefined) found.note = note ?? "";
 
     await found.save();
     await maybeCreateLowStockNotification({
@@ -256,7 +256,7 @@ export async function updateStock(req, res) {
     if (sku !== undefined)
       stock.sku = sku ? String(sku).trim().toUpperCase() : undefined;
     if (isActive !== undefined) stock.isActive = !!isActive;
-    if (note !== undefined) stock.note = String(note);
+    if (note !== undefined) stock.note = note ?? "";
 
     await stock.save();
     await maybeCreateLowStockNotification({
