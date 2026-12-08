@@ -28,7 +28,7 @@ import {
 import { runInMongoTransaction } from "../db/transaction.js";
 import {
   ACCOUNT_PASSWORD_BLOCK_MESSAGE,
-  accountPasswordFailureLimiter,
+  accountPasswordGuard,
   passwordResetEmailLimiter,
 } from "../rateLimiters.js";
 import {
@@ -333,7 +333,7 @@ export const login = async (req, res) => {
   if (!(await ensureAuthTurnstile(req, res, turnstileToken))) return;
 
   const normalizedEmail = normalizeAccountEmail(email);
-  if (await accountPasswordFailureLimiter.isBlocked(normalizedEmail)) {
+  if (await accountPasswordGuard.isBlocked(normalizedEmail, req.ip)) {
     return res
       .status(429)
       .json({ message: ACCOUNT_PASSWORD_BLOCK_MESSAGE, code: "LOGIN_TEMPORARILY_BLOCKED" });
@@ -346,7 +346,7 @@ export const login = async (req, res) => {
   );
 
   if (!user || !ok) {
-    await accountPasswordFailureLimiter.hit(normalizedEmail);
+    await accountPasswordGuard.hit(normalizedEmail, req.ip);
     return res.status(401).json({ message: INVALID_LOGIN_MESSAGE });
   }
 
@@ -359,7 +359,7 @@ export const login = async (req, res) => {
     });
   }
 
-  await accountPasswordFailureLimiter.reset(normalizedEmail);
+  await accountPasswordGuard.reset(normalizedEmail, req.ip);
   const { accessToken, refreshToken } = await issueSessionTokens(user);
 
   setRefreshCookie(res, refreshToken);
@@ -587,7 +587,7 @@ export const resetPassword = async (req, res) => {
   });
   if (!consumed) return invalidResetLink(res);
 
-  await accountPasswordFailureLimiter.reset(emailKey);
+  await accountPasswordGuard.reset(emailKey, req.ip);
 
   sendSecurityMailInBackground(() => sendPasswordChangedEmail({ user }), "password-reset-done");
 
@@ -611,14 +611,14 @@ export const changePassword = async (req, res) => {
   if (user.isDeleted) return res.status(403).json({ message: "Hesap pasif" });
 
   const emailKey = normalizeAccountEmail(user.email);
-  if (await accountPasswordFailureLimiter.isBlocked(emailKey)) {
+  if (await accountPasswordGuard.isBlocked(emailKey, req.ip)) {
     return res.status(429).json({ message: ACCOUNT_PASSWORD_BLOCK_MESSAGE });
   }
 
   // A wrong current password is a 400 (not 401) so the client keeps the session.
   const ok = await bcrypt.compare(String(currentPassword), user.passwordHash);
   if (!ok) {
-    await accountPasswordFailureLimiter.hit(emailKey);
+    await accountPasswordGuard.hit(emailKey, req.ip);
     return res
       .status(400)
       .json({ message: WRONG_CURRENT_PASSWORD_MESSAGE, code: "WRONG_PASSWORD" });
@@ -639,7 +639,7 @@ export const changePassword = async (req, res) => {
   revokeAllSessions(user);
   const { accessToken, refreshToken } = await issueSessionTokens(user);
   await invalidatePasswordResetTokens(user._id);
-  await accountPasswordFailureLimiter.reset(emailKey);
+  await accountPasswordGuard.reset(emailKey, req.ip);
 
   sendSecurityMailInBackground(() => sendPasswordChangedEmail({ user }), "password-change");
 

@@ -12,9 +12,25 @@ vi.mock("./services/alertService.js", () => ({ notifyAlert: vi.fn() }));
 const {
   ACCOUNT_PASSWORD_BLOCK_MESSAGE,
   buildAccountPasswordBlockMessage,
+  accountPasswordGuard,
   createAttemptLimiter,
   rateLimit,
 } = await import("./rateLimiters.js");
+
+describe("accountPasswordGuard", () => {
+  it("blocks only the guessing IP, not the account owner elsewhere", async () => {
+    for (let i = 0; i < 10; i += 1) await accountPasswordGuard.hit("owner@example.com", "198.51.100.9");
+    expect(await accountPasswordGuard.isBlocked("owner@example.com", "198.51.100.9")).toBe(true);
+    expect(await accountPasswordGuard.isBlocked("owner@example.com", "203.0.113.5")).toBe(false);
+  });
+
+  it("still blocks an account guessed from many IPs", async () => {
+    for (let i = 0; i < 101; i += 1) await accountPasswordGuard.hit("spread@example.com", `10.0.${i}.1`);
+    expect(await accountPasswordGuard.isBlocked("spread@example.com", "203.0.113.5")).toBe(true);
+    await accountPasswordGuard.reset("spread@example.com", "203.0.113.5");
+    expect(await accountPasswordGuard.isBlocked("spread@example.com", "203.0.113.5")).toBe(false);
+  });
+});
 
 describe("account password block message", () => {
   it("names the configured window in minutes", () => {

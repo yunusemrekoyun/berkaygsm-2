@@ -319,6 +319,41 @@ export const accountPasswordFailureLimiter = createAttemptLimiter({
   max: accountPasswordMax,
 });
 
+// The tight limit above is keyed on (account, client IP), so a stranger who
+// knows an address cannot lock its owner out. This account-wide limit is much
+// higher and still stops guessing spread over many IPs.
+const accountPasswordGlobalMax = Number(
+  process.env.RATE_LIMIT_ACCOUNT_PASSWORD_GLOBAL_MAX || 100
+);
+
+export const accountPasswordGlobalLimiter = createAttemptLimiter({
+  name: "account-password-global",
+  windowMs: accountPasswordWindow,
+  max: accountPasswordGlobalMax,
+});
+
+function accountIpKey(account, ip) {
+  const value = String(account || "").trim();
+  if (!value) return "";
+  return `${value}|${String(ip || "").trim() || "unresolved"}`;
+}
+
+/** Failed password checks for an account, counted per (account, IP) and per account. */
+export const accountPasswordGuard = {
+  async isBlocked(account, ip) {
+    if (await accountPasswordFailureLimiter.isBlocked(accountIpKey(account, ip))) return true;
+    return accountPasswordGlobalLimiter.isBlocked(account);
+  },
+  async hit(account, ip) {
+    await accountPasswordFailureLimiter.hit(accountIpKey(account, ip));
+    await accountPasswordGlobalLimiter.hit(account);
+  },
+  async reset(account, ip) {
+    await accountPasswordFailureLimiter.reset(accountIpKey(account, ip));
+    await accountPasswordGlobalLimiter.reset(account);
+  },
+};
+
 // Password reset: requests per e-mail address (the IP limit is the middleware
 // below). Over the limit the endpoint still answers with the neutral message.
 const passwordResetEmailWindow = Number(

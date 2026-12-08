@@ -18,7 +18,7 @@ import {
 } from "../utils/accountEmail.js";
 import {
   ACCOUNT_PASSWORD_BLOCK_MESSAGE,
-  accountPasswordFailureLimiter,
+  accountPasswordGuard,
 } from "../rateLimiters.js";
 import { invalidatePasswordResetTokens } from "../services/passwordResetService.js";
 import { sendEmailChangedEmail } from "../services/mail/passwordReset.js";
@@ -169,7 +169,7 @@ export async function getMyDetails(req, res) {
 // ------------------------------
 const EMAIL_IN_USE_MESSAGE = "E-posta zaten kullanılıyor";
 
-export async function resolveEmailChange(user, { email, currentPassword } = {}) {
+export async function resolveEmailChange(user, { email, currentPassword, ip = "" } = {}) {
   if (email === undefined || email === null) return {};
   const nextEmail = normalizeAccountEmail(String(email));
   if (!nextEmail || nextEmail === normalizeAccountEmail(user.email)) return {};
@@ -188,12 +188,12 @@ export async function resolveEmailChange(user, { email, currentPassword } = {}) 
   }
 
   const accountKey = normalizeAccountEmail(user.email);
-  if (await accountPasswordFailureLimiter.isBlocked(accountKey)) {
+  if (await accountPasswordGuard.isBlocked(accountKey, ip)) {
     return { status: 429, error: { message: ACCOUNT_PASSWORD_BLOCK_MESSAGE } };
   }
   const ok = await bcrypt.compare(String(currentPassword), user.passwordHash || "");
   if (!ok) {
-    await accountPasswordFailureLimiter.hit(accountKey);
+    await accountPasswordGuard.hit(accountKey, ip);
     return {
       status: 400,
       error: { message: "Mevcut şifreniz hatalı.", code: "WRONG_PASSWORD" },
@@ -256,6 +256,7 @@ export async function updateMyDetails(req, res) {
     const emailChange = await resolveEmailChange(user, {
       email,
       currentPassword: req.body?.currentPassword,
+      ip: req.ip,
     });
     if (emailChange.error) {
       return res.status(emailChange.status).json(emailChange.error);
