@@ -193,6 +193,24 @@ describe("Paynet HTTP requests", () => {
     });
   });
 
+  it("gives an HTTP error with a JSON body its own code, not a business rejection", async () => {
+    fetch.mockResolvedValue(Response.json({ code: 99, message: "Internal" }, { status: 500 }));
+    await expect(checkPaynetTransaction({ referenceNo: "pn_test" })).rejects.toMatchObject({
+      code: "PAYNET_HTTP_ERROR", httpStatus: 500,
+    });
+    fetch.mockResolvedValue(Response.json({ code: 99, message: "Slow down" }, { status: 429 }));
+    await expect(checkPaynetTransaction({ referenceNo: "pn_test" })).rejects.toMatchObject({
+      code: "PAYNET_HTTP_ERROR", httpStatus: 429,
+    });
+  });
+
+  it("marks HTTP 200 with a non-zero code as a check rejection", async () => {
+    fetch.mockResolvedValue(Response.json({ code: 5, message: "Not found" }));
+    await expect(checkPaynetTransaction({ referenceNo: "pn_test" })).rejects.toMatchObject({
+      code: "PAYNET_CHECK_REJECTED",
+    });
+  });
+
   it("does not turn an API business rejection into a successful transaction", async () => {
     fetch.mockResolvedValue(Response.json({ code: 5, message: "Not found", Data: [row] }));
     await expect(checkPaynetTransaction({ referenceNo: "pn_test" })).rejects.toThrow("Not found");

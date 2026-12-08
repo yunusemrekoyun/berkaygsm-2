@@ -1126,6 +1126,27 @@ describe("expiry asks Paynet first", () => {
     await vi.waitFor(() => expect(sendPaymentReviewAdminEmail).toHaveBeenCalledTimes(1));
   });
 
+  it("keeps the stock on a Paynet HTTP error and parks the session after 30 minutes", async () => {
+    const { _id, later } = await expiredSession();
+    checkPaynetTransaction.mockRejectedValue(
+      Object.assign(new Error("Paynet transaction check hatası: HTTP 500"), {
+        code: "PAYNET_HTTP_ERROR", status: 502, httpStatus: 500,
+      })
+    );
+
+    const first = await settleDuePendingPaynetSessions({ now: later });
+    expect(first).toMatchObject({ waiting: 1, expired: 0 });
+    expect(latestSession().status).toBe("pending");
+    expect(stockQty()).toBe(4);
+
+    const overdue = new Date(later.getTime() + 31 * 60 * 1000);
+    const stats = await settleDuePendingPaynetSessions({ now: overdue });
+    expect(stats.parked).toBe(1);
+    expect(PaynetSession.get(_id).lastError.code).toBe("PAYNET_UNVERIFIABLE");
+    expect(stockQty()).toBe(4);
+    await vi.waitFor(() => expect(sendPaymentReviewAdminEmail).toHaveBeenCalledTimes(1));
+  });
+
   it("refuses a new payment for a cart whose expired session was paid", async () => {
     const { referanceNo } = await expiredSession();
     const old = latestSession();

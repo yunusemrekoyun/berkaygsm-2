@@ -11,6 +11,7 @@ response headers and the complete body. No TLS version override is applied.
 | `PAYNET_TIMEOUT` | 504 | The application deadline expired. |
 | `PAYNET_NETWORK_ERROR` | 502 | Fetch or response-body reading failed. |
 | `PAYNET_INVALID_RESPONSE` | 502 | The response was not valid JSON. |
+| `PAYNET_HTTP_ERROR` | 502 | Transaction check answered with a non-OK HTTP status. |
 | `PAYNET_REJECTED` | 502 | Mailorder create answered with a non-OK HTTP status. |
 | `PAYNET_NO_PAYMENT_URL` | 502 | Mailorder create returned no payment URL. |
 
@@ -28,7 +29,8 @@ may have failed or never arrived.
   created, or parked for review on an amount or reference mismatch).
 - No transaction (or the provider answers without a usable row): the session
   expires and its stock is released.
-- Paynet unreachable (timeout, network, invalid answer): the session stays
+- Paynet unreachable (timeout, network, invalid answer, any HTTP error status
+  such as 5xx/429/401 on the transaction check): the session stays
   pending and keeps its stock; it is checked again every minute and parked as
   `PAYNET_UNVERIFIABLE` 30 minutes after the TTL, which alerts the owner.
 

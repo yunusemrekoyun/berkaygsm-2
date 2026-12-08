@@ -330,13 +330,21 @@ export async function checkPaynetTransaction({
     "paynet: received transaction check response"
   );
 
-  if (!response.ok || Number(data?.code) !== 0) {
-    // The provider answered but did not give a usable result. We cannot tell
-    // "unknown" from "not paid" here, so callers treat it as unverified.
+  if (!response.ok) {
+    // An HTTP error (5xx, 429, 401 ...) says nothing about the payment, so it
+    // gets its own code and callers treat it as "could not check".
+    throw Object.assign(new Error(`Paynet transaction check hatası: HTTP ${response.status}`), {
+      code: "PAYNET_HTTP_ERROR",
+      status: 502,
+      httpStatus: response.status,
+    });
+  }
+
+  if (Number(data?.code) !== 0) {
+    // HTTP 200 with a business rejection: the provider answered but returned
+    // no usable result for this reference.
     throw Object.assign(
-      new Error(
-        data?.message || data?.error || `Paynet transaction check hatası: HTTP ${response.status}`
-      ),
+      new Error(data?.message || data?.error || "Paynet transaction check reddedildi"),
       { code: "PAYNET_CHECK_REJECTED" }
     );
   }
