@@ -183,12 +183,11 @@ describe("Paynet HTTP requests", () => {
       expect(vi.getTimerCount()).toBe(0);
     });
 
-    it("preserves HTTP API rejection handling and clears the deadline", async () => {
+    it("rejects on an HTTP API rejection and clears the deadline", async () => {
       fetch.mockResolvedValue(Response.json({ message: "Provider rejected request" }, { status: 400 }));
 
-      await expect(operation.call()).rejects.toThrow("Provider rejected request");
+      await expect(operation.call()).rejects.toThrow();
 
-      expect(mocks.logger.error).not.toHaveBeenCalled();
       expect(fetch).toHaveBeenCalledTimes(1);
       expect(vi.getTimerCount()).toBe(0);
     });
@@ -210,5 +209,22 @@ describe("Paynet HTTP requests", () => {
     const error = await createPaynetMailOrder(mailorder).catch(error => error);
     expect(error.message).toBe("Paynet ödeme sayfası URL'si alınamadı.");
     expect(error.message).not.toContain("private@example.com");
+  });
+
+  it("turns a mailorder rejection into a controlled 502 without the provider text", async () => {
+    fetch.mockResolvedValue(
+      Response.json({ message: "agent 123 secret sck_xxx invalid" }, { status: 400 })
+    );
+    const error = await createPaynetMailOrder(mailorder).catch(error => error);
+    expect(error.status).toBe(502);
+    expect(error.code).toBe("PAYNET_REJECTED");
+    expect(error.message).not.toContain("sck_xxx");
+  });
+
+  it("returns a controlled 502 when the payment URL is missing", async () => {
+    fetch.mockResolvedValue(Response.json({ code: 0 }));
+    const error = await createPaynetMailOrder(mailorder).catch(error => error);
+    expect(error.status).toBe(502);
+    expect(error.code).toBe("PAYNET_NO_PAYMENT_URL");
   });
 });

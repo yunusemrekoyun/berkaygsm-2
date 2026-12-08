@@ -248,9 +248,21 @@ export async function createPaynetMailOrder({
     "paynet: received mailorder create response"
   );
 
+  // Provider answers are logged only in outline (keys, code, a short message
+  // prefix) and never reach the customer: they can carry account details.
+  const providerSummary = () => ({
+    referanceNo: resolvedReferenceNo,
+    status: response.status,
+    responseKeys: Object.keys(data || {}),
+    providerCode: data?.code ?? null,
+    providerMessage: String(data?.message || data?.error || "").slice(0, 120) || null,
+  });
+
   if (!response.ok) {
-    throw new Error(
-      data?.message || data?.error || `Paynet API hatası: HTTP ${response.status}`
+    logger.error(providerSummary(), "paynet: mailorder create rejected");
+    throw Object.assign(
+      new Error("Ödeme sağlayıcısı isteği reddetti, lütfen daha sonra tekrar deneyin."),
+      { code: "PAYNET_REJECTED", status: 502 }
     );
   }
 
@@ -259,7 +271,11 @@ export async function createPaynetMailOrder({
   ).trim();
 
   if (!paymentUrl) {
-    throw new Error("Paynet ödeme sayfası URL'si alınamadı.");
+    logger.error(providerSummary(), "paynet: mailorder create returned no payment URL");
+    throw Object.assign(new Error("Paynet ödeme sayfası URL'si alınamadı."), {
+      code: "PAYNET_NO_PAYMENT_URL",
+      status: 502,
+    });
   }
 
   logger.info(
