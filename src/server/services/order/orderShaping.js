@@ -314,6 +314,9 @@ export function shapePublicOrder(doc) {
 
   // Fatura yalnızca giriş yapmış sipariş sahibine indirilir; misafirlere e-posta ile gider.
   delete shaped.invoicePdf;
+  // Sözleşme ve ön bilgilendirme formu maskeli verilerle oluşturulamaz;
+  // misafir alıcı maskesiz hallerini sipariş e-postasının ekinde alır.
+  delete shaped.legalConsent;
 
   if (shaped.customer) {
     const cust = shaped.customer?.toObject?.() ?? shaped.customer;
