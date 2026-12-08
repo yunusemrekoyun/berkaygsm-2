@@ -15,12 +15,13 @@
  *   node ops/maintenance/anonymize-visit-events.mjs            # report
  *   node ops/maintenance/anonymize-visit-events.mjs --apply    # change
  *
+ * Full steps: docs/operations/deploy.md, "One-time maintenance scripts".
  * On the server: .dockerignore leaves ops/ out of the image, so mount it from
  * the release checkout. The shared .env is mounted as a file (not passed with
  * --env-file) because the script parses its quoted values itself.
  *
  *   cd /path/to/release/checkout
- *   docker build --target builder -t ceplife-ops .
+ *   docker buildx build --builder ceplife-builder --load --target builder -t ceplife-ops .
  *   docker run --rm \
  *     -v "$PWD/ops:/app/ops:ro" \
  *     -v /srv/ceplife/shared/.env:/srv/ceplife/shared/.env:ro \

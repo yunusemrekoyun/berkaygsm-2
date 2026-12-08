@@ -7,6 +7,8 @@
  *
  *   node ops/maintenance/release-leaked-reservations.mjs            # rapor
  *   node ops/maintenance/release-leaked-reservations.mjs --apply    # iade et
+ *
+ * Sunucuda: docs/operations/deploy.md, "One-time maintenance scripts".
  */
 import process from "process";
 import mongoose from "mongoose";

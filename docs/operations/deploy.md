@@ -44,15 +44,18 @@ npm run deploy -- --status
 ## Configuration
 
 - `/srv/ceplife/shared/.env` is the only env file. Each deploy renders, root-only:
-  - `container.env` for the container. `HOSTNAME`, `PORT`, `NODE_ENV` and
-    `TRUST_PROXY_IP_HEADERS` are set by the deploy itself.
+  - `container.env` for the container. `HOSTNAME`, `PORT`, `NODE_ENV`,
+    `TRUST_PROXY_IP_HEADERS`, `MEDIA_ROOT_DIR` and `MEDIA_TMP_DIR` are set by
+    the deploy itself (values in `.env` for these keys are ignored).
   - `build.env` with the public build-time keys (`NEXT_PUBLIC_*`,
     `CLOUDINARY_CLOUD_NAME`, `MEDIA_PUBLIC_BASE_URL`), passed to the build as a
     BuildKit secret.
 - After changing any value in `.env`, run `npm run deploy` again. If a public
   build value changed, a new image is built; otherwise the same image is started
   with the new values.
-- Media (`/srv/ceplife/media`) and tmp are bind mounts. The container runs as
+- Media (`/srv/ceplife/media`) and tmp (`/srv/ceplife/tmp`) are bind mounts;
+  the deploy points `MEDIA_ROOT_DIR` / `MEDIA_TMP_DIR` at them, so uploads
+  never land inside the container. The container runs as
   the host `ceplife` user (999:988), so files keep their owner. nginx serves
   `media.ceplife.com` straight from disk, except `/private/`.
 - Alerts, reports and cron (all optional; nothing breaks when unset):
@@ -76,10 +79,26 @@ npm run deploy -- --status
     `MONITOR_MIN_AVAILABLE_MB` (300), `MONITOR_BACKUP_MAX_AGE_HOURS` (30),
     `MONITOR_TLS_MIN_DAYS` (14).
   - `SENTRY_DSN` is no longer read.
+  - `PAYNET_MAX_OPEN_SESSIONS_PER_IP` (default 3): open payment sessions (each
+    holds stock) one client IP may have at the same time.
+  - `RATE_LIMIT_ACCOUNT_PASSWORD_MAX` (default 10, per account and client IP)
+    and `RATE_LIMIT_ACCOUNT_PASSWORD_GLOBAL_MAX` (default 100, per account):
+    wrong passwords before login/password change is blocked for 15 minutes.
+- Backup and cron (host jobs, read from the same `.env`):
+  - `BACKUP_RCLONE_REMOTE`: rclone target for the Drive copy (unset: no Drive
+    copy, logged). `BACKUP_LOCAL_KEEP_DAYS` (30), `BACKUP_REMOTE_KEEP_DAYS`
+    (90), `BACKUP_DB_NAME` (default: from `MONGODB_URI`).
+  - `BACKUP_ALERT_EMAIL` / `CRON_ALERT_EMAIL`: optional overrides of
+    `ALERT_EMAIL` for backup and cron failure mails.
+  - `MNG_SYNC_URL`: default `https://www.ceplife.com/api/cron/mng-sync`.
+  - Install as root from a checkout: `bash ops/backup/install.sh` (daily
+    backup, 04:00) and `bash ops/cron/install.sh`
+    (`ceplife-mng-sync.timer`, every 30 minutes; needs `CRON_SECRET`).
 
 ## Monitoring
 
-Three layers, all mailing `ALERT_EMAIL`:
+Three layers, all mailing `ALERT_EMAIL` (a failed backup or MNG sync is also
+mailed there by its systemd `OnFailure` hook):
 
 1. **App alerts** (`src/server/services/alertService.js`): unhandled server
    errors and 5xx responses (including failed payment starts), payments parked
@@ -126,6 +145,25 @@ nginx access logs of the shop vhost go to `/var/log/nginx/ceplife.access.log`
 the standard combined format followed by `host=`, total time (`rt=`) and time
 spent in the app (`urt=`). The default logrotate rule (`/var/log/nginx/*.log`)
 covers both files.
+
+## One-time maintenance scripts
+
+`ops/maintenance/*.mjs` (e.g. `anonymize-visit-events.mjs`,
+`release-leaked-reservations.mjs`) run against the production database. The
+runtime image has no `ops/` or `src/`, so use the builder stage with the
+capped build environment (never a plain `docker build` on the live host):
+
+```bash
+cd /path/to/release/checkout
+docker buildx build --builder ceplife-builder --load --target builder -t ceplife-ops .
+docker run --rm [--network host] \
+  -v "$PWD/ops:/app/ops:ro" \
+  -v /srv/ceplife/shared/.env:/srv/ceplife/shared/.env:ro \
+  ceplife-ops node ops/maintenance/<script>.mjs          # dry run, read the report
+# then the same command with --apply
+```
+
+Add `--network host` when `MONGODB_URI` points at the host.
 
 ## One-time server setup
 
