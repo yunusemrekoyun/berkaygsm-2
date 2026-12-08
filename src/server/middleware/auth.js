@@ -67,16 +67,34 @@ export async function requireAuth(req, res, next) {
   }
 }
 
-// Lenient for public traffic: a bad token continues as anonymous, but the
-// failure is kept on req.authError so admin-only views can answer 401 (the
-// client then refreshes the token and retries) instead of silently showing
-// the public data.
+// True when the Authorization header holds a token we signed for an admin,
+// even if it has expired since.
+function isSignedAdminToken(req) {
+  try {
+    const header = req.headers?.authorization || "";
+    const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+    const secret = String(process.env.JWT_ACCESS_SECRET || "").trim();
+    if (!token || !secret) return false;
+    const payload = jwt.verify(token, secret, { ignoreExpiration: true });
+    return payload?.role === "admin";
+  } catch {
+    return false;
+  }
+}
+
+// Lenient for public traffic: a bad token continues as anonymous. When the
+// failed token was a real admin token, the failure is kept on req.authError so
+// admin-only views can answer 401 (the client then refreshes the token and
+// retries) instead of silently showing the public data. Any other bad token
+// gets exactly what an anonymous caller gets, so it cannot be used to tell
+// hidden items apart from missing ones.
 export async function optionalAuth(req, res, next) {
   try {
     const resolved = await resolveUserFromAuthHeader(req);
     attachResolvedUser(req, resolved);
     return next();
   } catch (error) {
+    if (!isSignedAdminToken(req)) return next();
     req.authError = {
       status: error?.status && error.status < 500 ? error.status : 401,
       message: error?.message || "Geçersiz veya süresi dolmuş token",

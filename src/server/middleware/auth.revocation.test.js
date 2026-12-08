@@ -48,7 +48,10 @@ describe("requireAuth session revocation", () => {
 
 describe("optionalAuth", () => {
   it("continues anonymously but records an expired token", async () => {
-    const token = jwt.sign({ sub: "u1", exp: Math.floor(Date.now() / 1000) - 10 }, "test-access");
+    const token = jwt.sign(
+      { sub: "u1", role: "admin", exp: Math.floor(Date.now() / 1000) - 10 },
+      "test-access"
+    );
     const req = { headers: { authorization: `Bearer ${token}` } };
     const next = vi.fn();
     await optionalAuth(req, createRes(), next);
@@ -60,6 +63,32 @@ describe("optionalAuth", () => {
     expect(rejectFailedOptionalAuth(req, res, true)).toBe(true);
     expect(res.status).toHaveBeenCalledWith(401);
     expect(rejectFailedOptionalAuth(req, createRes(), false)).toBe(false);
+  });
+
+  it("treats a made-up token like no token", async () => {
+    const req = { headers: { authorization: "Bearer x" } };
+    const next = vi.fn();
+    await optionalAuth(req, createRes(), next);
+    expect(next).toHaveBeenCalled();
+    expect(req.authError).toBeUndefined();
+    expect(rejectFailedOptionalAuth(req, createRes(), true)).toBe(false);
+  });
+
+  it("treats an expired customer token like no token", async () => {
+    const token = jwt.sign(
+      { sub: "u1", role: "user", exp: Math.floor(Date.now() / 1000) - 10 },
+      "test-access"
+    );
+    const req = { headers: { authorization: `Bearer ${token}` } };
+    await optionalAuth(req, createRes(), vi.fn());
+    expect(req.authError).toBeUndefined();
+  });
+
+  it("ignores an admin role in a token signed with another key", async () => {
+    const token = jwt.sign({ sub: "u1", role: "admin" }, "other-key");
+    const req = { headers: { authorization: `Bearer ${token}` } };
+    await optionalAuth(req, createRes(), vi.fn());
+    expect(req.authError).toBeUndefined();
   });
 
   it("sets no auth error without an Authorization header", async () => {
