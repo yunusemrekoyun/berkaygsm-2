@@ -176,19 +176,25 @@ function setStock(qty) {
 
 const consent = { accepted: true, version: "2026-12-01" };
 
-async function initialize({ email = "ayse@example.com", legalConsent = consent, identityNumber } = {}) {
+async function initialize({
+  email = "ayse@example.com",
+  legalConsent = consent,
+  identityNumber,
+  addressLine = "Merkez",
+  ip = "203.0.113.7",
+} = {}) {
   const res = makeRes();
   await initializePaynetPayment(
     {
       body: {
         items: [{ kind: "product", id: String(PRODUCT_ID), qty: 1 }],
-        addressSnapshot: { fullName: "Ayşe Yılmaz", phone: "05321234567", city: "Kütahya", addressLine: "Merkez" },
+        addressSnapshot: { fullName: "Ayşe Yılmaz", phone: "05321234567", city: "Kütahya", addressLine },
         guestCustomer: { fullName: "Ayşe Yılmaz", email, phone: "05321234567" },
         legalConsent,
         identityNumber,
       },
       userId: null,
-      ip: "203.0.113.7",
+      ip,
       headers: {},
     },
     res
@@ -279,15 +285,50 @@ describe("initialize", () => {
     expect(res.statusCode).toBe(200);
   });
 
-  it("caps the open payment sessions one client IP can hold", async () => {
-    for (const email of ["a@example.com", "b@example.com", "c@example.com"]) {
+  it("caps bursts of payment sessions from one client IP", async () => {
+    vi.stubEnv("PAYNET_MAX_OPEN_SESSIONS_PER_IP", "3");
+    try {
+      for (const email of ["a@example.com", "b@example.com", "c@example.com"]) {
+        expect((await initialize({ email })).statusCode).toBe(200);
+      }
+      expect(stockQty()).toBe(2);
+      const res = await initialize({ email: "d@example.com" });
+      expect(res.statusCode).toBe(429);
+      expect(stockQty()).toBe(2);
+      expect(PaynetSession.all()).toHaveLength(3);
+      // Another address in a different IPv6 /64 is not affected.
+      expect((await initialize({ email: "e@example.com", ip: "2a02:ff0:9:9::1" })).statusCode).toBe(200);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("lets a customer edit the checkout a few times, then caps their open sessions", async () => {
+    vi.stubEnv("PAYNET_MAX_OPEN_SESSIONS_PER_CUSTOMER", "3");
+    // Each edited address makes a new checkout fingerprint.
+    buildOrderPreparation.mockImplementation(async ({ addressSnapshot }) => {
+      const prepared = preparedFor();
+      prepared.details.addressSnap = { ...prepared.details.addressSnap, addressLine: addressSnapshot.addressLine };
+      return prepared;
+    });
+    try {
+      for (const addressLine of ["Merkez 1", "Merkez 2", "Merkez 3"]) {
+        expect((await initialize({ addressLine })).statusCode).toBe(200);
+      }
+      expect(PaynetSession.all()).toHaveLength(3);
+      const res = await initialize({ addressLine: "Merkez 4", ip: "198.51.100.9" });
+      expect(res.statusCode).toBe(429);
+      // A different customer behind the same shared IP can still pay.
+      expect((await initialize({ email: "other@example.com" })).statusCode).toBe(200);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("does not block real customers who share one IP with the default limits", async () => {
+    for (const email of ["a@example.com", "b@example.com", "c@example.com", "d@example.com", "e@example.com"]) {
       expect((await initialize({ email })).statusCode).toBe(200);
     }
-    expect(stockQty()).toBe(2);
-    const res = await initialize({ email: "d@example.com" });
-    expect(res.statusCode).toBe(429);
-    expect(stockQty()).toBe(2);
-    expect(PaynetSession.all()).toHaveLength(3);
   });
 
   it("reuses the winning session when two identical initializes race", async () => {
