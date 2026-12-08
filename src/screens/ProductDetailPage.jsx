@@ -10,6 +10,7 @@ import { productApi } from "../api/products";
 import { useStorefrontLang } from "../context/LangContext.jsx";
 import { useStaticTranslation } from "../i18n/staticContent.js";
 import { DEFAULT_LANG } from "../constants/lang.js";
+import { categoryShopPath } from "../lib/categoryUrl.js";
 
 export default function ProductDetailPage({
   initialSlug = "",
@@ -150,7 +151,7 @@ export default function ProductDetailPage({
     product.category?.name
       ? {
           label: product.category.name,
-          to: `/shop?category=${product.category.id || product.category._id}`,
+          to: categoryShopPath(product.category),
         }
       : null,
     {

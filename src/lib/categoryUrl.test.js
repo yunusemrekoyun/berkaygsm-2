@@ -21,3 +21,16 @@ describe("categoryShopPath", () => {
     expect(isObjectIdLike("kiliflar")).toBe(false);
   });
 });
+
+describe("storefront category links", () => {
+  it("are built with categoryShopPath, never from a raw id", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const files = ["../screens/ProductDetailPage.jsx", "../components/categories/Categories.jsx"];
+    for (const file of files) {
+      const source = readFileSync(fileURLToPath(new URL(file, import.meta.url)), "utf8");
+      expect(source).toContain("categoryShopPath(");
+      expect(source).not.toMatch(/\/shop\?category=\$\{/);
+    }
+  });
+});

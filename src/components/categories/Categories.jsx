@@ -6,6 +6,7 @@ import { mapCategoryTree } from "../../utils/catalog";
 import { useStorefrontLang } from "../../context/LangContext.jsx";
 import { useStaticTranslation } from "../../i18n/staticContent.js";
 import { DEFAULT_LANG } from "../../constants/lang.js";
+import { categoryShopPath } from "../../lib/categoryUrl.js";
 
 const DESKTOP_VISIBLE = 4;
 
@@ -43,7 +44,7 @@ export default function Categories({
           id: node.id,
           title: node.name,
           image: node.image,
-          to: `/shop?category=${node.id}`,
+          to: categoryShopPath(node),
         }));
         setCategories(mapped);
       } catch (error) {
