@@ -261,12 +261,6 @@ export async function createSet(req, res) {
       { path: "category", select: "name slug" },
       { path: "products.product" },
     ]);
-    // A set with a deactivated component cannot be bought (checkout rejects
-    // it), so only admins see it.
-    if (hasInactiveComponent(set) && req.user?.role !== "admin") {
-      if (rejectFailedOptionalAuth(req, res, true)) return;
-      return res.status(404).json({ message: "Set bulunamadı" });
-    }
     const componentProducts = doc.products
       .map((entry) => entry?.product)
       .filter(Boolean);
