@@ -4,7 +4,8 @@
 # curl.
 #
 # Usage: notify-failure.sh <systemd unit> [reason]
-# Recipient: CRON_ALERT_EMAIL, else BACKUP_ALERT_EMAIL, else MAIL_ADMIN_INBOX.
+# Recipient: CRON_ALERT_EMAIL, else BACKUP_ALERT_EMAIL, else ALERT_EMAIL
+# (never the shop inbox).
 set -Euo pipefail
 
 CEPLIFE_ENV_FILE="${CEPLIFE_ENV_FILE:-/srv/ceplife/shared/.env}"
@@ -22,7 +23,7 @@ from="$(env_value MAIL_FROM_ADDRESS)"
 pass="$(env_value MAIL_APP_PASSWORD)"
 to="$(env_value CRON_ALERT_EMAIL)"
 to="${to:-$(env_value BACKUP_ALERT_EMAIL)}"
-to="${to:-$(env_value MAIL_ADMIN_INBOX)}"
+to="${to:-$(env_value ALERT_EMAIL)}"
 
 if [[ -z "$from" || -z "$pass" || -z "$to" ]]; then
   echo "notify-failure: mail settings missing; cannot alert" >&2

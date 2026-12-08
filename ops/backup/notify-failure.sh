@@ -2,7 +2,7 @@
 # Mails the last backup log when the backup service fails (systemd OnFailure).
 # Uses the site's own Gmail account from the env file; needs only curl.
 #
-# Recipient: BACKUP_ALERT_EMAIL, else MAIL_ADMIN_INBOX.
+# Recipient: BACKUP_ALERT_EMAIL, else ALERT_EMAIL (never the shop inbox).
 set -Euo pipefail
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -13,7 +13,7 @@ unit="${1:-ceplife-backup.service}"
 from="$(env_value MAIL_FROM_ADDRESS)"
 pass="$(env_value MAIL_APP_PASSWORD)"
 to="$(env_value BACKUP_ALERT_EMAIL)"
-to="${to:-$(env_value MAIL_ADMIN_INBOX)}"
+to="${to:-$(env_value ALERT_EMAIL)}"
 
 if [[ -z "$from" || -z "$pass" || -z "$to" ]]; then
   log "notify-failure: mail settings missing; cannot alert" >&2

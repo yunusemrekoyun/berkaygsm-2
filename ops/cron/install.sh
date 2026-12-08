@@ -5,8 +5,8 @@
 # - copies the scripts to /opt/ceplife-ops/cron (root-owned)
 # - installs and enables ceplife-mng-sync.timer (every 30 minutes)
 # - repeated failures are mailed (once a day) via notify-failure.sh, using the
-#   MAIL_* settings already in the env file (CRON_ALERT_EMAIL overrides the
-#   recipient)
+#   MAIL_* settings already in the env file; the recipient is ALERT_EMAIL
+#   (CRON_ALERT_EMAIL or BACKUP_ALERT_EMAIL override it)
 #
 # Needs CRON_SECRET in /srv/ceplife/shared/.env (the same value the app reads;
 # generate once with: openssl rand -hex 32) and a deploy after adding it.
