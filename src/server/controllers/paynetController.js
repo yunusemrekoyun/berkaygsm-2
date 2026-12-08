@@ -254,6 +254,20 @@ function normalizeSortedItems(items = []) {
             attribute: item.variant.attribute ?? null,
           }
         : null,
+      // Set selections decide which stock is held and what is shipped.
+      selections: (Array.isArray(item?.selections) ? item.selections : [])
+        .map((s) => ({
+          productId: String(s?.productId || ""),
+          color: s?.color ?? null,
+          size: s?.size ?? null,
+          attribute: s?.attribute ?? null,
+          qtyInSet: Math.max(1, Number(s?.qtyInSet || 1) || 1),
+        }))
+        .sort((a, b) =>
+          `${a.productId}|${a.color}|${a.size}|${a.attribute}`.localeCompare(
+            `${b.productId}|${b.color}|${b.size}|${b.attribute}`
+          )
+        ),
     }))
     .sort((a, b) => `${a.kind}${a.id}`.localeCompare(`${b.kind}${b.id}`));
 }
@@ -473,6 +487,26 @@ export async function initializePaynetPayment(req, res) {
       .lean();
 
     if (existingSession?.paymentUrl) {
+      // Same amount and stock, so the link stays; details that do not change
+      // either (T.C. kimlik, note, phone, consent) are taken from this request.
+      await PaynetSession.updateOne(
+        { _id: existingSession._id, status: "pending", order: null },
+        {
+          $set: {
+            identityNumber: normalizeIdentityNumber(identityNumber),
+            note,
+            "addressSnapshot.phone": String(prepared.details.addressSnap?.phone || "").trim(),
+            ...(isGuestCheckout && guestCustomer
+              ? { "customer.fullName": guestCustomer.fullName, "customer.phone": guestCustomer.phone }
+              : {}),
+            legalConsent: {
+              version: legalConsent.version,
+              acceptedAt: now,
+              ip: String(req.ip || "").slice(0, 64),
+            },
+          },
+        }
+      );
       return res.json({
         payment: {
           provider: "paynet",
@@ -484,6 +518,13 @@ export async function initializePaynetPayment(req, res) {
         summary: prepared.summary,
       });
     }
+
+    // Bu sepetin süresi dolmuş pending oturumunu kapat (stok iadesi dahil) ki
+    // fingerprintKey serbest kalsın ve kullanıcı yeniden deneyebilsin. Diğer
+    // süresi dolmuş oturumları bakım servisi aynı merkezi fonksiyonla kapatır.
+    // Runs before the stock check below so a unit only that session held is
+    // free again for this customer.
+    await expireDuePaynetSessions({ now, filter: { fingerprintKey } });
 
     // A new session needs its own stock: check again without the caller's
     // open reservations (the reservation below is atomic either way, this just
@@ -523,11 +564,6 @@ export async function initializePaynetPayment(req, res) {
     const nameParts = splitFullName(
       customer?.fullName || prepared.details.addressSnap?.fullName || ""
     );
-
-    // Bu sepetin süresi dolmuş pending oturumunu kapat (stok iadesi dahil) ki
-    // fingerprintKey serbest kalsın ve kullanıcı yeniden deneyebilsin. Diğer
-    // süresi dolmuş oturumları bakım servisi aynı merkezi fonksiyonla kapatır.
-    await expireDuePaynetSessions({ now, filter: { fingerprintKey } });
 
     referanceNo = buildReferanceNo();
     const confirmationUrl = getPaynetCallbackUrl();

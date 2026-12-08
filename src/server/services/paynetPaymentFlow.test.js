@@ -388,6 +388,64 @@ describe("initialize", () => {
     expect(stranger.statusCode).toBe(400);
   });
 
+  it("pays again for the last unit right after the customer's own session expired", async () => {
+    setStock(1);
+    buildOrderPreparation.mockImplementation(async ({ reservedStockEntries = [] }) => {
+      const held = reservedStockEntries.reduce((sum, entry) => sum + Number(entry.qty || 0), 0);
+      if (stockQty() + held < 1) {
+        throw Object.assign(new Error("Ürün için yeterli stok yok"), { status: 400 });
+      }
+      return preparedFor();
+    });
+
+    expect((await initialize()).statusCode).toBe(200);
+    expect(stockQty()).toBe(0);
+    // Expired, but the maintenance tick has not closed it yet.
+    const old = latestSession();
+    PaynetSession.store.get(String(old._id)).expiresAt = new Date(Date.now() - 1000);
+
+    const again = await initialize();
+    expect(again.statusCode).toBe(200);
+    expect(again.body.payment.reused).toBeFalsy();
+    expect(PaynetSession.all().find((row) => String(row._id) === String(old._id)).status).toBe("expired");
+    expect(stockQty()).toBe(0);
+  });
+
+  it("keeps the T.C. kimlik, note and consent entered when paying again for the same cart", async () => {
+    const first = await initialize({ identityNumber: "" });
+    expect(first.statusCode).toBe(200);
+    expect(latestSession().identityNumber).toBe("11111111111");
+
+    const again = await initialize({ identityNumber: "10000000146", note: "Kapıya bırakın" });
+    expect(again.statusCode).toBe(200);
+    expect(again.body.payment).toMatchObject({ reused: true, paymentUrl: first.body.payment.paymentUrl });
+    expect(PaynetSession.all()).toHaveLength(1);
+    const session = latestSession();
+    expect(session.identityNumber).toBe("10000000146");
+    expect(session.note).toBe("Kapıya bırakın");
+    expect(session.legalConsent).toMatchObject({ version: "2026-12-01" });
+    expect(stockQty()).toBe(4);
+  });
+
+  it("opens a new session when a set's component selection changes", async () => {
+    const pick = { color: "Siyah" };
+    buildOrderPreparation.mockImplementation(async () => {
+      const prepared = preparedFor();
+      prepared.details.orderItems[0].selections = [
+        { productId: String(PRODUCT_ID), color: pick.color, size: null, attribute: null, qtyInSet: 1 },
+      ];
+      return prepared;
+    });
+
+    expect((await initialize()).statusCode).toBe(200);
+    expect((await initialize()).body.payment.reused).toBe(true);
+    pick.color = "Beyaz";
+    const changed = await initialize();
+    expect(changed.statusCode).toBe(200);
+    expect(changed.body.payment.reused).toBeFalsy();
+    expect(PaynetSession.all()).toHaveLength(2);
+  });
+
   it("reuses the winning session when two identical initializes race", async () => {
     const realCreate = PaynetSession.create;
     const createSpy = vi.spyOn(PaynetSession, "create").mockImplementationOnce(async ([doc]) => {
