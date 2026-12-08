@@ -355,6 +355,14 @@ export const accountPasswordGlobalLimiter = createAttemptLimiter({
   max: accountPasswordGlobalMax,
 });
 
+// Above the soft cap a clean client still gets one try, so the total is
+// bounded by this hard ceiling: past it every client is blocked for the rest
+// of the window (the owner can still use password reset).
+const accountPasswordHardMax = Math.max(
+  accountPasswordGlobalMax,
+  Number(process.env.RATE_LIMIT_ACCOUNT_PASSWORD_HARD_MAX || accountPasswordGlobalMax * 3)
+);
+
 function accountIpKey(account, ip) {
   const value = String(account || "").trim();
   if (!value) return "";
@@ -366,13 +374,16 @@ function accountIpKey(account, ip) {
  * Failed password checks for an account, counted per (account, IP) and per account.
  * Once the account-wide cap is reached only clients that already failed in
  * this window are blocked: a clean IP (the real owner) can still sign in, and
- * spread-out guessing gets at most one try per new IP.
+ * spread-out guessing gets at most one try per new IP, up to a hard
+ * account-wide ceiling after which every client is blocked.
  */
 export const accountPasswordGuard = {
   async isBlocked(account, ip) {
     const key = accountIpKey(account, ip);
     if (await accountPasswordFailureLimiter.isBlocked(key)) return true;
-    if (!(await accountPasswordGlobalLimiter.isBlocked(account))) return false;
+    const globalCount = await accountPasswordGlobalLimiter.count(account);
+    if (globalCount < accountPasswordGlobalLimiter.max) return false;
+    if (globalCount >= accountPasswordHardMax) return true;
     return (await accountPasswordFailureLimiter.count(key)) > 0;
   },
   async hit(account, ip) {

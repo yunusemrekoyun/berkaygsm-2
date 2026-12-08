@@ -46,6 +46,24 @@ describe("accountPasswordGuard", () => {
     expect(await accountPasswordGuard.isBlocked("spread@example.com", "203.0.113.5")).toBe(false);
   });
 
+  it("blocks every client once the hard account-wide ceiling is reached", async () => {
+    // Soft cap 100, hard ceiling 300: one failure each from 300 distinct IPs.
+    for (let i = 0; i < 300; i += 1) {
+      await accountPasswordGuard.hit("ceiling@example.com", `10.2.${i >> 8}.${i & 255}`);
+    }
+    expect(await accountPasswordGuard.isBlocked("ceiling@example.com", "203.0.113.77")).toBe(true);
+    expect(await accountPasswordGuard.isBlocked("ceiling@example.com", "2001:db8:77::1")).toBe(true);
+  });
+
+  it("still gives a clean client one try between the soft cap and the hard ceiling", async () => {
+    for (let i = 0; i < 299; i += 1) {
+      await accountPasswordGuard.hit("below@example.com", `10.3.${i >> 8}.${i & 255}`);
+    }
+    expect(await accountPasswordGuard.isBlocked("below@example.com", "203.0.113.78")).toBe(false);
+    await accountPasswordGuard.hit("below@example.com", "203.0.113.78");
+    expect(await accountPasswordGuard.isBlocked("below@example.com", "203.0.113.79")).toBe(true);
+  });
+
   it("alerts once when the account-wide cap is first exceeded", async () => {
     const { notifyAlert } = await import("./services/alertService.js");
     notifyAlert.mockClear();

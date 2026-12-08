@@ -100,6 +100,9 @@ npm run deploy -- --status
   - `RATE_LIMIT_ACCOUNT_PASSWORD_MAX` (default 10, per account and client IP)
     and `RATE_LIMIT_ACCOUNT_PASSWORD_GLOBAL_MAX` (default 100, per account):
     wrong passwords before login/password change is blocked for 15 minutes.
+    Past the account-wide cap only a client with no failure in the window
+    gets one try; `RATE_LIMIT_ACCOUNT_PASSWORD_HARD_MAX` (default 3x the
+    global max) then blocks every client for the rest of the window.
     `RATE_LIMIT_ACCOUNT_PASSWORD_WINDOW_MS` (default 900000) sets that window.
   - `RATE_LIMIT_PASSWORD_RESET_EMAIL_MAX` / `_WINDOW_MS` (3 / 3600000):
     password reset requests per e-mail address; `RATE_LIMIT_PASSWORD_RESET_IP_MAX`
