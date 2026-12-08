@@ -88,7 +88,7 @@ export async function unsubscribeMaintenanceAnnouncements(req, res) {
   const token = String(req.query?.token || req.body?.token || "").trim();
   if (!token) {
     res.status(400).setHeader("Content-Type", "text/html; charset=utf-8");
-    return res.end(
+    return res.send(
       htmlPage({
         title: "Geçersiz bağlantı",
         body: "<p>Abonelikten çıkış bağlantısı eksik veya geçersiz.</p>",
@@ -105,7 +105,7 @@ export async function unsubscribeMaintenanceAnnouncements(req, res) {
 
     if (!user) {
       res.status(404).setHeader("Content-Type", "text/html; charset=utf-8");
-      return res.end(
+      return res.send(
         htmlPage({
           title: "Kayıt bulunamadı",
           body: "<p>Bu abonelik bağlantısına ait kullanıcı kaydı bulunamadı.</p>",
@@ -117,7 +117,7 @@ export async function unsubscribeMaintenanceAnnouncements(req, res) {
     await user.save();
 
     res.status(200).setHeader("Content-Type", "text/html; charset=utf-8");
-    return res.end(
+    return res.send(
       htmlPage({
         title: "Abonelikten çıkıldı",
         body:
@@ -129,8 +129,8 @@ export async function unsubscribeMaintenanceAnnouncements(req, res) {
       error?.message === "MAINTENANCE_ANNOUNCEMENT_SECRET yapılandırılmamış"
         ? 500
         : 400;
-    res.status(400).setHeader("Content-Type", "text/html; charset=utf-8");
-    return res.end(
+    res.status(status).setHeader("Content-Type", "text/html; charset=utf-8");
+    return res.send(
       htmlPage({
         title: status === 500 ? "Yapılandırma hatası" : "Bağlantı geçersiz",
         body:
