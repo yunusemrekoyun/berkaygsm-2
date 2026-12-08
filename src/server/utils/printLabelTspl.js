@@ -2,6 +2,7 @@ import {
   buildAdaptiveOrderPrintLayout,
   getOrderPrintLayoutProfile,
 } from "../../utils/orderPrintLayout.js";
+import { formatColorLabel } from "../../utils/colors.js";
 
 const DOTS_PER_MM = 8;
 const LABEL_WIDTH_MM = 100;
@@ -94,7 +95,7 @@ function wrapText(value, maxChars) {
 function variantSummary(variant = null) {
   if (!variant || typeof variant !== "object") return "";
   const parts = [];
-  if (variant.color) parts.push(`Renk ${variant.color}`);
+  if (variant.color) parts.push(`Renk ${formatColorLabel(variant.color)}`);
   if (variant.size) parts.push(`Model ${variant.size}`);
   if (variant.attribute) parts.push(`Ozellik ${variant.attribute}`);
   return parts.join(" / ");

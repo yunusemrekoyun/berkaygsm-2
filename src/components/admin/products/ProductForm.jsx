@@ -646,8 +646,8 @@ export default function ProductForm({
                 disabled={!showColors}
               />
               <p className="text-[11px] text-[var(--color-text-admin-muted)]">
-                Bu ürün için seçili örneklerden yararlanın veya özel HEX
-                renkleri ekleyin.
+                Bu ürün için seçili örneklerden yararlanın veya özel bir
+                renk seçip ona ad verin.
               </p>
             </SelectionCard>
 

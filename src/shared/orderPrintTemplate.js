@@ -6,6 +6,7 @@ import {
   DEFAULT_CUSTOMER_RECEIPT_CONFIG,
   normalizeCustomerReceiptConfig,
 } from "./customerReceiptConfig.js";
+import { formatColorLabel } from "../utils/colors.js";
 
 export const CUSTOMER_PRINT_TEMPLATE = "customer_receipt_100x150";
 export const SELLER_PRINT_TEMPLATE = "seller_receipt_100x150";
@@ -209,7 +210,7 @@ function resolveCustomerIdentity(order = {}) {
 function formatVariantParts(variant) {
   if (!variant || typeof variant !== "object") return [];
   const parts = [];
-  if (variant.color) parts.push(`Renk: ${variant.color}`);
+  if (variant.color) parts.push(`Renk: ${formatColorLabel(variant.color)}`);
   if (variant.size) parts.push(`Model: ${variant.size}`);
   if (variant.attribute) parts.push(`Ozellik: ${variant.attribute}`);
   return parts;

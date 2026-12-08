@@ -74,9 +74,8 @@ function formatLegalDate(value) {
 function variantText(variant) {
   if (!variant) return "";
   if (typeof variant === "string") return str(variant);
-  // Renk sepette "#FFFFFF" gibi kod olarak tutulur; belgede adını yaz.
-  const color = str(variant.color);
-  return [color ? formatColorLabel(color, "tr") : "", variant.size, variant.attribute]
+  // The colour is stored as a code; the document shows its name.
+  return [formatColorLabel(variant.color), variant.size, variant.attribute]
     .map(str)
     .filter(Boolean)
     .join(" / ");

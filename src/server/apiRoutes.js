@@ -159,6 +159,11 @@ import {
   listHomeFeaturedReviews,
 } from "./controllers/reviewController.js";
 import {
+  listColorNames,
+  saveColorName,
+  removeColorName,
+} from "./controllers/colorNameController.js";
+import {
   getAbout,
   updateAbout,
 } from "./controllers/aboutController.js";
@@ -242,6 +247,7 @@ import {
   printJobCompleteSchema,
   printJobFailSchema,
   customerReceiptConfigSchema,
+  colorNameUpsertSchema,
   stockUpsertSchema,
   stockUpdateSchema,
   stockSyncSchema,
@@ -797,6 +803,19 @@ export const routes = [
   route("GET", ["theme"], [getPublicTheme]),
   route("GET", ["theme", "manage"], [requireAuth, requireRole("admin"), getManageTheme]),
   route("PUT", ["theme"], [requireAuth, requireRole("admin"), upsertTheme]),
+
+  // custom colour names (value is the hex code without "#")
+  route("GET", ["color-names"], [listColorNames]),
+  route(
+    "PUT",
+    ["color-names"],
+    [requireAuth, requireRole("admin"), validateBody(colorNameUpsertSchema), saveColorName]
+  ),
+  route(
+    "DELETE",
+    ["color-names", ":value"],
+    [requireAuth, requireRole("admin"), removeColorName]
+  ),
 
   // stocks
   route("GET", ["stocks"], [requireAuth, requireRole("admin"), listStocks]),

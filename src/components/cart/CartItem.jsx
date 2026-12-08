@@ -95,7 +95,7 @@ export default function CartItem({ item, onQty, onRemove }) {
                   style={{ backgroundColor: item.colorHex }}
                 />
                 <span className="text-secondary/80">
-                  {productColorInfo?.label || item.color}
+                  {productColorInfo?.label}
                 </span>
               </span>
             )}
@@ -136,7 +136,7 @@ export default function CartItem({ item, onQty, onRemove }) {
                         <span className="inline-flex items-center gap-1">
                           {colorLabel}:{" "}
                           <strong className="text-primary">
-                            {selectionColorInfo?.label || s.color}
+                            {selectionColorInfo?.label}
                           </strong>
                         </span>
                       )}

@@ -1,5 +1,10 @@
 import { z } from "zod";
 import { isOptionalTrPhoneValid } from "../../utils/phone.js";
+import {
+  COLOR_NAME_MAX_LENGTH,
+  canonicalHexColor,
+  looksLikeColorCode,
+} from "../../utils/colors.js";
 
 const objectId = z
   .string()
@@ -377,4 +382,32 @@ export const contactMessageSchema = z.object({
   message: z.string().trim().min(10, "Mesaj çok kısa").max(4000),
   hp: z.string().trim().max(200).optional().default(""),
   turnstileToken: z.string().trim().max(4096).optional().nullable(),
+});
+
+const COLOR_HEX_REGEX = /^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+
+// A colour name is shown to customers in place of the code, so it must read
+// as a word: no "#", rgb() or bare hex digits.
+const colorNameText = z
+  .string()
+  .trim()
+  .max(
+    COLOR_NAME_MAX_LENGTH,
+    `Renk adı en fazla ${COLOR_NAME_MAX_LENGTH} karakter olabilir`
+  )
+  .refine((value) => !looksLikeColorCode(value), "Renk adı bir renk kodu olamaz");
+
+export const colorNameUpsertSchema = z.object({
+  value: z
+    .string()
+    .trim()
+    .regex(COLOR_HEX_REGEX, "Geçerli bir renk kodu girin")
+    .transform((value) => canonicalHexColor(value)),
+  labels: z.object({
+    tr: colorNameText.pipe(z.string().min(1, "Türkçe renk adı zorunlu")),
+    en: z.preprocess(
+      (value) => (value === undefined || value === null ? "" : value),
+      colorNameText
+    ),
+  }),
 });

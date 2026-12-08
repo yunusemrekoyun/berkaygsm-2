@@ -22,6 +22,7 @@ import {
   buildUserMatchFilter,
 } from "../services/orderSearch.js";
 import { buildOrdersCsv, buildOrdersCsvFilename } from "../services/orderCsvExport.js";
+import { ensureColorNamesRegistered } from "../services/colorNameService.js";
 import { sendInvoiceCustomerEmail } from "../services/mail/invoice.js";
 import { logger } from "../utils/logger.js";
 
@@ -113,6 +114,7 @@ export async function exportAdminOrders(req, res) {
       .populate("user", USER_FIELDS)
       .limit(MAX_EXPORT_ROWS)
       .lean();
+    await ensureColorNamesRegistered();
     const csv = Buffer.from(buildOrdersCsv(orders), "utf8");
     const filename = buildOrdersCsvFilename();
 

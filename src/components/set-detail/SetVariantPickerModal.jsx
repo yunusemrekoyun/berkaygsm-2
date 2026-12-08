@@ -44,7 +44,7 @@ function buildOptions(product = {}, lang) {
         map.set(key, {
           key: key || String(map.size),
           value: raw,
-          label: info.label || raw || "Varsayılan",
+          label: info.label || "Varsayılan",
           swatch: info.swatch,
           isHex: info.isHex,
         });

@@ -24,6 +24,12 @@ const {
   sendMaintenanceAnnouncementEmail,
 } = await import("../emailService.js");
 const { LEGAL_DOCUMENT_VERSION } = await import("../../legal/index.js");
+const { registerColorNames } = await import("../../../utils/colors.js");
+
+// Colours are stored as codes. #4D1821 has a name; #E8F2FF has none and is
+// shown with the nearest palette name. No mail may print a code.
+registerColorNames([{ value: "#4D1821", labels: { tr: "Bordo", en: "Burgundy" } }]);
+const PRODUCT_COLOR_CODES = /#(000000|4D1821|E8F2FF)|4D1821|E8F2FF/i;
 
 const FIXED_NOW = new Date("2026-12-08T09:30:00Z");
 
@@ -41,8 +47,8 @@ const fullOrder = {
     postalCode: "43000",
   },
   items: [
-    { name: "Kılıf \"Pro\"", qty: 2, unitPrice: 150, variant: { color: "Siyah", size: "M" } },
-    { name: "Şarj Kablosu", unitPrice: 89.9 },
+    { name: "Kılıf \"Pro\"", qty: 2, unitPrice: 150, variant: { color: "#000000", size: "M" } },
+    { name: "Şarj Kablosu", unitPrice: 89.9, variant: { color: "#4D1821" } },
     { qty: 1, unitPrice: 0 },
   ],
   subtotal: 389.9,
@@ -60,7 +66,7 @@ const fullOrder = {
 const minimalOrder = {
   orderNumber: "CL-2002",
   status: "pending",
-  items: [{ name: "Ekran Koruyucu", qty: 1, unitPrice: 120 }],
+  items: [{ name: "Ekran Koruyucu", qty: 1, unitPrice: 120, variant: { color: "#E8F2FF" } }],
   subtotal: 120,
   shipping: 0,
   total: 120,
@@ -70,7 +76,10 @@ const user = { _id: "u1", email: "hesap@example.com", firstName: "Mehmet", lastN
 
 function lastMail() {
   expect(sendMail).toHaveBeenCalledTimes(1);
-  return sendMail.mock.calls[0][0];
+  const mail = sendMail.mock.calls[0][0];
+  // Body, text and the attached contracts show colour names, never codes.
+  expect(JSON.stringify(mail)).not.toMatch(PRODUCT_COLOR_CODES);
+  return mail;
 }
 
 describe("mail template snapshots", () => {

@@ -9,6 +9,8 @@ import {
 } from "../emailService.js";
 import { OFFICIAL_SUPPORT_EMAIL } from "../../../config/siteContact.js";
 import { formatPaymentReviewReason } from "../../../utils/paymentReviewReasons.js";
+import { formatVariantText } from "../../../utils/colors.js";
+import { ensureColorNamesRegistered } from "../colorNameService.js";
 
 const BOX_STYLE =
   "margin-top:22px;padding:22px;border:1px solid #bae6fd;border-radius:20px;background:#ffffff";
@@ -29,7 +31,11 @@ function formatDate(value) {
 }
 
 function variantText(entry) {
-  return [entry?.color, entry?.size, entry?.attribute].filter(Boolean).join(" / ");
+  return formatVariantText({
+    color: entry?.color,
+    size: entry?.size,
+    attribute: entry?.attribute,
+  });
 }
 
 function renderRows(rows) {
@@ -164,5 +170,6 @@ export function buildOrderAttentionEmail({ order }) {
 export async function sendOrderAttentionAdminEmail({ order }) {
   const to = getAdminInbox();
   if (!to || !order) return { ok: false, skipped: true };
+  await ensureColorNamesRegistered();
   return sendEmail({ to, ...buildOrderAttentionEmail({ order }) });
 }

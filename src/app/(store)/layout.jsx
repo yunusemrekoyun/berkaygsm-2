@@ -3,10 +3,12 @@ import RootLayout from "../../components/layout/RootLayout.jsx";
 import MaintenanceModeScreen from "../../components/maintenance/MaintenanceModeScreen.jsx";
 import RouteMemory from "../../components/RouteMemory.jsx";
 import ConsentAwareVisitTracker from "../../components/analytics/ConsentAwareVisitTracker.jsx";
+import ColorNamesBootstrap from "../../components/ColorNamesBootstrap.jsx";
 import {
   getStoreLayoutSnapshot,
   getStorefrontCategoryTree,
 } from "../../server/services/storefrontPrefetchService.js";
+import { loadColorNamesSafe } from "../../server/services/colorNameService.js";
 
 export const dynamic = "force-dynamic";
 
@@ -27,23 +29,30 @@ export default async function StoreLayout({ children }) {
     return <MaintenanceModeScreen />;
   }
 
-  const initialCategoryTree = await loadCategoryTree();
+  // Custom colour names (never throws; colours fall back to the nearest
+  // palette name without them).
+  const [initialCategoryTree, colorNames] = await Promise.all([
+    loadCategoryTree(),
+    loadColorNamesSafe(),
+  ]);
 
   // Pages render without a Suspense boundary around them on purpose: a page
   // that calls notFound() or redirect() must do so before the response
   // starts, so the client gets a real 404/308 status.
   return (
-    <RootLayout
-      initialCategoryTree={initialCategoryTree}
-      initialBanner={snapshot.banner}
-    >
-      <Suspense fallback={null}>
-        <RouteMemory />
-      </Suspense>
-      <Suspense fallback={null}>
-        <ConsentAwareVisitTracker />
-      </Suspense>
-      {children}
-    </RootLayout>
+    <ColorNamesBootstrap names={colorNames}>
+      <RootLayout
+        initialCategoryTree={initialCategoryTree}
+        initialBanner={snapshot.banner}
+      >
+        <Suspense fallback={null}>
+          <RouteMemory />
+        </Suspense>
+        <Suspense fallback={null}>
+          <ConsentAwareVisitTracker />
+        </Suspense>
+        {children}
+      </RootLayout>
+    </ColorNamesBootstrap>
   );
 }

@@ -3,6 +3,7 @@
 import { escapeHtml, formatMoney } from "../emailService.js";
 import { BRAND_COLOR } from "./brand.js";
 import { orderLineTotal } from "../order/lineTotal.js";
+import { formatVariantParts } from "../../../utils/colors.js";
 
 export function getOrderStatusLabel(order) {
   const status = order?.status;
@@ -76,11 +77,7 @@ export function getCampaignRows(order) {
 export function formatOrderItemsHtml(items = []) {
   return (items || [])
     .map((item) => {
-      const variantParts = [
-        item?.variant?.color,
-        item?.variant?.size,
-        item?.variant?.attribute,
-      ].filter(Boolean);
+      const variantParts = formatVariantParts(item?.variant);
       return `
         <tr>
           <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe;vertical-align:top">
@@ -113,11 +110,7 @@ export function formatOrderItemsHtml(items = []) {
 export function formatOrderItemsText(items = []) {
   return (items || [])
     .map((item) => {
-      const variantParts = [
-        item?.variant?.color,
-        item?.variant?.size,
-        item?.variant?.attribute,
-      ].filter(Boolean);
+      const variantParts = formatVariantParts(item?.variant);
       return `- ${item?.name || "Ürün"} x ${item?.qty || 1}${
         variantParts.length ? ` (${variantParts.join(" / ")})` : ""
       } | ${formatMoney(orderLineTotal(item))}`;

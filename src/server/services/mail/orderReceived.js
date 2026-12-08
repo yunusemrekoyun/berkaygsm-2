@@ -25,10 +25,14 @@ import {
   getOrderCustomerName,
   getOrderStatusLabel,
 } from "./orderSummary.js";
+import { formatVariantParts } from "../../../utils/colors.js";
+import { ensureColorNamesRegistered } from "../colorNameService.js";
 
 export async function sendOrderCustomerEmail({ order, user }) {
   const customerEmail = getOrderCustomerEmail(order, user);
   if (!customerEmail) return { ok: false, skipped: true };
+  // Items and the attached contracts show colours by name.
+  await ensureColorNamesRegistered();
 
   const customerName = getOrderCustomerName(order, user);
 
@@ -224,6 +228,7 @@ export async function sendOrderCustomerEmail({ order, user }) {
 export async function sendOrderAdminEmail({ order, user }) {
   const { adminInbox } = getMailConfig();
   if (!adminInbox) return { ok: false, skipped: true };
+  await ensureColorNamesRegistered();
 
   const customerName = getOrderCustomerName(order, user, "Müşteri");
   const customerEmail = getOrderCustomerEmail(order, user);
@@ -269,11 +274,7 @@ export async function sendOrderAdminEmail({ order, user }) {
           <tbody>
             ${(order?.items || [])
               .map((item) => {
-                const variantParts = [
-                  item?.variant?.color,
-                  item?.variant?.size,
-                  item?.variant?.attribute,
-                ].filter(Boolean);
+                const variantParts = formatVariantParts(item?.variant);
                 return `
                   <tr>
                     <td style="padding:14px 16px;border-bottom:1px solid #e0f2fe">

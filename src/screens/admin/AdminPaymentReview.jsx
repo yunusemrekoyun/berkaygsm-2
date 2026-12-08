@@ -6,6 +6,7 @@ import { paymentReviewApi } from "../../api/paymentReview";
 import AlertBanner from "../../components/ui/AlertBanner.jsx";
 import LoadingOverlay from "../../components/ui/LoadingOverlay.jsx";
 import { formatPaymentReviewReason } from "../../utils/paymentReviewReasons";
+import { formatVariantText } from "../../utils/colors.js";
 
 const money = (value) => {
   if (value === null || value === undefined) return "-";
@@ -31,7 +32,11 @@ function parseError(error, fallback) {
 }
 
 function variantText(entry) {
-  return [entry?.color, entry?.size, entry?.attribute].filter(Boolean).join(" / ");
+  return formatVariantText({
+    color: entry?.color,
+    size: entry?.size,
+    attribute: entry?.attribute,
+  });
 }
 
 const buttonClass =
