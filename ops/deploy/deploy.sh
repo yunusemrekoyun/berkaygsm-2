@@ -43,7 +43,8 @@ render_env_files
 # The tag covers the code and the public build-time values: changing either
 # gives a new image, and an old tag is never overwritten.
 short="${expected_sha:0:7}"
-build_hash="$(sha256sum "${DEPLOY_DIR}/build.env" | cut -c1-8)"
+build_env_sha="$(sha256sum "${DEPLOY_DIR}/build.env" | cut -d' ' -f1)"
+build_hash="${build_env_sha:0:8}"
 image="${IMAGE_REPO}:${short}-${build_hash}"
 log "sürüm ${short} | aktif: ${active} | hedef: ${target} (:$(slot_port "$target"))"
 
@@ -55,6 +56,7 @@ else
   started=$(date +%s)
   docker buildx build --builder "$BUILDER" --load \
     --secret "id=buildenv,src=${DEPLOY_DIR}/build.env" \
+    --build-arg "BUILD_ENV_HASH=${build_env_sha}" \
     --label "ceplife.sha=${expected_sha}" \
     -t "$image" "$APP_DIR"
   log "build bitti ($(( $(date +%s) - started )) sn)"

@@ -19,7 +19,12 @@ WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1 NODE_ENV=production
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
+# BuildKit leaves secret contents out of the cache key. The deploy passes the
+# sha256 of build.env here, so a changed public value re-runs the build step
+# instead of reusing a cached one built with the old (or no) values.
+ARG BUILD_ENV_HASH=none
 RUN --mount=type=secret,id=buildenv,required=false \
+    echo "build env ${BUILD_ENV_HASH}" >/dev/null; \
     if [ -f /run/secrets/buildenv ]; then set -a; . /run/secrets/buildenv; set +a; fi; \
     npm run build
 

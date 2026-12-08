@@ -49,7 +49,10 @@ npm run deploy -- --status
     the deploy itself (values in `.env` for these keys are ignored).
   - `build.env` with the public build-time keys (`NEXT_PUBLIC_*`,
     `CLOUDINARY_CLOUD_NAME`, `MEDIA_PUBLIC_BASE_URL`), passed to the build as a
-    BuildKit secret.
+    BuildKit secret. BuildKit does not put secret contents in the cache key,
+    so the deploy also passes the sha256 of `build.env` as the
+    `BUILD_ENV_HASH` build arg: a changed value re-runs `npm run build` instead
+    of reusing a cached build with the old values.
 - After changing any value in `.env`, run `npm run deploy` again. If a public
   build value changed, a new image is built; otherwise the same image is started
   with the new values.
@@ -172,7 +175,9 @@ docker run --rm [--network host] \
 # then the same command with --apply
 ```
 
-Add `--network host` when `MONGODB_URI` points at the host.
+Add `--network host` when `MONGODB_URI` points at the host. This build has no
+`BUILD_ENV_HASH` (default `none`), so it never shares its `npm run build`
+layer with a deploy build.
 
 ## One-time server setup
 
