@@ -27,7 +27,10 @@ export const MONGO_CONNECT_OPTIONS = Object.freeze({
   retryReads: true,
 });
 
-const HEALTH_PING_TIMEOUT_MS = 3_000;
+// Two short tries: Atlas (shared tier) sometimes answers a ping late for a
+// moment; one slow ping must not report the database as down. Both fit in the
+// container healthcheck's 5 s timeout.
+const HEALTH_PING_ATTEMPTS_MS = [2_500, 2_000];
 // One alert when the driver drops the connection this many times in the window.
 const DISCONNECT_ALERT_THRESHOLD = 3;
 const DISCONNECT_ALERT_WINDOW_MS = 10 * 60 * 1000;
@@ -226,22 +229,28 @@ function withTimeout(promise, ms) {
  * Lightweight DB health probe: readyState + admin ping.
  * Returns a small, non-sensitive object (no URI, host or error details).
  */
-export async function checkDbHealth({ timeoutMs = HEALTH_PING_TIMEOUT_MS } = {}) {
+export async function checkDbHealth({ attemptsMs = HEALTH_PING_ATTEMPTS_MS } = {}) {
   const conn = mongoose.connection;
-  const readyState = readyStateName(conn.readyState);
-  if (conn.readyState !== 1 || !conn.db) {
-    return { ok: false, readyState };
-  }
-
   const startedAt = Date.now();
-  try {
-    await withTimeout(conn.db.admin().ping(), timeoutMs);
-    return { ok: true, readyState, latencyMs: Date.now() - startedAt };
-  } catch (error) {
-    logger.warn(
-      { event: "mongo.health_ping_failed", err: errorMessage(error) },
-      "Mongo health ping failed"
-    );
-    return { ok: false, readyState };
+  let lastError = null;
+  for (const timeoutMs of attemptsMs) {
+    if (conn.readyState !== 1 || !conn.db) {
+      return { ok: false, readyState: readyStateName(conn.readyState) };
+    }
+    try {
+      await withTimeout(conn.db.admin().ping(), timeoutMs);
+      return {
+        ok: true,
+        readyState: readyStateName(conn.readyState),
+        latencyMs: Date.now() - startedAt,
+      };
+    } catch (error) {
+      lastError = error;
+    }
   }
+  logger.warn(
+    { event: "mongo.health_ping_failed", err: errorMessage(lastError), attempts: attemptsMs.length },
+    "Mongo health ping failed"
+  );
+  return { ok: false, readyState: readyStateName(conn.readyState) };
 }

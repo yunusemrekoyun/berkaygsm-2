@@ -270,16 +270,30 @@ describe("checkDbHealth", () => {
     expect(mocks.ping).not.toHaveBeenCalled();
   });
 
-  it("reports down when ping fails or times out", async () => {
+  it("reports down only when every ping attempt fails or times out", async () => {
     const { checkDbHealth } = await loadDb();
 
-    mocks.ping.mockRejectedValueOnce(new Error("boom"));
-    await expect(checkDbHealth()).resolves.toMatchObject({ ok: false });
+    mocks.ping.mockRejectedValue(new Error("boom"));
+    await expect(checkDbHealth({ attemptsMs: [10, 10] })).resolves.toMatchObject({ ok: false });
+    expect(mocks.ping).toHaveBeenCalledTimes(2);
+    expect(mocks.logger.warn).toHaveBeenCalledTimes(1);
 
-    mocks.ping.mockImplementationOnce(() => new Promise(() => {}));
-    await expect(checkDbHealth({ timeoutMs: 10 })).resolves.toMatchObject({
+    mocks.ping.mockReset();
+    mocks.ping.mockImplementation(() => new Promise(() => {}));
+    await expect(checkDbHealth({ attemptsMs: [10, 10] })).resolves.toMatchObject({
       ok: false,
     });
+  });
+
+  it("stays up when one slow ping is followed by a good one", async () => {
+    const { checkDbHealth } = await loadDb();
+    mocks.ping
+      .mockImplementationOnce(() => new Promise(() => {}))
+      .mockResolvedValueOnce({ ok: 1 });
+
+    await expect(checkDbHealth({ attemptsMs: [10, 50] })).resolves.toMatchObject({ ok: true });
+    expect(mocks.ping).toHaveBeenCalledTimes(2);
+    expect(mocks.logger.warn).not.toHaveBeenCalled();
   });
 });
 
@@ -331,6 +345,7 @@ describe("healthHandler", () => {
 
     expect(res.statusCode).toBe(503);
     expect(res.body).toEqual({ ok: false, db: "down" });
+    expect(res.expectedServerError).toBe(true);
   });
 });
 

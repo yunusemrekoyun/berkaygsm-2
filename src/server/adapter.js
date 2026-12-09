@@ -172,6 +172,8 @@ class ResponseMock {
     this.body = undefined;
     this.jsonBody = undefined;
     this.sent = false;
+    // Set by a handler whose 5xx answer is expected (the health probe).
+    this.expectedServerError = false;
   }
 
   status(code) {
@@ -381,7 +383,7 @@ export function errorResponse(error, context = {}) {
 }
 
 function finalizeResponse(res, reportContext) {
-  if (res.statusCode >= 500) {
+  if (res.statusCode >= 500 && !res.expectedServerError) {
     const errorId = createErrorId();
     let originalMessage = null;
     if (res.jsonBody !== undefined) {

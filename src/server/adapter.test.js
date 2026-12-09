@@ -331,3 +331,29 @@ describe("adapter cookies", () => {
     expect(line).toMatch(/Secure/);
   });
 });
+
+describe("expected 5xx answers", () => {
+  beforeEach(() => reportServerError.mockClear());
+
+  it("does not alert or rewrite a 503 the handler marked as expected", async () => {
+    const res = await runHandlers(jsonRequest({}, { method: "POST" }), {
+      handlers: [
+        (req, r) => {
+          r.expectedServerError = true;
+          return r.status(503).json({ ok: false, db: "down" });
+        },
+      ],
+    });
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ ok: false, db: "down" });
+    expect(reportServerError).not.toHaveBeenCalled();
+  });
+
+  it("still alerts an ordinary 503", async () => {
+    const res = await runHandlers(jsonRequest({}), {
+      handlers: [(req, r) => r.status(503).json({ message: "x" })],
+    });
+    expect(res.status).toBe(503);
+    expect(reportServerError).toHaveBeenCalledTimes(1);
+  });
+});
